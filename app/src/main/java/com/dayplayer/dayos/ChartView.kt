@@ -1,0 +1,1406 @@
+package com.dayplayer.dayos
+
+import android.app.AlertDialog
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PointF
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.util.TypedValue
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import android.view.View
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+data class Candle(val t: Long, val o: Double, val h: Double, val l: Double, val c: Double, val v: Double)
+
+/**
+ * Chart im TradingView-Stil: Kerzen, Zoom/Verschieben, Achsen ziehen, Zeichenwerkzeuge mit Bearbeiten,
+ * Magnet, Indikatoren (EMA, Volumen, VWAP-Abweichung, RSI/QQE, Lorentzian ML), Zonen-Score, Liq-Heatmap.
+ */
+class ChartView(ctx: Context) : View(ctx) {
+    var candles: List<Candle> = emptyList(); private set
+    private var daily = false
+    var drawings: MutableList<Drawing> = mutableListOf()
+        set(v) { field = v; selected = null; invalidate() }
+
+    // ---------- Optionen ----------
+    var compact = false
+    var magnet = true
+    var showEma = true
+        set(v) { field = v; invalidate() }
+    var showVol = true
+        set(v) { field = v; invalidate() }
+    var showVwap = false
+        set(v) { field = v; recalc(true); invalidate() }
+    var showRsi = false
+        set(v) { field = v; recalc(true); invalidate() }
+    var showQqe = false
+        set(v) { field = v; recalc(true); invalidate() }
+    var showLor = false
+        set(v) { field = v; recalc(true); invalidate() }
+    var zones = false
+        set(v) { field = v; calcZones(); invalidate() }
+    var liqOn = false
+        set(v) { field = v; calcLiq(); invalidate() }
+    var showLux = false
+        set(v) { field = v; lux = if (v && candles.size > 20) Lux.compute(candles) else null; invalidate() }
+    var showAio = false
+        set(v) { field = v; invalidate() }
+    var showDash = true
+        set(v) { field = v; invalidate() }
+    /** AIO-Ergebnis (wird von außen berechnet, braucht Zusatzdaten). */
+    var aio: Aio.Result? = null
+        set(v) { field = v; invalidate() }
+    private var lux: Lux.Result? = null
+
+    // Heatmap-Einstellungen (wie CoinGlass): Farben, Schwelle, Stärke, Hebelstufen
+    private var heatPal = 0
+    private var heatMin = 0.04f
+    private var heatGain = 1f
+    private var heatLev = booleanArrayOf(true, true, true, true)
+    fun setHeat(pal: Int, minV: Float, gain: Float, lev: BooleanArray) {
+        heatPal = pal; heatMin = minV; heatGain = gain; heatLev = lev
+        calcLiq(); invalidate()
+    }
+
+    var tool: String? = null
+        set(v) { field = v; pending.clear(); selected = null; invalidate() }
+    var onDrawingsChanged: (() -> Unit)? = null
+    var onToolDone: (() -> Unit)? = null
+
+    private val pending = mutableListOf<Pair<Long, Double>>()
+    private var selected: Drawing? = null
+
+    // ---------- Indikator-Daten ----------
+    private var ema20 = DoubleArray(0)
+    private var ema50 = DoubleArray(0)
+    private var rsiA = DoubleArray(0)
+    private var qqe: Ind.Qqe? = null
+    private var vw: Ind.Vwap? = null
+    private var lor: Ind.Lorentz? = null
+
+    // ---------- Ansicht ----------
+    private var visible = 80f
+    private var offset = -6f
+    private var cross: PointF? = null
+    private var crossDrag = false
+    private var yAuto = true
+    private var yCenter = 0.0
+    private var yRange = 1.0
+    private var axisDrag = false
+    private var axisLastY = 0f
+    private var axisLastX = 0f
+    private var downOnAxis = 0          // 0 = Chart, 1 = Preisachse rechts, 2 = Zeitachse unten
+
+    // Bearbeiten von Zeichnungen
+    private var editMode = -1           // -1 nichts, -2 ganze Zeichnung, ≥0 Ankerpunkt
+    private var editDrag = false
+    private var editStartX = 0f
+    private var editStartY = 0f
+    private var editOrig: List<Pair<Long, Double>> = emptyList()
+    private val tbRects = ArrayList<Pair<RectF, String>>()
+
+    // Werte aus dem letzten Zeichnen
+    private var plotW = 1f
+    private var plotH = 1f
+    private var mainH = 1f
+    private var priceH = 1f
+    private var oscTop = 0f
+    private var oscH = 0f
+    private var first = 0f
+    private var cw = 1f
+    private var mn = 0.0
+    private var mx = 1.0
+
+    private fun sp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, resources.displayMetrics)
+    private fun dp(v: Float) = context.dpf(v)
+
+    private val gridP = Paint().apply { color = Ui.LINE; strokeWidth = 1f }
+    private val txtP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.MUT; textSize = sp(11f) }
+    private val lblP = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = sp(10f) }
+    private val wickP = Paint().apply { strokeWidth = max(1f, ctx.dpf(1f)) }
+    private val bodyP = Paint()
+    private val volP = Paint()
+    private val lineP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ctx.dpf(2f) }
+    private val emaP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ctx.dpf(1.4f) }
+    private val lvlP = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = ctx.dpf(1f) }
+    private val drP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ctx.dpf(1.6f) }
+    private val fillP = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val dashP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = ctx.dpf(1f)
+        pathEffect = DashPathEffect(floatArrayOf(ctx.dpf(4f), ctx.dpf(4f)), 0f)
+    }
+    private val tagP = Paint()
+    private val tagTxtP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BG; textSize = sp(11f); typeface = Typeface.DEFAULT_BOLD }
+    private val boxP = Paint().apply { color = 0xE6121922.toInt() }
+    private val infoP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.INK; textSize = sp(12f) }
+    private val dotP = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bmpP = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+
+    // ---------- Daten ----------
+
+    fun set(list: List<Candle>, daily: Boolean, reset: Boolean) {
+        candles = list; this.daily = daily
+        recalc(true)
+        if (reset) resetView()
+        invalidate()
+    }
+
+    /** Neue/aktualisierte letzte Kerzen einmischen, Ansicht bleibt stehen. */
+    fun merge(upd: List<Candle>) {
+        if (candles.isEmpty() || upd.isEmpty()) return
+        val l = candles.toMutableList()
+        var added = 0
+        for (c in upd) {
+            val last = l[l.size - 1]
+            when {
+                c.t == last.t -> l[l.size - 1] = c
+                c.t > last.t -> { l.add(c); added++ }
+                else -> { val i = l.indexOfLast { it.t == c.t }; if (i >= 0) l[i] = c }
+            }
+        }
+        while (l.size > 1500) l.removeAt(0)
+        if (added > 0 && offset > 1f) offset += added
+        candles = l
+        recalc(added > 0)
+        invalidate()
+    }
+
+    fun clear() {
+        candles = emptyList(); oiPts = emptyList(); heatBmp = null; cross = null; selected = null; invalidate()
+    }
+
+    fun resetView() {
+        yAuto = true
+        visible = min(80f, max(15f, candles.size.toFloat()))
+        offset = -visible * 0.08f
+        cross = null
+        invalidate()
+    }
+
+    /** Indikatoren neu rechnen. heavy = auch die aufwendigen (Lorentzian, Heatmap, Zonen). */
+    private fun recalc(heavy: Boolean) {
+        val n = candles.size
+        val c = DoubleArray(n) { candles[it].c }
+        ema20 = Ind.ema(c, 20); ema50 = Ind.ema(c, 50)
+        rsiA = if (showRsi || showQqe) Ind.rsi(c, 14) else DoubleArray(0)
+        qqe = if (showQqe && n > 50) Ind.qqe(c) else null
+        vw = if (showVwap && n > 2) Ind.vwapDev(candles, daily) else null
+        if (heavy) {
+            lor = if (showLor && n > 60) Ind.lorentzian(candles) else null
+            lux = if (showLux && n > 20) Lux.compute(candles) else null
+            calcZones()
+            calcLiq()
+        }
+    }
+
+    private fun interval(): Long = if (candles.size >= 2) candles[1].t - candles[0].t else 60_000L
+    private fun idxOfTime(t: Long): Float = ((t - candles[0].t).toDouble() / interval()).toFloat()
+    private fun timeOfIdx(i: Int): Long = candles[0].t + i * interval()
+    private fun xOfIdx(i: Float) = (i - first + 0.5f) * cw
+    private fun xOfT(t: Long) = xOfIdx(idxOfTime(t))
+    private fun yOf(v: Double) = ((mx - v) / (mx - mn) * priceH).toFloat()
+    private fun priceOfY(y: Float) = mx - y / priceH * (mx - mn)
+    private fun idxAtX(x: Float) = (first + x / cw - 0.5f).roundToInt()
+
+    private fun clampView() {
+        val n = candles.size.toFloat()
+        visible = visible.coerceIn(15f, max(15f, n))
+        offset = offset.coerceIn(-visible * 0.6f, max(0f, n - 10f))
+    }
+
+    // ---------- Liq-Heatmap (geschätzt) ----------
+
+    class LiqLevel(val price: Double, var amt: Double, val start: Int, var end: Int, val long: Boolean)
+    private var oiPts: List<Pair<Long, Double>> = emptyList()
+    private var heatBmp: Bitmap? = null
+    private var heatLo = 0.0
+    private var heatHi = 1.0
+    private val heatRows = 220
+
+    /** Open-Interest-Verlauf (Zeit, USD) für die Liq-Heatmap setzen. */
+    fun setOi(l: List<Pair<Long, Double>>) { oiPts = l; calcLiq(); invalidate() }
+
+    /**
+     * Prinzip wie bei CoinGlass: steigt das Open Interest, wurden Positionen eröffnet (je halb Long/Short,
+     * verteilt auf 10x/25x/50x/100x). Daraus ergeben sich Liquidationspreise; erreicht der Kurs ein Level,
+     * ist es verbraucht. Ergebnis wird als weiches Farbbild (Bitmap) gerendert.
+     */
+    private fun calcLiq() {
+        heatBmp = null
+        val n = candles.size
+        if (!liqOn || oiPts.size < 2 || n < 2) return
+        val iv = interval(); val t0 = candles[0].t
+        val dOi = DoubleArray(n)
+        for (j in 1 until oiPts.size) {
+            val idx = ((oiPts[j].first - t0) / iv).toInt()
+            if (idx in 0 until n) dOi[idx] += oiPts[j].second - oiPts[j - 1].second
+        }
+        val lev = doubleArrayOf(10.0, 25.0, 50.0, 100.0)
+        val w = doubleArrayOf(0.3, 0.3, 0.25, 0.15)
+        val act = ArrayList<LiqLevel>(); val all = ArrayList<LiqLevel>()
+        for (i in 0 until n) {
+            val k = candles[i]
+            val iter = act.iterator()
+            while (iter.hasNext()) {
+                val L = iter.next()
+                if ((L.long && k.l <= L.price) || (!L.long && k.h >= L.price)) { L.end = i; iter.remove() }
+            }
+            val d = dOi[i]
+            if (d > 0) {
+                for (t in lev.indices) {
+                    if (!heatLev[t]) continue
+                    val a = d * 0.5 * w[t]
+                    val lo = LiqLevel(k.c * (1 - 1 / lev[t] + 0.004), a, i, -1, true)
+                    val sh = LiqLevel(k.c * (1 + 1 / lev[t] - 0.004), a, i, -1, false)
+                    act.add(lo); act.add(sh); all.add(lo); all.add(sh)
+                }
+            } else if (d < 0 && act.isNotEmpty()) {
+                val tot = act.sumOf { it.amt }
+                val f = max(0.0, 1 + d / max(tot, 1.0))
+                for (L in act) L.amt *= f
+            }
+        }
+        if (all.isEmpty()) return
+        var lo = Double.MAX_VALUE; var hi = -Double.MAX_VALUE
+        for (k in candles) { lo = min(lo, k.l); hi = max(hi, k.h) }
+        heatLo = lo * 0.86; heatHi = hi * 1.14
+        val R = heatRows
+        val g = FloatArray(n * R)
+        for (L in all) {
+            if (L.amt <= 0) continue
+            val r = ((heatHi - L.price) / (heatHi - heatLo) * R).toInt()
+            if (r !in 0 until R) continue
+            val e = if (L.end < 0) n - 1 else L.end
+            val a = L.amt.toFloat()
+            for (col in L.start..e) g[r * n + col] += a
+        }
+        // senkrecht weichzeichnen (2× [1 2 1])
+        val tmp = FloatArray(n * R)
+        repeat(2) {
+            for (r in 0 until R) for (col in 0 until n) {
+                val up = if (r > 0) g[(r - 1) * n + col] else 0f
+                val dn = if (r < R - 1) g[(r + 1) * n + col] else 0f
+                tmp[r * n + col] = (up + 2 * g[r * n + col] + dn) / 4
+            }
+            System.arraycopy(tmp, 0, g, 0, g.size)
+        }
+        val nz = g.filter { it > 0f }.sorted()
+        if (nz.isEmpty()) return
+        val ref = nz[min(nz.size - 1, (nz.size * 0.985).toInt())]
+        val px = IntArray(n * R)
+        for (i in px.indices) {
+            val v = min(1f, g[i] / ref * heatGain)
+            px[i] = if (v < heatMin) 0 else heat(v.toDouble())
+        }
+        val bmp = Bitmap.createBitmap(n, R, Bitmap.Config.ARGB_8888)
+        bmp.setPixels(px, 0, n, 0, 0, n, R)
+        heatBmp = bmp
+    }
+
+    private fun heat(f: Double): Int {
+        // dunkelblau → violett → türkis → grün → gelb (Farbverlauf wie bei CoinGlass)
+        val stops = when (heatPal) {
+            1 -> intArrayOf(0x000004, 0x57106E, 0xBC3754, 0xF98E09, 0xFCFFA4)     // Feuer
+            2 -> intArrayOf(0x08306B, 0x2171B5, 0x6BAED6, 0xC6DBEF, 0xFFFFFF)     // Eis
+            3 -> intArrayOf(0x00441B, 0x238B45, 0x74C476, 0xD9F0A3, 0xFFFF66)     // Grün-Gelb
+            else -> intArrayOf(0x1B1464, 0x5B2C83, 0x21918C, 0x5EC962, 0xFDE725)  // CoinGlass
+        }
+        val pos = f * (stops.size - 1)
+        val i = min(stops.size - 2, floor(pos).toInt())
+        val c = mix(stops[i], stops[i + 1], pos - i)
+        val a = (0x40 + f * 0xB0).toInt().coerceAtMost(0xF0)
+        return (a shl 24) or c
+    }
+
+    private fun mix(a: Int, b: Int, t: Double): Int {
+        val r = ((a shr 16 and 255) + ((b shr 16 and 255) - (a shr 16 and 255)) * t).toInt()
+        val g = ((a shr 8 and 255) + ((b shr 8 and 255) - (a shr 8 and 255)) * t).toInt()
+        val bl = ((a and 255) + ((b and 255) - (a and 255)) * t).toInt()
+        return (r shl 16) or (g shl 8) or bl
+    }
+
+    // ---------- Zonen-Score ----------
+
+    class Ob(val idx: Int, val lo: Double, val hi: Double, val bull: Boolean)
+    class Liq(val idx: Int, val price: Double, val text: String, val short: Boolean)
+    private var obs: List<Ob> = emptyList()
+    private var liqs: List<Liq> = emptyList()
+    private var vwap = DoubleArray(0)
+    private var vsd = DoubleArray(0)
+    private var vstart = BooleanArray(0)
+    private var vec = IntArray(0)
+
+
+    private fun calcZones() {
+        val n = candles.size
+        if (!zones || n < 30) { obs = emptyList(); liqs = emptyList(); vwap = DoubleArray(0); vec = IntArray(0); return }
+        // ATR 14
+        val atr = DoubleArray(n)
+        for (i in 0 until n) {
+            val k = candles[i]
+            val tr = if (i == 0) k.h - k.l else maxOf(k.h - k.l, abs(k.h - candles[i - 1].c), abs(k.l - candles[i - 1].c))
+            atr[i] = if (i == 0) tr else (atr[i - 1] * 13 + tr) / 14
+        }
+        // Order Blocks: letzte Gegenkerze vor einem starken Impuls (> 1,5 ATR in 3 Kerzen), noch nicht durchbrochen
+        val bull = ArrayList<Ob>(); val bear = ArrayList<Ob>()
+        for (i in 14 until n - 3) {
+            val k = candles[i]
+            var hiC = -Double.MAX_VALUE; var loC = Double.MAX_VALUE
+            for (j in i + 1..i + 3) { hiC = max(hiC, candles[j].c); loC = min(loC, candles[j].c) }
+            if (k.c < k.o && hiC - k.h > 1.5 * atr[i]) {
+                var hit = false
+                for (j in i + 1 until n) if (candles[j].c < k.l) { hit = true; break }
+                if (!hit) bull.add(Ob(i, k.l, k.h, true))
+            } else if (k.c > k.o && k.l - loC > 1.5 * atr[i]) {
+                var hit = false
+                for (j in i + 1 until n) if (candles[j].c > k.h) { hit = true; break }
+                if (!hit) bear.add(Ob(i, k.l, k.h, false))
+            }
+        }
+        obs = bull.takeLast(3) + bear.takeLast(3)
+
+        // Vector Candles: Volumen ≥ 150 % / 200 % des Schnitts der letzten 10
+        vec = IntArray(n)
+        for (i in 10 until n) {
+            var s = 0.0; for (j in i - 10 until i) s += candles[j].v
+            val avg = s / 10
+            vec[i] = if (candles[i].v >= 2 * avg) 2 else if (candles[i].v >= 1.5 * avg) 1 else 0
+        }
+
+        // VWAP mit Bändern, Neustart je Tag (bei 1T/1W je Woche)
+        vwap = DoubleArray(n); vsd = DoubleArray(n); vstart = BooleanArray(n)
+        val per = if (daily) 7L * 86_400_000L else 86_400_000L
+        var pv = 0.0; var vv = 0.0; var pv2 = 0.0; var cur = -1L
+        for (i in 0 until n) {
+            val k = candles[i]
+            val d = (k.t + 4L * 86_400_000L) / per   // Wochen beginnen montags
+            if (d != cur) { cur = d; pv = 0.0; vv = 0.0; pv2 = 0.0; vstart[i] = true }
+            val tp = (k.h + k.l + k.c) / 3
+            pv += tp * k.v; vv += k.v; pv2 += tp * tp * k.v
+            val m = if (vv > 0) pv / vv else tp
+            vwap[i] = m
+            vsd[i] = if (vv > 0) kotlin.math.sqrt(max(0.0, pv2 / vv - m * m)) else 0.0
+        }
+
+        // Liquidations-Level (geschätzt) aus den letzten Swing-Hochs/-Tiefs, 25x und 50x
+        val ls = ArrayList<Liq>()
+        val L = 5
+        var ph = 0; var pl = 0
+        for (i in n - 1 - L downTo L) {
+            var isH = true; var isL = true
+            for (j in i - L..i + L) {
+                if (candles[j].h > candles[i].h) isH = false
+                if (candles[j].l < candles[i].l) isL = false
+            }
+            if (isH && ph < 2) { ph++; ls.add(Liq(i, candles[i].h * (1 + 1.0 / 25), "Short-Liq 25x", true)); ls.add(Liq(i, candles[i].h * (1 + 1.0 / 50), "Short-Liq 50x", true)) }
+            if (isL && pl < 2) { pl++; ls.add(Liq(i, candles[i].l * (1 - 1.0 / 25), "Long-Liq 25x", false)); ls.add(Liq(i, candles[i].l * (1 - 1.0 / 50), "Long-Liq 50x", false)) }
+            if (ph >= 2 && pl >= 2) break
+        }
+        liqs = ls
+    }
+
+    /** Volumenprofil über den sichtbaren Bereich: Volumen je Preisstufe. */
+    private fun profile(i0: Int, i1: Int, bins: Int): DoubleArray {
+        val out = DoubleArray(bins)
+        for (i in i0..i1) {
+            val k = candles[i]
+            val a = ((k.l - mn) / (mx - mn) * bins).toInt().coerceIn(0, bins - 1)
+            val b = ((k.h - mn) / (mx - mn) * bins).toInt().coerceIn(0, bins - 1)
+            val share = k.v / (b - a + 1)
+            for (j in a..b) out[j] += share
+        }
+        return out
+    }
+
+    /** Konfluenz-Score einer Zone: OB + HVN + VWAP/Band + Fib-Level aus eigenen Zeichnungen + Liq-Level. */
+    private fun score(lo: Double, hi: Double, hvn: List<Double>, last: Int): Int {
+        var s = 1
+        val padP = (hi - lo) * 0.25
+        val a = lo - padP; val b = hi + padP
+        if (hvn.any { it in a..b }) s++
+        if (vwap.size == candles.size) {
+            val m = vwap[last]; val d = vsd[last]
+            if (listOf(m, m + d, m - d, m + 2 * d, m - 2 * d).any { it in a..b }) s++
+        }
+        val fibHit = drawings.any { dr ->
+            dr.type == "fib" && dr.pts.size >= 2 && run {
+                val p1 = dr.pts[0].second; val p2 = dr.pts[1].second
+                listOf(0.5, 0.618, 0.65).any { r -> (p2 + (p1 - p2) * r) in a..b }
+            }
+        }
+        if (fibHit) s++
+        if (liqs.any { it.price in a..b }) s++
+        return s
+    }
+
+    // ---------- Gesten ----------
+
+    private val scaleDet = ScaleGestureDetector(ctx, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScale(d: ScaleGestureDetector): Boolean {
+            if (candles.size < 2) return true
+            val fx = if (d.previousSpanX > 20f) d.currentSpanX / d.previousSpanX else 1f
+            val fy = if (d.previousSpanY > 20f) d.currentSpanY / d.previousSpanY else 1f
+            if (abs(fy - 1f) > abs(fx - 1f) * 1.3f) {
+                if (yAuto) { yAuto = false; yCenter = (mn + mx) / 2; yRange = mx - mn }
+                yRange = (yRange / fy).coerceIn(1e-9, 1e12)
+                invalidate(); return true
+            }
+            val f = if (d.previousSpanX > 20f && d.currentSpanX > 20f) fx else d.scaleFactor
+            val anchor = first + d.focusX / cw
+            visible = (visible / f).coerceIn(15f, max(15f, candles.size.toFloat()))
+            val ncw = plotW / visible
+            offset = candles.size - visible - (anchor - d.focusX / ncw)
+            clampView(); invalidate()
+            return true
+        }
+    })
+
+    private val gest = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(e: MotionEvent): Boolean = true
+        override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
+            offset -= dx / cw
+            if (!yAuto) yCenter -= dy / priceH * yRange
+            clampView(); invalidate()
+            return true
+        }
+        override fun onDoubleTap(e: MotionEvent): Boolean {
+            if (e.x > plotW) { yAuto = true; invalidate() } else resetView()
+            return true
+        }
+        override fun onLongPress(e: MotionEvent) {
+            cross = PointF(e.x, e.y); crossDrag = true; invalidate()
+        }
+        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+            // Mini-Werkzeugleiste der ausgewählten Zeichnung
+            for ((r, act) in tbRects) if (r.contains(e.x, e.y)) { toolbarAction(act); return true }
+            if (e.x > plotW) { yAuto = true; invalidate(); return true }
+            if (tool != null) { addPoint(e.x, e.y); return true }
+            val hit = hitDrawing(e.x, e.y)
+            if (hit != null) { selected = hit; invalidate(); return true }
+            if (selected != null) { selected = null; invalidate(); return true }
+            if (cross != null) { cross = null; invalidate() }
+            return true
+        }
+    })
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        // 1) Fadenkreuz ziehen
+        if (crossDrag) {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_MOVE -> { cross = PointF(e.x, e.y); invalidate() }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> crossDrag = false
+            }
+            return true
+        }
+        // 2) Zeichnung verschieben / Ankerpunkt ziehen (wie TradingView)
+        if (tool == null && candles.size >= 2) {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    editMode = -1; editDrag = false
+                    if (e.x < plotW && tbRects.none { it.first.contains(e.x, e.y) }) {
+                        val sel = selected
+                        val a = if (sel != null) anchorAt(sel, e.x, e.y) else -1
+                        if (sel != null && a >= 0) editMode = a
+                        else {
+                            val h = hitDrawing(e.x, e.y)
+                            if (h != null) { selected = h; editMode = -2 }
+                        }
+                        if (editMode != -1) {
+                            editStartX = e.x; editStartY = e.y
+                            editOrig = selected!!.pts.toList()
+                        }
+                    }
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> editMode = -1
+                MotionEvent.ACTION_MOVE -> if (editMode != -1 && e.pointerCount == 1) {
+                    if (!editDrag && hypot(e.x - editStartX, e.y - editStartY) > dp(6f)) {
+                        editDrag = true
+                        val c = MotionEvent.obtain(e); c.action = MotionEvent.ACTION_CANCEL; gest.onTouchEvent(c); c.recycle()
+                    }
+                    if (editDrag) { applyEdit(e.x, e.y); invalidate(); return true }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (editDrag) {
+                    editDrag = false; editMode = -1
+                    onDrawingsChanged?.invoke(); invalidate()
+                    return true
+                }
+            }
+            if (editDrag) return true
+        }
+        // 3) Achsen: rechts = Preis strecken/stauchen, unten = Zeit strecken/stauchen
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downOnAxis = when {
+                    candles.size < 2 || editMode != -1 -> 0
+                    e.x > plotW -> 1
+                    e.y > plotH - dp(6f) -> 2
+                    else -> 0
+                }
+                axisDrag = false; axisLastY = e.y; axisLastX = e.x
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> { downOnAxis = 0; axisDrag = false }
+            MotionEvent.ACTION_MOVE -> if (downOnAxis != 0 && e.pointerCount == 1 &&
+                (axisDrag || abs(e.y - axisLastY) > dp(6f) || abs(e.x - axisLastX) > dp(6f))) {
+                if (!axisDrag) {
+                    axisDrag = true
+                    if (downOnAxis == 1 && yAuto) { yAuto = false; yCenter = (mn + mx) / 2; yRange = mx - mn }
+                    val c = MotionEvent.obtain(e); c.action = MotionEvent.ACTION_CANCEL; gest.onTouchEvent(c); c.recycle()
+                }
+                if (downOnAxis == 1) {
+                    val f = kotlin.math.exp(((e.y - axisLastY) / priceH * 2.5f).toDouble())
+                    yRange = (yRange * f).coerceIn(1e-9, 1e12)
+                } else {
+                    val f = kotlin.math.exp((-(e.x - axisLastX) / plotW * 2.5f).toDouble()).toFloat()
+                    val right = candles.size - offset
+                    visible = (visible * f).coerceIn(15f, max(15f, candles.size.toFloat()))
+                    offset = candles.size - right
+                    clampView()
+                }
+                axisLastY = e.y; axisLastX = e.x
+                invalidate()
+                return true
+            }
+        }
+        if (axisDrag) {
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) axisDrag = false
+            return true
+        }
+        // 4) normal: verschieben, zoomen, tippen
+        scaleDet.onTouchEvent(e)
+        if (!scaleDet.isInProgress) gest.onTouchEvent(e)
+        return true
+    }
+
+    // ---------- Zeichenwerkzeuge ----------
+
+    private fun need(t: String) = when (t) {
+        "line", "rect", "fib" -> 2
+        "ext", "channel" -> 3
+        "abc" -> 4
+        else -> 1
+    }
+
+    /** Preis an Position y, mit Magnet auf Open/High/Low/Close der Kerze. */
+    private fun snapPrice(idx: Int, y: Float): Double {
+        val p = priceOfY(y)
+        if (!magnet || idx !in candles.indices) return p
+        val k = candles[idx]
+        var best = p; var bd = dp(26f)
+        for (v in doubleArrayOf(k.h, k.l, k.o, k.c)) {
+            val d = abs(yOf(v) - y)
+            if (d < bd) { bd = d; best = v }
+        }
+        return best
+    }
+
+    private fun addPoint(x: Float, y: Float) {
+        val n = candles.size
+        if (n < 2 || x > plotW || y > priceH) return
+        val idx = idxAtX(x)
+        val t = timeOfIdx(idx)
+        val p = if (tool == "alarm") priceOfY(y) else snapPrice(idx, y)
+        val tl = tool ?: return
+        if (tl == "long" || tl == "short") {
+            val risk = p * 0.01
+            val sl = if (tl == "long") p - risk else p + risk
+            val tp = if (tl == "long") p + 3 * risk else p - 3 * risk
+            val d = Drawing(tl, mutableListOf(t to p, t to sl, t to tp, timeOfIdx(idx + 30) to p))
+            finishDrawing(d); return
+        }
+        pending.add(t to p)
+        if (pending.size >= need(tl)) finishDrawing(Drawing(tl, pending.toMutableList(), Drawing.defColor(tl)))
+        invalidate()
+    }
+
+    private fun finishDrawing(d: Drawing) {
+        if (d.color == 0) d.color = Drawing.defColor(d.type)
+        drawings.add(d)
+        tool = null
+        selected = d
+        onDrawingsChanged?.invoke()
+        onToolDone?.invoke()
+        invalidate()
+    }
+
+    fun undo() {
+        if (drawings.isNotEmpty()) { drawings.removeAt(drawings.size - 1); selected = null; onDrawingsChanged?.invoke(); invalidate() }
+    }
+
+    fun clearDrawings() {
+        drawings.clear(); selected = null; onDrawingsChanged?.invoke(); invalidate()
+    }
+
+    /** Bildschirmpunkte der Anker einer Zeichnung. */
+    private fun anchors(d: Drawing): List<PointF> = when (d.type) {
+        "hline", "alarm" -> listOf(PointF(xOfT(d.pts[0].first).coerceIn(dp(20f), max(dp(20f), plotW - dp(20f))), yOf(d.pts[0].second)))
+        "long", "short" -> {
+            val x0 = xOfT(d.pts[0].first); val x1 = xOfT(d.pts[3].first)
+            listOf(PointF(x0, yOf(d.pts[0].second)), PointF((x0 + x1) / 2, yOf(d.pts[1].second)),
+                PointF((x0 + x1) / 2, yOf(d.pts[2].second)), PointF(x1, yOf(d.pts[0].second)))
+        }
+        else -> d.pts.map { PointF(xOfT(it.first), yOf(it.second)) }
+    }
+
+    private fun anchorAt(d: Drawing, x: Float, y: Float): Int {
+        val a = anchors(d)
+        for (i in a.indices) if (hypot(a[i].x - x, a[i].y - y) < dp(22f)) return i
+        return -1
+    }
+
+    private fun distSeg(px: Float, py: Float, ax: Float, ay: Float, bx: Float, by: Float): Float {
+        val dx = bx - ax; val dy = by - ay
+        val l2 = dx * dx + dy * dy
+        val t = if (l2 == 0f) 0f else (((px - ax) * dx + (py - ay) * dy) / l2).coerceIn(0f, 1f)
+        return hypot(px - (ax + t * dx), py - (ay + t * dy))
+    }
+
+    /** Oberste Zeichnung unter dem Finger. */
+    private fun hitDrawing(x: Float, y: Float): Drawing? {
+        val tol = dp(14f)
+        for (d in drawings.asReversed()) {
+            if (d.pts.isEmpty()) continue
+            val hit = when (d.type) {
+                "hline", "alarm" -> abs(y - yOf(d.pts[0].second)) < tol
+                "rect" -> {
+                    val x0 = min(xOfT(d.pts[0].first), xOfT(d.pts[1].first)); val x1 = max(xOfT(d.pts[0].first), xOfT(d.pts[1].first))
+                    val y0 = min(yOf(d.pts[0].second), yOf(d.pts[1].second)); val y1 = max(yOf(d.pts[0].second), yOf(d.pts[1].second))
+                    x in (x0 - tol)..(x1 + tol) && y in (y0 - tol)..(y1 + tol)
+                }
+                "long", "short" -> {
+                    val x0 = xOfT(d.pts[0].first); val x1 = xOfT(d.pts[3].first)
+                    val ys = listOf(yOf(d.pts[1].second), yOf(d.pts[2].second))
+                    x in min(x0, x1)..max(x0, x1) && y in (ys.minOrNull()!! - tol)..(ys.maxOrNull()!! + tol)
+                }
+                "fib", "ext" -> {
+                    val xs = min(xOfT(d.pts[0].first), xOfT(d.pts.last().first))
+                    x >= xs - tol && levelPrices(d).any { abs(y - yOf(it.second)) < tol }
+                }
+                "channel" -> {
+                    if (d.pts.size < 3) false else {
+                        val a = anchors(d); val off = channelOffset(d)
+                        distSeg(x, y, a[0].x, a[0].y, a[1].x, a[1].y) < tol ||
+                            distSeg(x, y, a[0].x, a[0].y + off, a[1].x, a[1].y + off) < tol
+                    }
+                }
+                else -> {
+                    val a = anchors(d)
+                    (0 until a.size - 1).any { distSeg(x, y, a[it].x, a[it].y, a[it + 1].x, a[it + 1].y) < tol }
+                }
+            }
+            if (hit) return d
+        }
+        return null
+    }
+
+    /** Ankerpunkt oder ganze Zeichnung beim Ziehen verändern. */
+    private fun applyEdit(x: Float, y: Float) {
+        val d = selected ?: return
+        if (candles.size < 2) return
+        val iv = interval()
+        if (editMode == -2) {
+            val di = ((x - editStartX) / cw).roundToInt()
+            val dpz = priceOfY(y) - priceOfY(editStartY)
+            for (i in d.pts.indices) d.pts[i] = (editOrig[i].first + di * iv) to (editOrig[i].second + dpz)
+            return
+        }
+        val idx = idxAtX(x)
+        val t = timeOfIdx(idx)
+        val p = if (d.type == "alarm") priceOfY(y) else snapPrice(idx, y)
+        when (d.type) {
+            "long", "short" -> when (editMode) {
+                0 -> d.pts[0] = t to p
+                1 -> d.pts[1] = d.pts[1].first to p
+                2 -> d.pts[2] = d.pts[2].first to p
+                3 -> d.pts[3] = t to d.pts[3].second
+            }
+            "hline", "alarm" -> d.pts[0] = t to p
+            else -> if (editMode in d.pts.indices) d.pts[editMode] = t to p
+        }
+    }
+
+    private fun toolbarAction(a: String) {
+        val d = selected ?: return
+        when (a) {
+            "del" -> { drawings.remove(d); selected = null; onDrawingsChanged?.invoke() }
+            "x" -> selected = null
+            "color" -> {
+                val names = arrayOf("Blau", "Grün", "Rot", "Orange", "Gelb", "Lila", "Türkis", "Weiß")
+                AlertDialog.Builder(context, android.R.style.Theme_Material_Dialog_Alert).setTitle("Farbe")
+                    .setItems(names) { _, i -> d.color = Drawing.COLORS[i]; onDrawingsChanged?.invoke(); invalidate() }.show()
+            }
+            "set" -> settingsDialog(d)
+            "copy" -> {
+                val iv = interval()
+                val c = Drawing(d.type, d.pts.map { (it.first + 5 * iv) to it.second }.toMutableList(), d.color, d.levels)
+                drawings.add(c); selected = c; onDrawingsChanged?.invoke()
+            }
+        }
+        invalidate()
+    }
+
+    private fun settingsDialog(d: Drawing) {
+        when (d.type) {
+            "fib", "ext" -> {
+                val all = if (d.type == "fib") Drawing.FIB_ALL else Drawing.EXT_ALL
+                val cur = d.levelList(if (d.type == "fib") Drawing.FIB_DEF else Drawing.EXT_DEF)
+                val checked = BooleanArray(all.size) { i -> cur.any { abs(it - all[i]) < 1e-6 } }
+                AlertDialog.Builder(context, android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle(if (d.type == "fib") "Fibonacci-Stufen" else "Extension-Stufen")
+                    .setMultiChoiceItems(all.map { fmtLvl(it) }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+                    .setPositiveButton("OK") { _, _ ->
+                        d.levels = all.filterIndexed { i, _ -> checked[i] }.joinToString(",")
+                        onDrawingsChanged?.invoke(); invalidate()
+                    }
+                    .setNegativeButton("Abbrechen", null).show()
+            }
+            "long", "short" -> {
+                val e = d.pts[0].second
+                val inp = android.widget.EditText(context).apply {
+                    setText(String.format(Locale.GERMANY, "%.1f", abs(d.pts[2].second - e) / max(1e-12, abs(e - d.pts[1].second))))
+                    inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                    setTextColor(Ui.INK)
+                }
+                AlertDialog.Builder(context, android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle("CRV (Ziel = Risiko × CRV)").setView(inp)
+                    .setPositiveButton("OK") { _, _ ->
+                        val crv = inp.text.toString().replace(',', '.').toDoubleOrNull() ?: return@setPositiveButton
+                        val risk = e - d.pts[1].second   // Long: positiv, Short: negativ
+                        d.pts[2] = d.pts[2].first to (e + risk * crv)
+                        onDrawingsChanged?.invoke(); invalidate()
+                    }
+                    .setNegativeButton("Abbrechen", null).show()
+            }
+            else -> android.widget.Toast.makeText(context, "Für dieses Werkzeug: Farbe ändern, Anker ziehen oder ganz verschieben", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun fmtLvl(r: Double) = String.format(Locale.GERMANY, "%.3f", r).trimEnd('0').trimEnd(',')
+
+    /** Preis-Stufen einer Fib/Extension: (Bezeichnung, Preis). */
+    private fun levelPrices(d: Drawing): List<Pair<Double, Double>> = when (d.type) {
+        "fib" -> if (d.pts.size < 2) emptyList() else {
+            val p1 = d.pts[0].second; val p2 = d.pts[1].second
+            d.levelList(Drawing.FIB_DEF).map { it to (p2 + (p1 - p2) * it) }
+        }
+        "ext" -> if (d.pts.size < 3) emptyList() else {
+            val pa = d.pts[0].second; val pb = d.pts[1].second; val pc = d.pts[2].second
+            d.levelList(Drawing.EXT_DEF).map { it to (pc + (pb - pa) * it) }
+        }
+        else -> emptyList()
+    }
+
+    /** Senkrechter Abstand (px) der Parallelen beim Kanal. */
+    private fun channelOffset(d: Drawing): Float {
+        val a = anchors(d)
+        if (a.size < 3) return 0f
+        val dx = a[1].x - a[0].x
+        val yOnLine = if (abs(dx) < 1f) a[0].y else a[0].y + (a[2].x - a[0].x) / dx * (a[1].y - a[0].y)
+        return a[2].y - yOnLine
+    }
+
+    // ---------- Zeichnen ----------
+
+    private val dfShort = SimpleDateFormat("HH:mm", Locale.GERMANY)
+    private val dfDay = SimpleDateFormat("dd.MM", Locale.GERMANY)
+    private val dfFull = SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY)
+
+    override fun onDraw(cv: Canvas) {
+        val W = width.toFloat()
+        val H = height.toFloat()
+        val n = candles.size
+        tbRects.clear()
+        if (n < 2) {
+            cv.drawText("Lade Chart …", dp(10f), dp(24f), txtP)
+            return
+        }
+        val rW = dp(if (compact) 58f else 80f)
+        val bH = dp(18f)
+        plotW = W - rW
+        plotH = H - bH
+        val aioOk = showAio && aio != null && aio!!.wave.size == n
+        val osc = showRsi || showQqe || aioOk
+        oscH = if (osc) plotH * (if (aioOk) 0.32f else 0.24f) else 0f
+        mainH = plotH - oscH
+        oscTop = mainH + if (osc) dp(4f) else 0f
+        priceH = mainH * (if (showVol) 0.84f else 0.97f)
+        val volTop = mainH * 0.87f
+        clampView()
+        cw = plotW / visible
+        first = n - offset - visible
+        val i0 = max(0, floor(first).toInt())
+        val i1 = min(n - 1, ceil(first + visible).toInt())
+        if (i0 > i1) return
+
+        mn = Double.MAX_VALUE; mx = -Double.MAX_VALUE
+        var maxV = 0.0
+        for (i in i0..i1) {
+            val k = candles[i]
+            if (k.l < mn) mn = k.l
+            if (k.h > mx) mx = k.h
+            if (k.v > maxV) maxV = k.v
+        }
+        val pad = if (mx > mn) (mx - mn) * 0.07 else 1.0
+        mn -= pad; mx += pad
+        if (!yAuto) { mn = yCenter - yRange / 2; mx = yCenter + yRange / 2 }
+
+        // Raster + Preisachse
+        txtP.textAlign = Paint.Align.LEFT
+        for (j in 0..5) {
+            val v = mn + (mx - mn) * j / 5
+            val yy = yOf(v)
+            cv.drawLine(0f, yy, plotW, yy, gridP)
+            cv.drawText(Ui.price(v), plotW + 6f, min(priceH, max(txtP.textSize, yy + txtP.textSize / 3)), txtP)
+        }
+        // Zeitachse
+        txtP.textAlign = Paint.Align.CENTER
+        for (j in 0..4) {
+            val idx = (i0 + (i1 - i0) * j / 4f).roundToInt().coerceIn(0, n - 1)
+            val xx = xOfIdx(idx.toFloat()).coerceIn(24f, plotW - 24f)
+            cv.drawText((if (daily) dfDay else dfShort).format(Date(candles[idx].t)), xx, H - 4f, txtP)
+        }
+
+        cv.save()
+        cv.clipRect(0f, 0f, plotW, mainH)
+
+        // Liq-Heatmap als weiches Bild hinter allem
+        val hb = heatBmp
+        if (liqOn && hb != null && hb.width == n) {
+            val src = Rect(i0, 0, i1 + 1, hb.height)
+            val dst = RectF(xOfIdx(i0.toFloat()) - cw / 2, yOf(heatHi), xOfIdx(i1.toFloat()) + cw / 2, yOf(heatLo))
+            cv.drawBitmap(hb, src, dst, bmpP)
+        }
+
+        // Volumen
+        val bw = max(1f, cw * 0.65f)
+        if (showVol && maxV > 0) for (i in i0..i1) {
+            val k = candles[i]
+            volP.color = if (k.c >= k.o) 0x5516C784 else 0x55EA3943
+            val xx = xOfIdx(i.toFloat())
+            val vh = (k.v / maxV * (mainH - volTop)).toFloat()
+            cv.drawRect(xx - bw / 2, mainH - vh, xx + bw / 2, mainH, volP)
+        }
+
+        if (zones) drawZones(cv, i0, i1, mainH)
+        lux?.let { drawLux(cv, it, n) }
+
+        // VWAP-Abweichungsbänder (Hoss-Prinzip)
+        vw?.let { v ->
+            if (v.mid.size == n) for ((mul, col) in listOf(0.0 to 0xFFFFFFFF.toInt(), 1.0 to 0x99FFFFFF.toInt(), -1.0 to 0x99FFFFFF.toInt(),
+                    2.0 to 0x66FFD54F, -2.0 to 0x66FFD54F, 3.0 to 0x55EA3943, -3.0 to 0x5516C784)) {
+                path.reset()
+                for (i in i0..i1) {
+                    val xx = xOfIdx(i.toFloat()); val yy = yOf(v.mid[i] + mul * v.dev[i])
+                    if (i == i0 || v.start[i]) path.moveTo(xx, yy) else path.lineTo(xx, yy)
+                }
+                emaP.color = col; cv.drawPath(path, emaP)
+            }
+        }
+
+        // Kerzen oder Linie
+        if (cw >= 3f) {
+            for (i in i0..i1) {
+                val k = candles[i]
+                val g = k.c >= k.o
+                val v = if (zones && i < vec.size) vec[i] else 0
+                val c = when (v) {
+                    2 -> if (g) 0xFF00FF66.toInt() else 0xFFFF2BD6.toInt()
+                    1 -> if (g) 0xFF2E9BFF.toInt() else 0xFFB04CFF.toInt()
+                    else -> if (g) Ui.UP else Ui.DN
+                }
+                wickP.color = c; bodyP.color = c
+                val xx = xOfIdx(i.toFloat())
+                cv.drawLine(xx, yOf(k.h), xx, yOf(k.l), wickP)
+                val y1 = yOf(max(k.o, k.c)); val y2 = yOf(min(k.o, k.c))
+                cv.drawRect(xx - bw / 2, y1, xx + bw / 2, max(y2, y1 + 1f), bodyP)
+            }
+        } else {
+            path.reset()
+            for (i in i0..i1) {
+                val xx = xOfIdx(i.toFloat()); val yy = yOf(candles[i].c)
+                if (i == i0) path.moveTo(xx, yy) else path.lineTo(xx, yy)
+            }
+            lineP.color = Ui.ACC; cv.drawPath(path, lineP)
+        }
+
+        if (showEma) {
+            drawSeries(cv, ema20, i0, i1, 0xFFFFD54F.toInt())
+            drawSeries(cv, ema50, i0, i1, 0xFFB388FF.toInt())
+        }
+
+        // Lorentzian: Kernel-Linie + Signale
+        lor?.let { L ->
+            if (L.kernel.size == n) {
+                for (i in max(i0, 1)..i1) {
+                    emaP.color = if (L.kernelUp[i]) 0xFF00E5A0.toInt() else 0xFFFF4D8D.toInt()
+                    cv.drawLine(xOfIdx((i - 1).toFloat()), yOf(L.kernel[i - 1]), xOfIdx(i.toFloat()), yOf(L.kernel[i]), emaP)
+                }
+                for (i in i0..i1) if (L.signal[i] != 0) drawSignal(cv, i, L.signal[i] > 0, "ML", if (L.signal[i] > 0) 0xFF00E5A0.toInt() else 0xFFFF4D8D.toInt(), dp(16f))
+            }
+        }
+        // QQE-Signale im Chart
+        qqe?.let { q ->
+            if (q.signal.size == n) for (i in i0..i1) if (q.signal[i] != 0)
+                drawSignal(cv, i, q.signal[i] > 0, "Q", if (q.signal[i] > 0) Ui.UP else Ui.DN, dp(6f))
+        }
+
+        // AIO Top/Bottom-Signale
+        if (aioOk) aio?.let { a ->
+            for (sg in a.signals) {
+                if (sg.idx < i0 || sg.idx > i1) continue
+                val stars = if (sg.score >= 5) "★★★" else if (sg.score >= 4) "★★☆" else "★☆☆"
+                val t = (if (sg.top) "▼ TOP " else "▲ BOTTOM ") + stars
+                val x = xOfIdx(sg.idx.toFloat())
+                lblP.textAlign = Paint.Align.CENTER
+                val tw = lblP.measureText(t) + dp(8f)
+                val y = if (sg.top) yOf(sg.price) - dp(10f) else yOf(sg.price) + dp(20f)
+                fillP.color = if (sg.top) 0xCCEF4444.toInt() else 0xCC22C55E.toInt()
+                cv.drawRoundRect(RectF(x - tw / 2, y - lblP.textSize - dp(2f), x + tw / 2, y + dp(4f)), dp(4f), dp(4f), fillP)
+                lblP.color = Ui.INK
+                cv.drawText(t, x, y, lblP)
+            }
+        }
+
+        // Zeichnungen
+        for (d in drawings) drawDrawing(cv, d)
+        for (p in pending) { dotP.color = Ui.ACC; cv.drawCircle(xOfT(p.first), yOf(p.second), dp(5f), dotP) }
+        selected?.let { s ->
+            for (a in anchors(s)) {
+                dotP.color = Ui.BG; cv.drawCircle(a.x, a.y, dp(7f), dotP)
+                dotP.color = if (s.color != 0) s.color else Ui.ACC; cv.drawCircle(a.x, a.y, dp(4.5f), dotP)
+            }
+        }
+
+        // Letzter Preis
+        val last = candles[n - 1]
+        val col = if (last.c >= last.o) Ui.UP else Ui.DN
+        val ly = yOf(last.c)
+        dashP.color = col
+        path.reset(); path.moveTo(0f, ly); path.lineTo(plotW, ly)
+        cv.drawPath(path, dashP)
+        cv.restore()
+
+        drawTag(cv, ly, last.c, col, W)
+        if (!yAuto && !compact) {
+            infoP.color = Ui.ACC; infoP.textAlign = Paint.Align.CENTER
+            cv.drawText("⟲ Auto", plotW + (W - plotW) / 2, priceH - dp(4f), infoP)
+            infoP.color = Ui.INK; infoP.textAlign = Paint.Align.LEFT
+        }
+
+        // Oszillator-Bereich unten (RSI / QQE)
+        if (osc) drawOsc(cv, i0, i1, W)
+
+        // Legende / Hinweise
+        if (!compact) {
+            lblP.textAlign = Paint.Align.LEFT
+            var lx = dp(6f)
+            fun leg(t: String, c: Int) { lblP.color = c; cv.drawText(t, lx, dp(14f), lblP); lx += lblP.measureText(t) + dp(10f) }
+            if (showEma) { leg("EMA 20", 0xFFFFD54F.toInt()); leg("EMA 50", 0xFFB388FF.toInt()) }
+            if (showVwap) leg("VWAP ±1/2/3", Ui.INK)
+            if (showLor) leg("Lorentzian ML", 0xFF00E5A0.toInt())
+            if (showQqe) leg("QQE", Ui.UP)
+            if (magnet) leg("🧲", Ui.MUT)
+            if (liqOn) {
+                val gx = lx; val gy = dp(6f)
+                val sh = LinearGradient(gx, 0f, gx + dp(60f), 0f, intArrayOf(heat(0.05), heat(0.5), heat(1.0)), null, Shader.TileMode.CLAMP)
+                fillP.shader = sh; cv.drawRect(gx, gy, gx + dp(60f), gy + dp(8f), fillP); fillP.shader = null
+                lx += dp(64f); leg("Liq (geschätzt)", Ui.MUT)
+            }
+        }
+        if (aioOk && showDash && !compact) drawDash(cv)
+        tool?.let {
+            val name = mapOf("line" to "Trendlinie", "hline" to "Horizontale", "rect" to "Box", "fib" to "Fibonacci",
+                "ext" to "Fib-Extension", "channel" to "Kanal", "abc" to "0-A-B-C", "long" to "Long-Position",
+                "short" to "Short-Position", "alarm" to "Alarm")[it] ?: it
+            val hint = if (need(it) == 1) "$name: Stelle antippen" else "$name: Punkt ${pending.size + 1} von ${need(it)} antippen"
+            infoP.color = Ui.ACC; cv.drawText(hint + if (magnet) "  (Magnet an)" else "", dp(6f), dp(32f), infoP); infoP.color = Ui.INK
+        }
+
+        // Mini-Werkzeugleiste der ausgewählten Zeichnung
+        if (selected != null && !compact) {
+            val btns = listOf("🎨" to "color", "⚙" to "set", "⧉" to "copy", "🗑" to "del", "✕" to "x")
+            val bwid = dp(40f); val bh = dp(34f)
+            var x = plotW / 2 - btns.size * bwid / 2
+            val y = dp(40f)
+            fillP.color = 0xF0121922.toInt()
+            cv.drawRoundRect(RectF(x - dp(4f), y - dp(4f), x + btns.size * bwid + dp(4f), y + bh + dp(4f)), dp(10f), dp(10f), fillP)
+            infoP.textAlign = Paint.Align.CENTER; infoP.textSize = sp(17f)
+            for ((t, a) in btns) {
+                val r = RectF(x, y, x + bwid, y + bh)
+                tbRects.add(r to a)
+                cv.drawText(t, r.centerX(), r.centerY() + infoP.textSize / 3, infoP)
+                x += bwid
+            }
+            infoP.textAlign = Paint.Align.LEFT; infoP.textSize = sp(12f)
+        }
+
+        // Fadenkreuz
+        cross?.let { c ->
+            val x = c.x.coerceIn(0f, plotW)
+            val y = c.y.coerceIn(0f, priceH)
+            dashP.color = Ui.MUT
+            path.reset(); path.moveTo(x, 0f); path.lineTo(x, plotH); path.moveTo(0f, y); path.lineTo(plotW, y)
+            cv.drawPath(path, dashP)
+            drawTag(cv, y, priceOfY(y), Ui.MUT, W)
+            val i = idxAtX(x).coerceIn(0, n - 1)
+            val k = candles[i]
+            val ch = (k.c - k.o) / k.o * 100
+            val lines = listOf(dfFull.format(Date(k.t)), "O ${Ui.price(k.o)}   H ${Ui.price(k.h)}",
+                "L ${Ui.price(k.l)}   C ${Ui.price(k.c)}", "${Ui.pct(ch)}   Vol ${Ui.vol(k.v)}")
+            val lh = infoP.textSize * 1.35f
+            var bw2 = 0f
+            for (s in lines) bw2 = max(bw2, infoP.measureText(s))
+            val bx = if (x < plotW / 2) plotW - bw2 - dp(18f) else dp(6f)
+            val by = dp(22f)
+            cv.drawRect(bx, by, bx + bw2 + dp(12f), by + lh * lines.size + dp(8f), boxP)
+            infoP.textAlign = Paint.Align.LEFT
+            lines.forEachIndexed { j, s -> cv.drawText(s, bx + dp(6f), by + lh * (j + 1), infoP) }
+        }
+    }
+
+    private fun drawSignal(cv: Canvas, i: Int, up: Boolean, text: String, color: Int, gap: Float) {
+        val k = candles[i]
+        val x = xOfIdx(i.toFloat())
+        val s = dp(6f)
+        path.reset()
+        if (up) {
+            val y = yOf(k.l) + gap + dp(4f)
+            path.moveTo(x, y); path.lineTo(x - s, y + s * 1.4f); path.lineTo(x + s, y + s * 1.4f); path.close()
+            lblP.color = color; lblP.textAlign = Paint.Align.CENTER
+            cv.drawText(text, x, y + s * 1.4f + lblP.textSize, lblP)
+        } else {
+            val y = yOf(k.h) - gap - dp(4f)
+            path.moveTo(x, y); path.lineTo(x - s, y - s * 1.4f); path.lineTo(x + s, y - s * 1.4f); path.close()
+            lblP.color = color; lblP.textAlign = Paint.Align.CENTER
+            cv.drawText(text, x, y - s * 1.4f - dp(3f), lblP)
+        }
+        fillP.color = color
+        cv.drawPath(path, fillP)
+    }
+
+    private fun drawOsc(cv: Canvas, i0: Int, i1: Int, W: Float) {
+        val top = oscTop; val h = plotH - oscTop
+        if (h < dp(20f)) return
+        fun y(v: Double) = (top + (100 - v) / 100 * h).toFloat()
+        cv.drawLine(0f, top - dp(2f), W, top - dp(2f), gridP)
+        dashP.color = Ui.LINE
+        for (lv in doubleArrayOf(30.0, 50.0, 70.0)) { path.reset(); path.moveTo(0f, y(lv)); path.lineTo(plotW, y(lv)); cv.drawPath(path, dashP) }
+        txtP.textAlign = Paint.Align.LEFT
+        cv.drawText("70", plotW + 6f, y(70.0) + txtP.textSize / 3, txtP)
+        cv.drawText("30", plotW + 6f, y(30.0) + txtP.textSize / 3, txtP)
+        cv.save(); cv.clipRect(0f, top, plotW, plotH)
+        fun series(a: DoubleArray, color: Int) {
+            if (a.size != candles.size) return
+            path.reset()
+            for (i in i0..i1) { val xx = xOfIdx(i.toFloat()); val yy = y(a[i]); if (i == i0) path.moveTo(xx, yy) else path.lineTo(xx, yy) }
+            emaP.color = color; cv.drawPath(path, emaP)
+        }
+        val a = aio
+        if (showAio && a != null && a.wave.size == candles.size) {
+            // Überkauft/Überverkauft-Flächen 65/35
+            fillP.color = 0x14EF4444; cv.drawRect(0f, y(100.0), plotW, y(65.0), fillP)
+            fillP.color = 0x1422C55E; cv.drawRect(0f, y(35.0), plotW, y(0.0), fillP)
+            // Wellenanker-Säulen um 50 (Farbe = Positionen)
+            val bw = max(1f, cw * 0.6f)
+            for (i in i0..i1) {
+                fillP.color = when (a.posCls[i]) {
+                    1 -> 0x9922C55E.toInt(); 2 -> 0x99EF4444.toInt(); 3 -> 0x9986EFAC.toInt(); 4 -> 0x99FCA5A5.toInt()
+                    else -> if (a.wave[i] >= 50) 0x6664748B else 0x66475569
+                }
+                val x = xOfIdx(i.toFloat())
+                cv.drawRect(x - bw / 2, min(y(a.wave[i]), y(50.0)), x + bw / 2, max(y(a.wave[i]), y(50.0)), fillP)
+            }
+            dashP.color = 0x88EF4444.toInt(); path.reset(); path.moveTo(0f, y(50 + a.extLvl * 12.5)); path.lineTo(plotW, y(50 + a.extLvl * 12.5)); cv.drawPath(path, dashP)
+            dashP.color = 0x8822C55E.toInt(); path.reset(); path.moveTo(0f, y(50 - a.extLvl * 12.5)); path.lineTo(plotW, y(50 - a.extLvl * 12.5)); cv.drawPath(path, dashP)
+            series(a.wave, 0xFFE5E7EB.toInt())
+            series(a.sig, 0xFFF59E0B.toInt())
+            fun line(arr: DoubleArray, color: Int) {
+                path.reset(); var started = false
+                for (i in i0..i1) {
+                    if (arr[i].isNaN()) { started = false; continue }
+                    val xx = xOfIdx(i.toFloat()); val yy = y(arr[i])
+                    if (!started) { path.moveTo(xx, yy); started = true } else path.lineTo(xx, yy)
+                }
+                lineP.color = color; cv.drawPath(path, lineP)
+            }
+            line(a.spot, 0xFF22C55E.toInt())
+            line(a.fut, 0xFFFB923C.toInt())
+            for (i in i0..i1) {
+                val x = xOfIdx(i.toFloat())
+                if (a.wvUp[i]) { dotP.color = 0xFF00E676.toInt(); cv.drawCircle(x, y(a.sig[i]), dp(3.5f), dotP) }
+                if (a.wvDn[i]) { dotP.color = 0xFFFF1744.toInt(); cv.drawCircle(x, y(a.sig[i]), dp(3.5f), dotP) }
+                if (a.divBear[i] || a.divBull[i]) {
+                    lblP.textAlign = Paint.Align.CENTER; lblP.color = if (a.divBear[i]) 0xFFEF4444.toInt() else 0xFF22C55E.toInt()
+                    cv.drawText("D", x, if (a.divBear[i]) top + lblP.textSize + dp(2f) else plotH - dp(3f), lblP)
+                }
+            }
+        }
+        if (showRsi) series(rsiA, 0xFFB388FF.toInt())
+        qqe?.let { series(it.rsiMa, 0xFFFFD54F.toInt()); series(it.trail, 0xAAFFFFFF.toInt()) }
+        cv.restore()
+        lblP.color = Ui.MUT; lblP.textAlign = Paint.Align.LEFT
+        cv.drawText((if (showAio && aio != null) "Spot (grün) · Futures (orange) · Wellenanker (Säulen/weiß) · Signal (gelb)  " else "") +
+            (if (showRsi) "RSI 14  " else "") + (if (showQqe) "QQE (gelb) · Trail (weiß)" else ""), dp(6f), top + lblP.textSize + dp(2f), lblP)
+        val last = if (showRsi && rsiA.isNotEmpty()) rsiA.last() else qqe?.rsiMa?.lastOrNull()
+        if (last != null) {
+            tagP.color = 0xFFB388FF.toInt()
+            val yy = y(last); val th = dp(16f)
+            cv.drawRect(plotW + 2f, yy - th / 2, W, yy + th / 2, tagP)
+            cv.drawText(String.format(Locale.GERMANY, "%.1f", last), plotW + 6f, yy + tagTxtP.textSize / 3, tagTxtP)
+        }
+    }
+
+    private val zoneP = Paint()
+    private val zoneTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = sp(10f); typeface = Typeface.DEFAULT_BOLD }
+
+    private fun drawZones(cv: Canvas, i0: Int, i1: Int, plotH: Float) {
+        val n = candles.size
+        // Volumenprofil rechts im Chart
+        val bins = 40
+        val prof = profile(i0, i1, bins)
+        val maxB = prof.maxOrNull() ?: 0.0
+        val mean = prof.average()
+        val hvn = ArrayList<Double>()
+        var poc = 0
+        if (maxB > 0) {
+            val pw = plotW * 0.18f
+            val bh = priceH / bins
+            for (j in 0 until bins) {
+                if (prof[j] > prof[poc]) poc = j
+                val isH = prof[j] > 1.3 * mean && (j == 0 || prof[j] >= prof[j - 1]) && (j == bins - 1 || prof[j] >= prof[j + 1])
+                val price = mn + (j + 0.5) * (mx - mn) / bins
+                if (isH) hvn.add(price)
+                val isL = prof[j] < 0.35 * mean
+                zoneP.color = when { isH -> 0x5500BCD4; isL -> 0x22FFFFFF; else -> 0x33FFFFFF }
+                val w = (prof[j] / maxB * pw).toFloat()
+                val y = yOf(price)
+                cv.drawRect(plotW - w, y - bh / 2 + 1, plotW, y + bh / 2 - 1, zoneP)
+            }
+            val pocP = mn + (poc + 0.5) * (mx - mn) / bins
+            lvlP.color = 0xFFFFD54F.toInt()
+            cv.drawLine(plotW * 0.6f, yOf(pocP), plotW, yOf(pocP), lvlP)
+            zoneTxt.color = 0xFFFFD54F.toInt(); zoneTxt.textAlign = Paint.Align.RIGHT
+            cv.drawText("POC", plotW - context.dpf(3f), yOf(pocP) - context.dpf(3f), zoneTxt)
+        }
+
+        // VWAP + Bänder
+        if (vwap.size == n) {
+            for ((mul, col) in listOf(0.0 to 0xFFFFFFFF.toInt(), 1.0 to 0x88FFFFFF.toInt(), -1.0 to 0x88FFFFFF.toInt(), 2.0 to 0x55FFFFFF, -2.0 to 0x55FFFFFF)) {
+                path.reset()
+                for (i in i0..i1) {
+                    val xx = xOfIdx(i.toFloat()); val yy = yOf(vwap[i] + mul * vsd[i])
+                    if (i == i0 || vstart[i]) path.moveTo(xx, yy) else path.lineTo(xx, yy)
+                }
+                emaP.color = col
+                cv.drawPath(path, emaP)
+            }
+        }
+
+        // Order Blocks mit Score
+        for (o in obs) {
+            val x0 = max(0f, xOfIdx(o.idx.toFloat()) - cw / 2)
+            val y1 = yOf(o.hi); val y2 = yOf(o.lo)
+            if (y2 < 0 || y1 > priceH) continue
+            val sc = score(o.lo, o.hi, hvn, n - 1)
+            val base = if (o.bull) 0x16C784 else 0xEA3943
+            val alpha = (0x22 + sc * 0x12).coerceAtMost(0x88)
+            zoneP.color = (alpha shl 24) or base
+            cv.drawRect(x0, y1, plotW, y2, zoneP)
+            zoneTxt.color = (0xFF shl 24) or base; zoneTxt.textAlign = Paint.Align.LEFT
+            cv.drawText((if (o.bull) "OB ▲ " else "OB ▼ ") + "Score $sc/5", x0 + context.dpf(3f), y1 + zoneTxt.textSize, zoneTxt)
+        }
+
+        // Liquidations-Level
+        for (l in liqs) {
+            val y = yOf(l.price)
+            if (y < 0 || y > priceH) continue
+            dashP.color = if (l.short) 0xAAFF5C8A.toInt() else 0xAA5C8DFF.toInt()
+            path.reset(); path.moveTo(max(0f, xOfIdx(l.idx.toFloat())), y); path.lineTo(plotW, y)
+            cv.drawPath(path, dashP)
+            zoneTxt.color = dashP.color; zoneTxt.textAlign = Paint.Align.LEFT
+            cv.drawText(l.text, max(0f, xOfIdx(l.idx.toFloat())) + context.dpf(3f), y - context.dpf(2f), zoneTxt)
+        }
+    }
+
+
+    private fun drawDash(cv: Canvas) {
+        val a = aio ?: return
+        if (a.dash.isEmpty()) return
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = sp(10.5f) }
+        val lh = p.textSize * 1.4f
+        var wK = 0f; var wV = 0f
+        for ((k, v) in a.dash) { wK = max(wK, p.measureText(k)); wV = max(wV, p.measureText(v.first)) }
+        val w = wK + wV + dp(22f); val h = lh * a.dash.size + dp(8f)
+        val x0 = dp(6f); val y0 = mainH - h - dp(4f)
+        fillP.color = 0xE60B0F17.toInt()
+        cv.drawRoundRect(RectF(x0, y0, x0 + w, y0 + h), dp(6f), dp(6f), fillP)
+        a.dash.forEachIndexed { i, (k, v) ->
+            val yy = y0 + dp(4f) + lh * (i + 1) - dp(3f)
+            p.color = 0xFF94A3B8.toInt(); p.textAlign = Paint.Align.LEFT
+            cv.drawText(k, x0 + dp(6f), yy, p)
+            p.color = if (v.second == Ui.MUT) Ui.INK else v.second; p.textAlign = Paint.Align.RIGHT
+            cv.drawText(v.first, x0 + w - dp(6f), yy, p)
+        }
+    }
+
+    private fun drawLux(cv: Canvas, r: Lux.Result, n: Int) {
+        for (o in r.obs) {
+            val x0 = max(0f, xOfIdx(o.idx.toFloat()) - cw / 2)
+            val y1 = yOf(o.top); val y2 = yOf(o.btm)
+            if (y2 < 0 || y1 > priceH) continue
+            fillP.color = if (o.bull) 0x2E22C55E else 0x2EEF4444
+            cv.drawRect(x0, y1, plotW, y2, fillP)
+            drP.color = if (o.bull) 0x8C22C55E.toInt() else 0x8CEF4444.toInt()
+            cv.drawRect(x0, y1, plotW, y2, drP)
+            lblP.textAlign = Paint.Align.LEFT; lblP.color = if (o.bull) 0xFF22C55E.toInt() else 0xFFEF4444.toInt()
+            cv.drawText(if (o.bull) "Bull OB" else "Bear OB", x0 + dp(3f), if (o.bull) y1 + lblP.textSize else y2 - dp(3f), lblP)
+        }
+        val pal = intArrayOf(0xFF3B82F6.toInt(), 0xFFF43F5E.toInt(), 0xFF22C55E.toInt())
+        val sx = xOfIdx((n - 1 + 5).toFloat())
+        val wMax = cw * 25
+        for (c in r.clusters) {
+            val mx = c.vols.maxOrNull() ?: continue
+            if (mx <= 0) continue
+            val col = pal[c.rank % pal.size]
+            for (b in c.vols.indices) {
+                val v = c.vols[b]; if (v <= 0) continue
+                val yb = yOf(c.lo + b * c.bin); val yt = yOf(c.lo + (b + 0.85) * c.bin)
+                val isPoc = abs((c.lo + (b + 0.5) * c.bin) - c.poc) < c.bin / 2
+                fillP.color = (col and 0x00FFFFFF) or (if (isPoc) 0xCC000000.toInt() else 0x40000000)
+                cv.drawRect(sx, yt, sx + (v / mx * wMax).toFloat(), yb, fillP)
+            }
+            lblP.textAlign = Paint.Align.LEFT; lblP.color = col
+            cv.drawText("C${c.rank + 1}", sx + wMax.toFloat() + dp(3f), yOf(c.poc) + lblP.textSize / 3, lblP)
+            dashP.color = (col and 0x00FFFFFF) or 0x88000000.toInt()
+            path.reset(); path.moveTo(0f, yOf(c.poc)); path.lineTo(sx, yOf(c.poc)); cv.drawPath(path, dashP)
+        }
+    }
+
+    private fun drawSeries(cv: Canvas, s: DoubleArray, i0: Int, i1: Int, color: Int) {
+        if (s.size != candles.size) return
+        path.reset()
+        for (i in i0..i1) {
+            val xx = xOfIdx(i.toFloat()); val yy = yOf(s[i])
+            if (i == i0) path.moveTo(xx, yy) else path.lineTo(xx, yy)
+        }
+        emaP.color = color
+        cv.drawPath(path, emaP)
+    }
+
+    private fun drawTag(cv: Canvas, y: Float, v: Double, color: Int, W: Float) {
+        if (y < 0 || y > priceH) return
+        val th = dp(18f)
+        tagP.color = color
+        cv.drawRect(plotW + 2f, y - th / 2, W, y + th / 2, tagP)
+        tagTxtP.textAlign = Paint.Align.LEFT
+        cv.drawText(Ui.price(v), plotW + 6f, y + tagTxtP.textSize / 3, tagTxtP)
+    }
+
+    private fun level(cv: Canvas, x0: Float, price: Double, color: Int, label: String) {
+        val y = yOf(price)
+        if (y < -2 || y > priceH + 2) return
+        lvlP.color = color
+        cv.drawLine(max(0f, x0), y, plotW, y, lvlP)
+        lblP.color = color
+        lblP.textAlign = Paint.Align.RIGHT
+        cv.drawText("$label  ${Ui.price(price)}", plotW - dp(4f), y - dp(3f), lblP)
+    }
+
+    private val FIBC = mapOf(0.0 to 0xFF7F8C9B.toInt(), 0.236 to 0xFFEA3943.toInt(), 0.382 to 0xFFF7931A.toInt(), 0.5 to 0xFF16C784.toInt(),
+        0.618 to 0xFF00BCD4.toInt(), 0.65 to 0xFF00BCD4.toInt(), 0.705 to 0xFF26A69A.toInt(), 0.786 to 0xFF5C8DFF.toInt(), 1.0 to 0xFF7F8C9B.toInt(),
+        1.272 to 0xFFF7931A.toInt(), 1.618 to 0xFFB388FF.toInt(), 2.0 to 0xFFEA3943.toInt(), 2.618 to 0xFFFF5C8A.toInt())
+
+    private fun drawDrawing(cv: Canvas, d: Drawing) {
+        if (d.pts.isEmpty()) return
+        val col = if (d.color != 0) d.color else Drawing.defColor(d.type)
+        drP.color = col
+        when (d.type) {
+            "line" -> if (d.pts.size >= 2) cv.drawLine(xOfT(d.pts[0].first), yOf(d.pts[0].second), xOfT(d.pts[1].first), yOf(d.pts[1].second), drP)
+            "hline" -> level(cv, 0f, d.pts[0].second, col, "")
+            "alarm" -> level(cv, 0f, d.pts[0].second, col, "⏰ Alarm")
+            "rect" -> if (d.pts.size >= 2) {
+                val r = RectF(min(xOfT(d.pts[0].first), xOfT(d.pts[1].first)), min(yOf(d.pts[0].second), yOf(d.pts[1].second)),
+                    max(xOfT(d.pts[0].first), xOfT(d.pts[1].first)), max(yOf(d.pts[0].second), yOf(d.pts[1].second)))
+                fillP.color = (col and 0x00FFFFFF) or 0x26000000
+                cv.drawRect(r, fillP); cv.drawRect(r, drP)
+            }
+            "fib", "ext" -> {
+                val x0 = xOfT(if (d.type == "fib") min(d.pts[0].first, d.pts.last().first) else d.pts.last().first)
+                val lv = levelPrices(d)
+                if (d.type == "fib") {
+                    val gp = lv.filter { abs(it.first - 0.618) < 1e-6 || abs(it.first - 0.65) < 1e-6 }
+                    if (gp.size == 2) {
+                        fillP.color = 0x3300BCD4
+                        cv.drawRect(max(0f, x0), min(yOf(gp[0].second), yOf(gp[1].second)), plotW, max(yOf(gp[0].second), yOf(gp[1].second)), fillP)
+                    }
+                }
+                for ((r, p) in lv) level(cv, x0, p, if (d.color != 0 && d.color != Drawing.defColor(d.type)) col else (FIBC[r] ?: col), fmtLvl(r))
+                dashP.color = Ui.MUT
+                path.reset()
+                d.pts.forEachIndexed { i, p -> if (i == 0) path.moveTo(xOfT(p.first), yOf(p.second)) else path.lineTo(xOfT(p.first), yOf(p.second)) }
+                cv.drawPath(path, dashP)
+            }
+            "channel" -> if (d.pts.size >= 3) {
+                val a = anchors(d); val off = channelOffset(d)
+                path.reset()
+                path.moveTo(a[0].x, a[0].y); path.lineTo(a[1].x, a[1].y); path.lineTo(a[1].x, a[1].y + off); path.lineTo(a[0].x, a[0].y + off); path.close()
+                fillP.color = (col and 0x00FFFFFF) or 0x1E000000
+                cv.drawPath(path, fillP)
+                cv.drawLine(a[0].x, a[0].y, a[1].x, a[1].y, drP)
+                cv.drawLine(a[0].x, a[0].y + off, a[1].x, a[1].y + off, drP)
+                dashP.color = col
+                path.reset(); path.moveTo(a[0].x, a[0].y + off / 2); path.lineTo(a[1].x, a[1].y + off / 2); cv.drawPath(path, dashP)
+            }
+            "abc" -> {
+                val a = anchors(d)
+                for (i in 0 until a.size - 1) cv.drawLine(a[i].x, a[i].y, a[i + 1].x, a[i + 1].y, drP)
+                val names = listOf("0", "A", "B", "C")
+                lblP.textAlign = Paint.Align.CENTER; lblP.color = col
+                for (i in a.indices) {
+                    val upPt = (i > 0 && a[i].y < a[i - 1].y) || (i == 0 && a.size > 1 && a[0].y < a[1].y)
+                    val ty = if (upPt) a[i].y - dp(8f) else a[i].y + dp(16f)
+                    fillP.color = 0xCC121922.toInt()
+                    cv.drawCircle(a[i].x, ty - lblP.textSize / 3, dp(9f), fillP)
+                    cv.drawText(names.getOrElse(i) { "" }, a[i].x, ty, lblP)
+                }
+            }
+            "long", "short" -> if (d.pts.size >= 4) {
+                val x0 = xOfT(d.pts[0].first); val x1 = xOfT(d.pts[3].first)
+                val e = d.pts[0].second; val sl = d.pts[1].second; val tp = d.pts[2].second
+                val l = min(x0, x1); val r = max(x0, x1)
+                fillP.color = 0x3316C784
+                cv.drawRect(l, min(yOf(e), yOf(tp)), r, max(yOf(e), yOf(tp)), fillP)
+                fillP.color = 0x33EA3943
+                cv.drawRect(l, min(yOf(e), yOf(sl)), r, max(yOf(e), yOf(sl)), fillP)
+                lvlP.color = Ui.INK; cv.drawLine(l, yOf(e), r, yOf(e), lvlP)
+                val crv = abs(tp - e) / max(1e-12, abs(e - sl))
+                lblP.textAlign = Paint.Align.LEFT
+                lblP.color = Ui.UP
+                cv.drawText("Ziel ${Ui.price(tp)} (${Ui.pct((tp - e) / e * 100)})", l + dp(4f), yOf(tp) + (if (tp > e) lblP.textSize + dp(2f) else -dp(4f)), lblP)
+                lblP.color = Ui.DN
+                cv.drawText("Stop ${Ui.price(sl)} (${Ui.pct((sl - e) / e * 100)})", l + dp(4f), yOf(sl) + (if (sl > e) lblP.textSize + dp(2f) else -dp(4f)), lblP)
+                lblP.color = Ui.INK
+                cv.drawText((if (d.type == "long") "LONG" else "SHORT") + String.format(Locale.GERMANY, " · CRV %.1f", crv), l + dp(4f), yOf(e) - dp(4f), lblP)
+            }
+        }
+    }
+}

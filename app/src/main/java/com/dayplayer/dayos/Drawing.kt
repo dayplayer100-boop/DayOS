@@ -1,0 +1,57 @@
+package com.dayplayer.dayos
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Zeichnung im Chart. Punkte = (Zeit, Preis).
+ * Typen: "line" Trendlinie (2), "hline" Horizontale (1), "rect" Rechteck (2), "fib" Fibonacci (2),
+ * "ext" Fib-Extension (3), "long"/"short" Position (Einstieg, Stop, Ziel, Ende), "alarm" (1).
+ */
+class Drawing(val type: String, val pts: MutableList<Pair<Long, Double>>, var color: Int = 0, var levels: String = "") {
+
+    fun toJson(): JSONObject = JSONObject().put("type", type).put("color", color).put("levels", levels)
+        .put("pts", JSONArray().apply { pts.forEach { put(JSONArray().put(it.first).put(it.second)) } })
+
+    /** Gewählte Fib-Stufen (leer = Standard). */
+    fun levelList(def: DoubleArray): DoubleArray {
+        if (levels.isBlank()) return def
+        return levels.split(",").mapNotNull { it.trim().replace(',', '.').toDoubleOrNull() }.toDoubleArray()
+    }
+
+    companion object {
+        val FIB_ALL = doubleArrayOf(-0.272, 0.0, 0.236, 0.382, 0.5, 0.618, 0.65, 0.705, 0.786, 0.886, 1.0, 1.272, 1.618, 2.0, 2.618)
+        val FIB_DEF = doubleArrayOf(0.0, 0.236, 0.382, 0.5, 0.618, 0.65, 0.786, 1.0)
+        val EXT_ALL = doubleArrayOf(0.0, 0.382, 0.5, 0.618, 0.786, 1.0, 1.272, 1.414, 1.618, 2.0, 2.618, 3.618)
+        val EXT_DEF = doubleArrayOf(0.0, 0.618, 1.0, 1.272, 1.618, 2.0, 2.618)
+
+        /** Standardfarben je Werkzeug. */
+        fun defColor(type: String): Int = when (type) {
+            "line" -> 0xFF5C8DFF.toInt()
+            "hline" -> 0xFFFFD54F.toInt()
+            "rect" -> 0xFFB388FF.toInt()
+            "alarm" -> 0xFFF7931A.toInt()
+            else -> 0xFF7F8C9B.toInt()
+        }
+
+        val COLORS = intArrayOf(0xFF5C8DFF.toInt(), 0xFF16C784.toInt(), 0xFFEA3943.toInt(), 0xFFF7931A.toInt(),
+            0xFFFFD54F.toInt(), 0xFFB388FF.toInt(), 0xFF00BCD4.toInt(), 0xFFE8EEF4.toInt())
+
+        fun listFromJson(s: String?): MutableList<Drawing> {
+            val out = mutableListOf<Drawing>()
+            if (s.isNullOrEmpty()) return out
+            try {
+                val a = JSONArray(s)
+                for (i in 0 until a.length()) {
+                    val o = a.getJSONObject(i)
+                    val p = o.getJSONArray("pts")
+                    val pts = (0 until p.length()).map { val q = p.getJSONArray(it); q.getLong(0) to q.getDouble(1) }.toMutableList()
+                    out.add(Drawing(o.getString("type"), pts, o.optInt("color", 0), o.optString("levels", "")))
+                }
+            } catch (e: Exception) { }
+            return out
+        }
+
+        fun listToJson(l: List<Drawing>): String = JSONArray().apply { l.forEach { put(it.toJson()) } }.toString()
+    }
+}

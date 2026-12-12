@@ -1,0 +1,702 @@
+package com.dayplayer.dayos
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.SharedPreferences
+import android.content.res.Configuration
+import android.graphics.Typeface
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.WindowManager
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextClock
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.util.concurrent.Executors
+import kotlin.math.max
+
+class TradingActivity : Activity() {
+    data class Tick(val p: Double, val ch: Double, val h: Double, val l: Double, val v: Double)
+
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private lateinit var prefs: SharedPreferences
+
+    private val tfs = linkedMapOf(
+        "1m" to "1m", "5m" to "5m", "15m" to "15m", "1h" to "1h", "4h" to "4h", "1T" to "1d", "1W" to "1w"
+    )
+    private var coins = listOf("BTC", "ETH", "SOL", "XRP", "BNB", "DOGE")
+    private var sel = "BTC"
+    private var tf = "15m"
+    private val ticks = HashMap<String, Tick>()
+    private var busy = false
+    private var needFull = true
+    private var loadedKey = ""
+
+    private lateinit var panel: LinearLayout
+    private lateinit var symTv: TextView
+    private lateinit var priceTv: TextView
+    private lateinit var chgTv: TextView
+    private lateinit var statsTv: TextView
+    private lateinit var dot: TextView
+    private lateinit var tfRow: LinearLayout
+    private lateinit var list: LinearLayout
+    private lateinit var chart: ChartView
+    private val rows = HashMap<String, Array<TextView>>()
+    private val toolBtns = HashMap<String, TextView>()
+    private var emaBtn: TextView? = null
+
+    private val loop = object : Runnable {
+        override fun run() {
+            refresh(); main.postDelayed(this, 3000)
+        }
+    }
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        prefs = getSharedPreferences("trading", MODE_PRIVATE)
+        prefs.getString("coins", null)?.split(",")?.filter { it.isNotBlank() }?.let { if (it.isNotEmpty()) coins = it }
+        sel = prefs.getString("sel", coins[0]) ?: coins[0]
+        if (sel !in coins) sel = coins[0]
+        tf = prefs.getString("tf", "15m") ?: "15m"
+        if (tf !in tfs) tf = "15m"
+        build()
+    }
+
+    private fun label(size: Float, color: Int = Ui.INK, bold: Boolean = false) = TextView(this).apply {
+        textSize = size; setTextColor(color)
+        if (bold) typeface = Typeface.DEFAULT_BOLD
+    }
+
+    private fun chip(text: String, on: Boolean, click: () -> Unit) = label(14f, if (on) Ui.BG else Ui.INK, on).apply {
+        this.text = text; gravity = Gravity.CENTER
+        setPadding(dp(12), dp(6), dp(12), dp(6))
+        background = Ui.bg(if (on) Ui.ACC else Ui.BG, dpf(8f), if (on) Ui.ACC else Ui.LINE)
+        setOnClickListener { click() }
+    }
+
+    private fun styleChip(v: TextView, on: Boolean) {
+        v.setTextColor(if (on) Ui.BG else Ui.INK)
+        v.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        v.background = Ui.bg(if (on) Ui.ACC else Ui.BG, dpf(8f), if (on) Ui.ACC else Ui.LINE)
+    }
+
+    private var ex = "Binance"
+    private var full = false
+    private lateinit var headBox: LinearLayout
+    private lateinit var toolCol: android.view.View
+    private lateinit var magBtn: TextView
+    private lateinit var exBtn: TextView
+
+    /** Werkzeuge links wie bei TradingView: (Schlüssel, Symbol, Name). */
+    private val toolDefs = listOf(
+        Triple("", "✛", "Zeiger"), Triple("line", "╱", "Trendlinie"), Triple("hline", "―", "Horizontale"),
+        Triple("rect", "▭", "Box"), Triple("channel", "⫽", "Kanal"), Triple("fib", "Fib", "Fibonacci"),
+        Triple("ext", "Ext", "Fib-Extension"), Triple("abc", "0ABC", "0-A-B-C"), Triple("long", "L▲", "Long"),
+        Triple("short", "S▼", "Short"), Triple("alarm", "⏰", "Alarm")
+    )
+
+    private fun build() {
+        ex = prefs.getString("ex", "Binance") ?: "Binance"
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Ui.BG)
+            setPadding(dp(4), dp(2), dp(4), dp(4))
+        }
+        panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.bg(Ui.CARD, dpf(10f))
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+        }
+
+        // Kopf: Coin, Börse, Preis, Indikatoren, Magnet, Vollbild
+        headBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val home = label(20f, Ui.MUT).apply { text = "⌂"; setPadding(dp(4), 0, dp(10), 0); setOnClickListener { finish() } }
+        dot = label(14f, Ui.DN).apply { text = "●"; setPadding(dp(4), 0, dp(8), 0) }
+        symTv = label(16f, Ui.ACC, true).apply {
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = Ui.bg(Ui.BG, dpf(8f), Ui.ACC)
+            setOnClickListener { openPicker() }
+        }
+        exBtn = chip("$ex ▾", false) { pickExchange() }
+        priceTv = label(22f, Ui.INK, true).apply { setPadding(dp(10), 0, dp(8), 0) }
+        chgTv = label(15f, Ui.INK, true)
+        head.addView(home); head.addView(dot); head.addView(symTv)
+        head.addView(exBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(6) })
+        head.addView(priceTv); head.addView(chgTv)
+        head.addView(TextView(this), LinearLayout.LayoutParams(0, 1, 1f))
+        head.addView(chip("ƒx Indikatoren", false) { pickIndicators() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(6) })
+        magBtn = chip("🧲", prefs.getBoolean("magnet", true)) {
+            chart.magnet = !chart.magnet; prefs.edit().putBoolean("magnet", chart.magnet).apply(); styleChip(magBtn, chart.magnet)
+            Toast.makeText(this, if (chart.magnet) "Magnet an: Punkte rasten an Open/High/Low/Close ein" else "Magnet aus", Toast.LENGTH_SHORT).show()
+        }
+        head.addView(magBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(6) })
+        head.addView(chip("⛶", false) { setFull(true) })
+        headBox.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(head) })
+        statsTv = label(11f, Ui.MUT).apply { setPadding(dp(4), dp(2), 0, dp(2)) }
+        headBox.addView(statsTv)
+        tfRow = LinearLayout(this)
+        headBox.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tfRow) })
+        panel.addView(headBox)
+        buildTf()
+
+        // Werkzeugleiste links + Chart
+        val body = LinearLayout(this)
+        val tcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        for ((key, sym, name) in toolDefs) {
+            val v = label(if (sym.length > 2) 12f else 17f, Ui.INK, true).apply {
+                text = sym; gravity = Gravity.CENTER
+                setPadding(0, dp(7), 0, dp(7))
+                background = Ui.bg(Ui.BG, dpf(8f), Ui.LINE)
+                setOnClickListener { toggleTool(key) }
+                setOnLongClickListener { Toast.makeText(this@TradingActivity, name, Toast.LENGTH_SHORT).show(); true }
+            }
+            if (key.isNotEmpty()) toolBtns[key] = v
+            tcol.addView(v, LinearLayout.LayoutParams(dp(44), WRAP_CONTENT).apply { bottomMargin = dp(4) })
+        }
+        tcol.addView(label(17f, Ui.INK, true).apply {
+            text = "↶"; gravity = Gravity.CENTER; setPadding(0, dp(7), 0, dp(7))
+            background = Ui.bg(Ui.BG, dpf(8f), Ui.LINE); setOnClickListener { chart.undo() }
+        }, LinearLayout.LayoutParams(dp(44), WRAP_CONTENT).apply { bottomMargin = dp(4) })
+        tcol.addView(label(17f, Ui.DN, true).apply {
+            text = "🗑"; gravity = Gravity.CENTER; setPadding(0, dp(7), 0, dp(7))
+            background = Ui.bg(Ui.BG, dpf(8f), Ui.LINE); setOnClickListener { confirmClear() }
+        }, LinearLayout.LayoutParams(dp(44), WRAP_CONTENT))
+        toolCol = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(tcol) }
+        body.addView(toolCol, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { rightMargin = dp(6) })
+
+        chart = ChartView(this)
+        chart.magnet = prefs.getBoolean("magnet", true)
+        chart.showEma = prefs.getBoolean("ema", true)
+        chart.showVol = prefs.getBoolean("vol", true)
+        chart.showVwap = prefs.getBoolean("vwap", false)
+        chart.showRsi = prefs.getBoolean("rsi", false)
+        chart.showQqe = prefs.getBoolean("qqe", false)
+        chart.showLor = prefs.getBoolean("lor", false)
+        chart.zones = prefs.getBoolean("zones", false)
+        chart.liqOn = prefs.getBoolean("liq", false)
+        chart.showLux = prefs.getBoolean("lux", false)
+        chart.showAio = prefs.getBoolean("aio", false)
+        applyHeat()
+        chart.onDrawingsChanged = { saveDrawings() }
+        chart.onToolDone = { for ((_, v) in toolBtns) styleChip(v, false) }
+        val frame = android.widget.FrameLayout(this)
+        frame.addView(chart)
+        // kleiner Knopf zum Verlassen des Vollbilds
+        val exitFs = label(16f, Ui.INK, true).apply {
+            text = "⛶"; gravity = Gravity.CENTER
+            background = Ui.bg(0xCC121922.toInt(), dpf(8f), Ui.LINE)
+            visibility = android.view.View.GONE
+            tag = "exitFs"
+            setOnClickListener { setFull(false) }
+        }
+        frame.addView(exitFs, android.widget.FrameLayout.LayoutParams(dp(40), dp(36)).apply {
+            gravity = Gravity.BOTTOM or Gravity.START; setMargins(dp(4), 0, 0, dp(24))
+        })
+        body.addView(frame, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        panel.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(4) })
+        loadDrawings()
+
+        // Favoriten-Liste wird nur noch intern für Preise und Alarme genutzt (Auswahl über den Coin-Knopf)
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        root.addView(panel, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        setContentView(withTopBar(root))
+        buildList()
+        updMain()
+        if (!prefs.getBoolean("hint4", false)) {
+            Toast.makeText(this, "Zeichnung antippen = auswählen, ziehen = verschieben, Punkte ziehen = ändern · Preisachse/Zeitleiste ziehen = strecken", Toast.LENGTH_LONG).show()
+            prefs.edit().putBoolean("hint4", true).apply()
+        }
+    }
+
+    /** Vollbild: nur noch der Chart, ohne Leisten. */
+    private fun setFull(on: Boolean) {
+        full = on
+        val vis = if (on) android.view.View.GONE else android.view.View.VISIBLE
+        headBox.visibility = vis
+        toolCol.visibility = vis
+        val content = findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as? android.view.ViewGroup
+        content?.getChildAt(0)?.visibility = vis    // DayOS-Leiste oben
+        panel.findViewWithTag<android.view.View>("exitFs")?.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (on) (android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+            or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE) else
+            (android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+    }
+
+    private fun pickExchange() {
+        val l = Api.exchanges
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Börse (Kerzen)")
+            .setItems(l.toTypedArray()) { _, i ->
+                ex = l[i]; prefs.edit().putString("ex", ex).apply()
+                exBtn.text = "$ex ▾"
+                chart.clear(); needFull = true; loadedKey = ""; refreshSoon()
+            }.show()
+    }
+
+    private fun pickIndicators() {
+        val keys = listOf("ema", "vol", "vwap", "rsi", "qqe", "lor", "zones", "liq", "aio", "lux")
+        val names = arrayOf("EMA 20 / 50", "Volumen", "VWAP-Abweichungsbänder (Hoss-Prinzip)", "RSI 14 (unten)",
+            "QQE-Signale (nach colinmck)", "Lorentzian ML (nach jdehorty)", "Zonen-Score (Order Blocks, Volumenprofil, Vector Candles)",
+            "Liq-Heatmap (geschätzt)", "AIO + Spot/Futures + Wellenanker (dein Indikator)", "LuxAlgo-Stil: Order Blocks + Cluster")
+        val defs = mapOf("ema" to true, "vol" to true)
+        val checked = BooleanArray(keys.size) { prefs.getBoolean(keys[it], defs[keys[it]] ?: false) }
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Indikatoren")
+            .setMultiChoiceItems(names, checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton("OK") { _, _ ->
+                val e = prefs.edit()
+                keys.forEachIndexed { i, k -> e.putBoolean(k, checked[i]) }
+                e.apply()
+                chart.showEma = checked[0]; chart.showVol = checked[1]; chart.showVwap = checked[2]
+                chart.showRsi = checked[3]; chart.showQqe = checked[4]; chart.showLor = checked[5]
+                chart.zones = checked[6]
+                if (chart.liqOn != checked[7]) { chart.liqOn = checked[7]; oiKey = ""; loadOi() }
+                chart.showLux = checked[9]
+                if (chart.showAio != checked[8]) { chart.showAio = checked[8]; aioKey = ""; loadAio() }
+            }
+            .setNeutralButton("🔥 Heatmap …") { _, _ -> heatDialog() }
+            .setNegativeButton("Abbrechen", null).show()
+    }
+
+    private fun toggleTool(key: String) {
+        val on = key.isNotEmpty() && chart.tool != key
+        chart.tool = if (on) key else null
+        for ((k, v) in toolBtns) styleChip(v, on && k == key)
+    }
+
+    private fun confirmClear() {
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Alle Zeichnungen und Alarme für $sel löschen?")
+            .setPositiveButton("Löschen") { _, _ -> chart.clearDrawings() }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    private fun loadDrawings() {
+        chart.drawings = Drawing.listFromJson(prefs.getString("dr_$sel", null))
+        chart.invalidate()
+    }
+
+    private fun saveDrawings() {
+        prefs.edit().putString("dr_$sel", Drawing.listToJson(chart.drawings)).apply()
+    }
+
+    private fun buildTf() {
+        tfRow.removeAllViews()
+        for (k in tfs.keys) {
+            tfRow.addView(chip(k, k == tf) {
+                tf = k; prefs.edit().putString("tf", k).apply()
+                buildTf(); chart.clear(); needFull = true; refreshSoon()
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(6) })
+        }
+    }
+
+    private fun buildList() {
+        list.removeAllViews(); rows.clear()
+        for (c in coins) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                setOnClickListener { select(c) }
+            }
+            val l1 = LinearLayout(this)
+            val n = label(15f, Ui.INK, true).apply { text = c }
+            val p = label(15f, Ui.INK, true).apply { gravity = Gravity.END; text = "–" }
+            l1.addView(n); l1.addView(p, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            val l2 = LinearLayout(this)
+            val v = label(11f, Ui.MUT).apply { text = "Vol –" }
+            val ch = label(13f, Ui.MUT, true).apply { gravity = Gravity.END }
+            l2.addView(v); l2.addView(ch, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            row.addView(l1); row.addView(l2)
+            row.tag = c
+            list.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(6) })
+            rows[c] = arrayOf(p, ch, v)
+        }
+        markSel()
+        for (c in coins) updRow(c, null)
+    }
+
+    private fun markSel() {
+        for (i in 0 until list.childCount) {
+            val r = list.getChildAt(i)
+            r.background = Ui.bg(Ui.CARD, dpf(10f), if (r.tag == sel) Ui.ACC else Ui.CARD, dp(2))
+        }
+    }
+
+    private fun select(c: String) {
+        if (c !in coins) {
+            coins = (coins + c).takeLast(20)
+            prefs.edit().putString("coins", coins.joinToString(",")).apply()
+            buildList()
+        }
+        if (c == sel) return
+        sel = c; prefs.edit().putString("sel", c).apply()
+        chart.tool = null; for ((_, v) in toolBtns) styleChip(v, false)
+        markSel(); updMain(); chart.clear(); loadDrawings(); needFull = true; refreshSoon()
+    }
+
+    private fun updRow(c: String, old: Tick?) {
+        val t = ticks[c] ?: return
+        val r = rows[c] ?: return
+        r[0].text = Ui.price(t.p)
+        r[1].text = Ui.pct(t.ch); r[1].setTextColor(if (t.ch >= 0) Ui.UP else Ui.DN)
+        r[2].text = "Vol " + Ui.vol(t.v)
+        if (old != null && old.p != t.p) {
+            r[0].setTextColor(if (t.p > old.p) Ui.UP else Ui.DN)
+            main.postDelayed({ r[0].setTextColor(Ui.INK) }, 700)
+        }
+    }
+
+    private fun updMain() {
+        symTv.text = "$sel/USDT  ▾"
+        val t = ticks[sel]
+        if (t == null) { priceTv.text = "–"; chgTv.text = ""; statsTv.text = "Lade …"; return }
+        val col = if (t.ch >= 0) Ui.UP else Ui.DN
+        priceTv.text = Ui.price(t.p); priceTv.setTextColor(col)
+        chgTv.text = Ui.pct(t.ch); chgTv.setTextColor(col)
+        statsTv.text = "24h Hoch ${Ui.price(t.h)}   Tief ${Ui.price(t.l)}   Vol ${Ui.vol(t.v)} $"
+    }
+
+    /** Alarme prüfen: Linie zwischen altem und neuem Preis gekreuzt → Ton + Meldung, Alarm wird entfernt. */
+    private fun checkAlarms(c: String, old: Tick?, now: Tick) {
+        if (old == null) return
+        val key = "dr_$c"
+        val list = if (c == sel) chart.drawings else Drawing.listFromJson(prefs.getString(key, null))
+        val hit = list.filter { d ->
+            d.type == "alarm" && d.pts.isNotEmpty() && run {
+                val lvl = d.pts[0].second
+                (old.p < lvl && now.p >= lvl) || (old.p > lvl && now.p <= lvl)
+            }
+        }
+        if (hit.isEmpty()) return
+        list.removeAll(hit)
+        prefs.edit().putString(key, Drawing.listToJson(list)).apply()
+        if (c == sel) chart.invalidate()
+        for (d in hit) {
+            Toast.makeText(this, "⏰ $c hat ${Ui.price(d.pts[0].second)} erreicht", Toast.LENGTH_LONG).show()
+        }
+        try {
+            val tg = ToneGenerator(AudioManager.STREAM_ALARM, 100)
+            tg.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 2000)
+            main.postDelayed({ tg.release() }, 2500)
+        } catch (e: Exception) { }
+        panel.background = Ui.bg(0xFF3A1F00.toInt(), dpf(12f))
+        main.postDelayed({ panel.background = Ui.bg(Ui.CARD, dpf(12f)) }, 1500)
+    }
+
+    /** Coin-Auswahl: Favoriten mit Preis + Suche über alle USDT-Paare von Binance. */
+    private var allSyms: List<String>? = null
+
+    private fun openPicker() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(8), dp(14), dp(4)) }
+        val search = EditText(this).apply {
+            hint = "Coin suchen, z. B. PEPE"
+            setTextColor(Ui.INK); setHintTextColor(Ui.MUT)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+        }
+        box.addView(search)
+        val listV = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(ScrollView(this).apply { addView(listV) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(320)))
+        val dlg = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Coin wählen")
+            .setView(box)
+            .setNegativeButton("Schließen", null)
+            .create()
+
+        fun row(c: String, fav: Boolean): LinearLayout = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(10), dp(6), dp(10))
+            background = Ui.bg(if (c == sel) 0xFF2A1E0A.toInt() else Ui.CARD, dpf(8f))
+            val t = ticks[c]
+            addView(label(16f, if (fav) Ui.ACC else Ui.MUT, true).apply { text = if (fav) "★" else "☆"; setPadding(dp(4), 0, dp(10), 0) })
+            addView(label(16f, Ui.INK, true).apply { text = c }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            if (t != null) {
+                addView(label(15f, Ui.INK).apply { text = Ui.price(t.p); setPadding(0, 0, dp(12), 0) })
+                addView(label(14f, if (t.ch >= 0) Ui.UP else Ui.DN, true).apply { text = Ui.pct(t.ch) })
+            }
+            setOnClickListener { dlg.dismiss(); select(c) }
+            if (fav) setOnLongClickListener {
+                if (coins.size > 1) {
+                    coins = coins - c
+                    prefs.edit().putString("coins", coins.joinToString(",")).apply()
+                    buildList()
+                    if (sel == c) select(coins[0])
+                    Toast.makeText(this@TradingActivity, "$c aus Favoriten entfernt", Toast.LENGTH_SHORT).show()
+                    dlg.dismiss(); openPicker()
+                }
+                true
+            }
+        }
+
+        fun fill(q: String) {
+            listV.removeAllViews()
+            listV.addView(label(12f, Ui.MUT).apply { text = "Favoriten (lange drücken = entfernen)"; setPadding(0, dp(6), 0, dp(4)) })
+            for (c in coins) if (q.isEmpty() || c.contains(q)) listV.addView(row(c, true), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(4) })
+            val all = allSyms
+            if (q.isNotEmpty()) {
+                listV.addView(label(12f, Ui.MUT).apply { text = "Alle Coins (antippen = anzeigen + Favorit)"; setPadding(0, dp(10), 0, dp(4)) })
+                if (all == null) listV.addView(label(13f, Ui.MUT).apply { text = "Lade Liste …" })
+                else all.filter { it.startsWith(q) && it !in coins }.take(30).forEach {
+                    listV.addView(row(it, false), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(4) })
+                }
+            }
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) { fill(e.toString().uppercase().trim()) }
+            override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+            override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+        })
+        fill("")
+        dlg.show()
+
+        if (allSyms == null) io.execute {
+            try {
+                val a = JSONArray(Net.get("https://api.binance.com/api/v3/ticker/price"))
+                val l = ArrayList<String>()
+                for (i in 0 until a.length()) {
+                    val sym = a.getJSONObject(i).getString("symbol")
+                    if (!sym.endsWith("USDT")) continue
+                    val b = sym.removeSuffix("USDT")
+                    if (b.endsWith("UP") || b.endsWith("DOWN") || b.endsWith("BULL") || b.endsWith("BEAR")) continue
+                    l.add(b)
+                }
+                l.sort()
+                main.post { allSyms = l; if (dlg.isShowing) fill(search.text.toString().uppercase().trim()) }
+            } catch (e: Exception) { }
+        }
+    }
+
+    private fun editCoins() {
+        val inp = EditText(this).apply {
+            setText(coins.joinToString(", "))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            setTextColor(Ui.INK)
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Coins (gegen USDT, mit Komma)")
+            .setView(inp)
+            .setPositiveButton("Speichern") { _, _ ->
+                val v = inp.text.toString().uppercase().split(Regex("[\\s,;]+"))
+                    .map { it.replace(Regex("[^A-Z0-9]"), "").removeSuffix("USDT") }
+                    .filter { it.isNotEmpty() }.distinct().take(12)
+                if (v.isNotEmpty()) {
+                    coins = v
+                    prefs.edit().putString("coins", v.joinToString(",")).apply()
+                    buildList()
+                    if (sel !in coins) select(coins[0]) else refreshSoon()
+                }
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    private fun refreshSoon() {
+        main.removeCallbacks(loop); main.postDelayed(loop, 150)
+    }
+
+    private fun parseTick(o: JSONObject) = Tick(
+        o.getDouble("lastPrice"), o.getDouble("priceChangePercent"),
+        o.getDouble("highPrice"), o.getDouble("lowPrice"), o.getDouble("quoteVolume")
+    )
+
+    private fun parseCandles(a: JSONArray): List<Candle> = (0 until a.length()).map {
+        val k = a.getJSONArray(it)
+        Candle(k.getLong(0), k.getDouble(1), k.getDouble(2), k.getDouble(3), k.getDouble(4), k.getDouble(7))
+    }
+
+    private var oiKey = ""
+    private var oiTime = 0L
+    private var aioKey = ""
+    private var aioTime = 0L
+    private var aioBusy = false
+    private var domCache: Pair<Double, Double>? = null
+    private var domTime = 0L
+
+    private fun applyHeat() {
+        val lev = booleanArrayOf(prefs.getBoolean("hl10", true), prefs.getBoolean("hl25", true), prefs.getBoolean("hl50", true), prefs.getBoolean("hl100", true))
+        chart.setHeat(prefs.getInt("hpal", 0), prefs.getInt("hmin", 4) / 100f, prefs.getInt("hgain", 10) / 10f, lev)
+    }
+
+    /** Heatmap-Einstellungen wie bei CoinGlass: Farbschema, ab welcher Stärke sichtbar, Kontrast, Hebelstufen. */
+    private fun heatDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(4)) }
+        fun t(s: String) = label(13f, Ui.MUT).apply { text = s; setPadding(0, dp(10), 0, dp(2)) }
+        box.addView(t("Farbschema"))
+        val pals = arrayOf("CoinGlass (violett → gelb)", "Feuer (schwarz → rot → gelb)", "Eis (blau → weiß)", "Grün → gelb")
+        val rg = android.widget.RadioGroup(this)
+        pals.forEachIndexed { i, n -> rg.addView(android.widget.RadioButton(this).apply { text = n; id = 100 + i; setTextColor(Ui.INK) }) }
+        rg.check(100 + prefs.getInt("hpal", 0))
+        box.addView(rg)
+        val minTv = t("")
+        box.addView(minTv)
+        val minSb = android.widget.SeekBar(this).apply { max = 60; progress = prefs.getInt("hmin", 4) }
+        fun upMin() { minTv.text = "Sichtbar ab: ${minSb.progress} % der Stärke (höher = nur dicke Cluster)" }
+        upMin()
+        minSb.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar, v: Int, f: Boolean) = upMin()
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar) {}
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar) {}
+        })
+        box.addView(minSb)
+        val gTv = t("")
+        box.addView(gTv)
+        val gSb = android.widget.SeekBar(this).apply { max = 30; progress = prefs.getInt("hgain", 10) }
+        fun upG() { gTv.text = String.format(java.util.Locale.GERMANY, "Stärke / Kontrast: %.1f×", max(0.5f, gSb.progress / 10f)) }
+        upG()
+        gSb.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar, v: Int, f: Boolean) = upG()
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar) {}
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar) {}
+        })
+        box.addView(gSb)
+        box.addView(t("Hebelstufen im Modell"))
+        val levRow = LinearLayout(this)
+        val levKeys = listOf("hl10" to "10x", "hl25" to "25x", "hl50" to "50x", "hl100" to "100x")
+        val cbs = levKeys.map { (k, n) -> android.widget.CheckBox(this).apply { text = n; isChecked = prefs.getBoolean(k, true); setTextColor(Ui.INK) } }
+        cbs.forEach { levRow.addView(it) }
+        box.addView(levRow)
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Liq-Heatmap")
+            .setView(android.widget.ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Übernehmen") { _, _ ->
+                val e = prefs.edit()
+                e.putInt("hpal", rg.checkedRadioButtonId - 100).putInt("hmin", minSb.progress).putInt("hgain", max(5, gSb.progress))
+                levKeys.forEachIndexed { i, (k, _) -> e.putBoolean(k, cbs[i].isChecked) }
+                e.apply()
+                applyHeat()
+            }
+            .setNegativeButton("Abbrechen", null).show()
+    }
+
+    /** Zusatzdaten für AIO laden und berechnen (bei Wechsel sofort, sonst jede Minute). */
+    private fun loadAio() {
+        if (!chart.showAio || aioBusy || chart.candles.size < 30) return
+        val key = ex + sel + tf + chart.candles.size      // neue Kerze = neu rechnen
+        if (key == aioKey && System.currentTimeMillis() - aioTime < 60_000) return
+        aioBusy = true; aioKey = key; aioTime = System.currentTimeMillis()
+        val s = sel; val t = tf; val iv = tfs[t] ?: "15m"
+        val cs = chart.candles
+        val needDom = System.currentTimeMillis() - domTime > 300_000
+        io.execute {
+            val spot = try { Flow.spot(s, iv, cs.size) } catch (e: Exception) { emptyList() }
+            val fut = try { Flow.futures(s, iv, cs.size) } catch (e: Exception) { emptyList() }
+            val oi = try { Api.openInterest(s, iv) } catch (e: Exception) { emptyList() }
+            val fr = Flow.funding(s)
+            val cb = Flow.coinbasePremium(s)
+            val bfx = Flow.bitfinexLsChange(s)
+            val dm = if (needDom) Flow.dominance() else null
+            main.post {
+                if (dm != null) { domCache = dm; domTime = System.currentTimeMillis() }
+                val d = domCache
+                io.execute {
+                    val r = try { Aio.compute(cs, spot, fut, oi, fr, cb, bfx, d) } catch (e: Exception) { null }
+                    main.post {
+                        aioBusy = false
+                        if (r != null && s == sel && t == tf && chart.candles.size == cs.size) chart.aio = r
+                    }
+                }
+            }
+        }
+    }
+
+    /** Open Interest für die Liq-Heatmap laden (bei Coin-/Zeitrahmen-Wechsel und alle 5 Minuten). */
+    private fun loadOi() {
+        val key = sel + tf
+        if (!chart.liqOn || (key == oiKey && System.currentTimeMillis() - oiTime < 300_000)) return
+        oiKey = key; oiTime = System.currentTimeMillis()
+        val s = sel; val t = tf
+        io.execute {
+            val l = try { Api.openInterest(s, tfs[t]!!) } catch (e: Exception) { null }
+            main.post {
+                if (s != sel || t != tf) return@post
+                if (l == null) Toast.makeText(this, "Keine Futures-Daten für $s", Toast.LENGTH_SHORT).show()
+                else chart.setOi(l)
+            }
+        }
+    }
+
+    private fun refresh() {
+        loadOi()
+        loadAio()
+        if (busy) return
+        busy = true
+        val cs = coins; val s = sel; val t = tf
+        val exNow = ex
+        val key = exNow + s + t
+        val full = needFull || loadedKey != key
+        io.execute {
+            var ok = true
+            val nt = HashMap<String, Tick>()
+            try {
+                val sym = cs.joinToString(",", "[", "]") { "\"${it}USDT\"" }
+                val arr = JSONArray(Net.get("https://api.binance.com/api/v3/ticker/24hr?symbols=" + URLEncoder.encode(sym, "UTF-8")))
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    nt[o.getString("symbol").removeSuffix("USDT")] = parseTick(o)
+                }
+            } catch (e: Exception) {
+                for (c in cs) try {
+                    nt[c] = parseTick(JSONObject(Net.get("https://api.binance.com/api/v3/ticker/24hr?symbol=${c}USDT")))
+                } catch (x: Exception) { }
+                if (nt.isEmpty()) ok = false
+            }
+            var cnd: List<Candle>? = null
+            try {
+                val lim = if (full) 1000 else 3
+                cnd = Api.klinesEx(exNow, s, t, lim)
+            } catch (e: Exception) { ok = false }
+            val cf = cnd
+            main.post {
+                busy = false
+                if (isFinishing) return@post
+                for ((c, tk) in nt) {
+                    val old = ticks[c]; ticks[c] = tk
+                    updRow(c, old); checkAlarms(c, old, tk)
+                }
+                updMain()
+                if (cf != null && s == sel && t == tf && exNow == ex) {
+                    if (exNow != "Binance" && cf.isNotEmpty()) priceTv.text = Ui.price(cf.last().c)
+                    if (full) {
+                        chart.set(cf, t == "4h" || t == "1T" || t == "1W", true)
+                        loadedKey = key; needFull = false
+                    } else if (loadedKey == key) chart.merge(cf)
+                }
+                dot.setTextColor(if (ok) Ui.UP else Ui.DN)
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (full) setFull(true) else Ui.immersive(this)
+        main.removeCallbacks(loop); main.post(loop)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        main.removeCallbacks(loop)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) { if (full) setFull(true) else Ui.immersive(this) }
+    }
+}

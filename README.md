@@ -1,0 +1,15 @@
+# DayOS
+
+Eigener Startbildschirm für das K07-Tablet: Einzel-Chart, Multi-Chart, Markt, Geteilt, Konsole, YouTube, Nacht- und Abendmodus.
+
+## Updates
+- Jeder Push auf `main` baut die App bei GitHub (Actions) und veröffentlicht `DayOS.apk` + `version.txt` als Release.
+- Auf dem Tablet: ⚙ → „Update suchen“ oder grüner Knopf „⬆ Update“ oben.
+
+## Einmalig nötig: zwei Secrets
+Repo → Settings → Secrets and variables → Actions → New repository secret
+- `DAYOS_KEYSTORE` = Inhalt von `keystore/dayos.jks.b64` (nur auf dem PC, nicht im Repo)
+- `DAYOS_KEY_PASS` = Passwort aus `keystore/keystore.properties`
+
+## Am PC installieren
+`DayOS-installieren.bat` (Tablet per USB, USB-Debugging an).

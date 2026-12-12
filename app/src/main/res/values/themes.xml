@@ -8,4 +8,22 @@
         <item name="android:windowFullscreen">true</item>
         <item name="android:colorAccent">#F7931A</item>
     </style>
+    <!-- Alle Menüs: 70 % deckend, Chart bleibt dahinter sichtbar -->
+    <style name="DayDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dlg_bg</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.08</item>
+        <item name="android:colorAccent">#F7931A</item>
+        <item name="android:textColorPrimary">#E8EEF4</item>
+        <item name="android:textColorSecondary">#9AA8B6</item>
+        <item name="android:windowMinWidthMajor">40%</item>
+        <item name="android:windowMinWidthMinor">60%</item>
+    </style>
+    <style name="DaySheet" parent="android:Theme.Material.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:backgroundDimAmount">0.08</item>
+        <item name="android:colorAccent">#F7931A</item>
+    </style>
 </resources>

@@ -39,7 +39,7 @@ class ChartView(ctx: Context) : View(ctx) {
     var candles: List<Candle> = emptyList(); private set
     private var daily = false
     var drawings: MutableList<Drawing> = mutableListOf()
-        set(v) { field = v; selected = null; invalidate() }
+        set(v) { field = v; selected = null; undoStack.clear(); redoStack.clear(); onHistory?.invoke(false, false); invalidate() }
 
     // ---------- Optionen ----------
     var compact = false
@@ -49,19 +49,19 @@ class ChartView(ctx: Context) : View(ctx) {
     var showVol = true
         set(v) { field = v; invalidate() }
     var showVwap = false
-        set(v) { field = v; recalc(true); invalidate() }
+        set(v) { if (field == v) return; field = v; recalc(false); invalidate() }
     var showRsi = false
-        set(v) { field = v; recalc(true); invalidate() }
+        set(v) { if (field == v) return; field = v; recalc(false); invalidate() }
     var showQqe = false
-        set(v) { field = v; recalc(true); invalidate() }
+        set(v) { if (field == v) return; field = v; recalc(false); invalidate() }
     var showLor = false
-        set(v) { field = v; recalc(true); invalidate() }
+        set(v) { if (field == v) return; field = v; if (!v) lor = null; requestHeavy(); invalidate() }
     var zones = false
-        set(v) { field = v; calcZones(); invalidate() }
+        set(v) { if (field == v) return; field = v; requestHeavy(); invalidate() }
     var liqOn = false
-        set(v) { field = v; calcLiq(); invalidate() }
+        set(v) { if (field == v) return; field = v; if (!v) heatBmp = null; requestHeavy(); invalidate() }
     var showLux = false
-        set(v) { field = v; lux = if (v && candles.size > 20) Lux.compute(candles) else null; invalidate() }
+        set(v) { if (field == v) return; field = v; if (!v) lux = null; requestHeavy(); invalidate() }
     var showAio = false
         set(v) { field = v; invalidate() }
     var showDash = true
@@ -164,7 +164,7 @@ class ChartView(ctx: Context) : View(ctx) {
     private var heatLev = booleanArrayOf(true, true, true, true)
     fun setHeat(pal: Int, minV: Float, gain: Float, lev: BooleanArray) {
         heatPal = pal; heatMin = minV; heatGain = gain; heatLev = lev
-        calcLiq(); invalidate()
+        requestHeavy(); invalidate()
     }
 
     var tool: String? = null
@@ -194,6 +194,7 @@ class ChartView(ctx: Context) : View(ctx) {
     private var axisDrag = false
     private var axisLastY = 0f
     private var axisLastX = 0f
+    private var twoFinger = false
     private var downOnAxis = 0          // 0 = Chart, 1 = Preisachse rechts, 2 = Zeitachse unten
 
     // Bearbeiten von Zeichnungen
@@ -293,11 +294,34 @@ class ChartView(ctx: Context) : View(ctx) {
         rsiA = if (showRsi || showQqe) Ind.rsi(c, 14) else DoubleArray(0)
         qqe = if (showQqe && n > 50) Ind.qqe(c) else null
         vw = if (showVwap && n > 2) Ind.vwapDev(candles, daily) else null
-        if (heavy) {
-            lor = if (showLor && n > 60) Ind.lorentzian(candles) else null
-            lux = if (showLux && n > 20) Lux.compute(candles) else null
-            calcZones()
-            calcLiq()
+        if (heavy) requestHeavy()
+    }
+
+    // Aufwendige Berechnungen (Lorentzian, LuxAlgo, Heatmap) laufen gebündelt im Hintergrund,
+    // damit Schalter und Gesten flüssig bleiben.
+    private val bg = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var heavyGen = 0
+    private val heavyRun = Runnable { runHeavy() }
+    private fun requestHeavy() { removeCallbacks(heavyRun); postDelayed(heavyRun, 140) }
+
+    private class HeatRes(val bmp: Bitmap, val lo: Double, val hi: Double)
+
+    private fun runHeavy() {
+        calcZones()
+        val gen = ++heavyGen
+        val cs = candles; val oi = oiPts
+        val wLor = showLor; val wLux = showLux; val wLiq = liqOn
+        val pal = heatPal; val mnV = heatMin; val gain = heatGain; val lev = heatLev.copyOf()
+        bg.execute {
+            val l = if (wLor && cs.size > 60) try { Ind.lorentzian(cs) } catch (e: Exception) { null } else null
+            val x = if (wLux && cs.size > 20) try { Lux.compute(cs) } catch (e: Exception) { null } else null
+            val h = if (wLiq) try { buildLiq(cs, oi, lev, pal, mnV, gain) } catch (e: Exception) { null } else null
+            post {
+                if (gen != heavyGen) return@post
+                lor = l; lux = x
+                if (h != null) { heatBmp = h.bmp; heatLo = h.lo; heatHi = h.hi } else heatBmp = null
+                invalidate()
+            }
         }
     }
 
@@ -326,18 +350,18 @@ class ChartView(ctx: Context) : View(ctx) {
     private val heatRows = 220
 
     /** Open-Interest-Verlauf (Zeit, USD) für die Liq-Heatmap setzen. */
-    fun setOi(l: List<Pair<Long, Double>>) { oiPts = l; calcLiq(); invalidate() }
+    fun setOi(l: List<Pair<Long, Double>>) { oiPts = l; requestHeavy() }
 
     /**
      * Prinzip wie bei CoinGlass: steigt das Open Interest, wurden Positionen eröffnet (je halb Long/Short,
      * verteilt auf 10x/25x/50x/100x). Daraus ergeben sich Liquidationspreise; erreicht der Kurs ein Level,
      * ist es verbraucht. Ergebnis wird als weiches Farbbild (Bitmap) gerendert.
      */
-    private fun calcLiq() {
-        heatBmp = null
+    private fun buildLiq(candles: List<Candle>, oiPts: List<Pair<Long, Double>>, heatLev: BooleanArray,
+                         pal: Int, heatMin: Float, heatGain: Float): HeatRes? {
         val n = candles.size
-        if (!liqOn || oiPts.size < 2 || n < 2) return
-        val iv = interval(); val t0 = candles[0].t
+        if (oiPts.size < 2 || n < 2) return null
+        val iv = candles[1].t - candles[0].t; val t0 = candles[0].t
         val dOi = DoubleArray(n)
         for (j in 1 until oiPts.size) {
             val idx = ((oiPts[j].first - t0) / iv).toInt()
@@ -368,10 +392,10 @@ class ChartView(ctx: Context) : View(ctx) {
                 for (L in act) L.amt *= f
             }
         }
-        if (all.isEmpty()) return
+        if (all.isEmpty()) return null
         var lo = Double.MAX_VALUE; var hi = -Double.MAX_VALUE
         for (k in candles) { lo = min(lo, k.l); hi = max(hi, k.h) }
-        heatLo = lo * 0.86; heatHi = hi * 1.14
+        val heatLo = lo * 0.86; val heatHi = hi * 1.14
         val R = heatRows
         val g = FloatArray(n * R)
         for (L in all) {
@@ -393,21 +417,21 @@ class ChartView(ctx: Context) : View(ctx) {
             System.arraycopy(tmp, 0, g, 0, g.size)
         }
         val nz = g.filter { it > 0f }.sorted()
-        if (nz.isEmpty()) return
+        if (nz.isEmpty()) return null
         val ref = nz[min(nz.size - 1, (nz.size * 0.985).toInt())]
         val px = IntArray(n * R)
         for (i in px.indices) {
             val v = min(1f, g[i] / ref * heatGain)
-            px[i] = if (v < heatMin) 0 else heat(v.toDouble())
+            px[i] = if (v < heatMin) 0 else heat(v.toDouble(), pal)
         }
         val bmp = Bitmap.createBitmap(n, R, Bitmap.Config.ARGB_8888)
         bmp.setPixels(px, 0, n, 0, 0, n, R)
-        heatBmp = bmp
+        return HeatRes(bmp, heatLo, heatHi)
     }
 
-    private fun heat(f: Double): Int {
+    private fun heat(f: Double, pal: Int = heatPal): Int {
         // dunkelblau → violett → türkis → grün → gelb (Farbverlauf wie bei CoinGlass)
-        val stops = when (heatPal) {
+        val stops = when (pal) {
             1 -> intArrayOf(0x000004, 0x57106E, 0xBC3754, 0xF98E09, 0xFCFFA4)     // Feuer
             2 -> intArrayOf(0x08306B, 0x2171B5, 0x6BAED6, 0xC6DBEF, 0xFFFFFF)     // Eis
             3 -> intArrayOf(0x00441B, 0x238B45, 0x74C476, 0xD9F0A3, 0xFFFF66)     // Grün-Gelb
@@ -546,14 +570,10 @@ class ChartView(ctx: Context) : View(ctx) {
     private val scaleDet = ScaleGestureDetector(ctx, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(d: ScaleGestureDetector): Boolean {
             if (candles.size < 2) return true
-            val fx = if (d.previousSpanX > 20f) d.currentSpanX / d.previousSpanX else 1f
-            val fy = if (d.previousSpanY > 20f) d.currentSpanY / d.previousSpanY else 1f
-            if (abs(fy - 1f) > abs(fx - 1f) * 1.3f) {
-                if (yAuto) { yAuto = false; yCenter = (mn + mx) / 2; yRange = mx - mn }
-                yRange = (yRange / fy).coerceIn(1e-9, 1e12)
-                invalidate(); return true
-            }
-            val f = if (d.previousSpanX > 20f && d.currentSpanX > 20f) fx else d.scaleFactor
+            // nur die waagerechte Fingerbewegung zählt – senkrecht wird nie gestreckt
+            if (d.previousSpanX < dp(24f) || d.currentSpanX < dp(24f)) return true
+            val f = d.currentSpanX / d.previousSpanX
+            if (abs(f - 1f) < 0.002f) return true
             val anchor = first + d.focusX / cw
             visible = (visible / f).coerceIn(15f, max(15f, candles.size.toFloat()))
             val ncw = plotW / visible
@@ -623,6 +643,8 @@ class ChartView(ctx: Context) : View(ctx) {
                 MotionEvent.ACTION_MOVE -> if (editMode != -1 && e.pointerCount == 1) {
                     if (!editDrag && hypot(e.x - editStartX, e.y - editStartY) > dp(6f)) {
                         editDrag = true
+                        // Zustand vor dem Ziehen merken (mit Originalpunkten)
+                        selected?.let { sd -> val now = sd.pts.toList(); sd.pts.clear(); sd.pts.addAll(editOrig); snapshot(); sd.pts.clear(); sd.pts.addAll(now) }
                         val c = MotionEvent.obtain(e); c.action = MotionEvent.ACTION_CANCEL; gest.onTouchEvent(c); c.recycle()
                     }
                     if (editDrag) { applyEdit(e.x, e.y); invalidate(); return true }
@@ -673,9 +695,16 @@ class ChartView(ctx: Context) : View(ctx) {
             if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) axisDrag = false
             return true
         }
-        // 4) normal: verschieben, zoomen, tippen
+        // 4) normal: ein Finger = verschieben/tippen, zwei Finger = nur Zeit strecken/stauchen
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> twoFinger = false
+            MotionEvent.ACTION_POINTER_DOWN -> if (!twoFinger) {
+                twoFinger = true
+                val c = MotionEvent.obtain(e); c.action = MotionEvent.ACTION_CANCEL; gest.onTouchEvent(c); c.recycle()
+            }
+        }
         scaleDet.onTouchEvent(e)
-        if (!scaleDet.isInProgress) gest.onTouchEvent(e)
+        if (!twoFinger) gest.onTouchEvent(e)
         return true
     }
 
@@ -716,12 +745,15 @@ class ChartView(ctx: Context) : View(ctx) {
             finishDrawing(d); return
         }
         pending.add(t to p)
+        onHistory?.invoke(true, redoStack.isNotEmpty())
         if (pending.size >= need(tl)) finishDrawing(Drawing(tl, pending.toMutableList(), Drawing.defColor(tl)))
         invalidate()
     }
 
     private fun finishDrawing(d: Drawing) {
         if (d.color == 0) d.color = Drawing.defColor(d.type)
+        pending.clear()
+        snapshot()
         drawings.add(d)
         tool = null
         selected = d
@@ -730,12 +762,44 @@ class ChartView(ctx: Context) : View(ctx) {
         invalidate()
     }
 
+    // Verlauf für ↶ Zurück / ↷ Wiederholen (jede Änderung an Zeichnungen)
+    private val undoStack = ArrayList<String>()
+    private val redoStack = ArrayList<String>()
+    var onHistory: ((Boolean, Boolean) -> Unit)? = null
+
+    private fun snapshot() {
+        undoStack.add(Drawing.listToJson(drawings))
+        if (undoStack.size > 60) undoStack.removeAt(0)
+        redoStack.clear()
+        onHistory?.invoke(true, false)
+    }
+
+    fun canUndo() = pending.isNotEmpty() || undoStack.isNotEmpty()
+
     fun undo() {
-        if (drawings.isNotEmpty()) { drawings.removeAt(drawings.size - 1); selected = null; onDrawingsChanged?.invoke(); invalidate() }
+        if (pending.isNotEmpty()) { pending.removeAt(pending.size - 1); invalidate(); onHistory?.invoke(canUndo(), redoStack.isNotEmpty()); return }
+        if (undoStack.isEmpty()) return
+        redoStack.add(Drawing.listToJson(drawings))
+        drawingsRaw(Drawing.listFromJson(undoStack.removeAt(undoStack.size - 1)))
+    }
+
+    fun redo() {
+        if (redoStack.isEmpty()) return
+        undoStack.add(Drawing.listToJson(drawings))
+        drawingsRaw(Drawing.listFromJson(redoStack.removeAt(redoStack.size - 1)))
+    }
+
+    private fun drawingsRaw(l: MutableList<Drawing>) {
+        val keep = undoStack.toList(); val keepR = redoStack.toList()
+        drawings = l
+        undoStack.clear(); undoStack.addAll(keep); redoStack.clear(); redoStack.addAll(keepR)
+        onDrawingsChanged?.invoke(); invalidate()
+        onHistory?.invoke(canUndo(), redoStack.isNotEmpty())
     }
 
     fun clearDrawings() {
-        drawings.clear(); selected = null; onDrawingsChanged?.invoke(); invalidate()
+        if (drawings.isEmpty()) return
+        snapshot(); drawings.clear(); selected = null; onDrawingsChanged?.invoke(); invalidate()
     }
 
     /** Bildschirmpunkte der Anker einer Zeichnung. */
@@ -829,18 +893,18 @@ class ChartView(ctx: Context) : View(ctx) {
     private fun toolbarAction(a: String) {
         val d = selected ?: return
         when (a) {
-            "del" -> { drawings.remove(d); selected = null; onDrawingsChanged?.invoke() }
+            "del" -> { snapshot(); drawings.remove(d); selected = null; onDrawingsChanged?.invoke() }
             "x" -> selected = null
             "color" -> {
                 val names = arrayOf("Blau", "Grün", "Rot", "Orange", "Gelb", "Lila", "Türkis", "Weiß")
-                AlertDialog.Builder(context, android.R.style.Theme_Material_Dialog_Alert).setTitle("Farbe")
-                    .setItems(names) { _, i -> d.color = Drawing.COLORS[i]; onDrawingsChanged?.invoke(); invalidate() }.show()
+                AlertDialog.Builder(context, R.style.DayDialog).setTitle("Farbe")
+                    .setItems(names) { _, i -> snapshot(); d.color = Drawing.COLORS[i]; onDrawingsChanged?.invoke(); invalidate() }.show()
             }
             "set" -> settingsDialog(d)
             "copy" -> {
                 val iv = interval()
                 val c = Drawing(d.type, d.pts.map { (it.first + 5 * iv) to it.second }.toMutableList(), d.color, d.levels)
-                drawings.add(c); selected = c; onDrawingsChanged?.invoke()
+                snapshot(); drawings.add(c); selected = c; onDrawingsChanged?.invoke()
             }
         }
         invalidate()
@@ -852,10 +916,11 @@ class ChartView(ctx: Context) : View(ctx) {
                 val all = if (d.type == "fib") Drawing.FIB_ALL else Drawing.EXT_ALL
                 val cur = d.levelList(if (d.type == "fib") Drawing.FIB_DEF else Drawing.EXT_DEF)
                 val checked = BooleanArray(all.size) { i -> cur.any { abs(it - all[i]) < 1e-6 } }
-                AlertDialog.Builder(context, android.R.style.Theme_Material_Dialog_Alert)
+                AlertDialog.Builder(context, R.style.DayDialog)
                     .setTitle(if (d.type == "fib") "Fibonacci-Stufen" else "Extension-Stufen")
                     .setMultiChoiceItems(all.map { fmtLvl(it) }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
                     .setPositiveButton("OK") { _, _ ->
+                        snapshot()
                         d.levels = all.filterIndexed { i, _ -> checked[i] }.joinToString(",")
                         onDrawingsChanged?.invoke(); invalidate()
                     }
@@ -868,10 +933,11 @@ class ChartView(ctx: Context) : View(ctx) {
                     inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
                     setTextColor(Ui.INK)
                 }
-                AlertDialog.Builder(context, android.R.style.Theme_Material_Dialog_Alert)
+                AlertDialog.Builder(context, R.style.DayDialog)
                     .setTitle("CRV (Ziel = Risiko × CRV)").setView(inp)
                     .setPositiveButton("OK") { _, _ ->
                         val crv = inp.text.toString().replace(',', '.').toDoubleOrNull() ?: return@setPositiveButton
+                        snapshot()
                         val risk = e - d.pts[1].second   // Long: positiv, Short: negativ
                         d.pts[2] = d.pts[2].first to (e + risk * crv)
                         onDrawingsChanged?.invoke(); invalidate()
@@ -1111,11 +1177,15 @@ class ChartView(ctx: Context) : View(ctx) {
             if (showQqe) leg("QQE", Ui.UP)
             if (magnet) leg("🧲", Ui.MUT)
             if (liqOn) {
+                leg("Liq-Heatmap  wenig", Ui.MUT); lx -= dp(6f)
                 val gx = lx; val gy = dp(6f)
-                val sh = LinearGradient(gx, 0f, gx + dp(60f), 0f, intArrayOf(heat(0.05), heat(0.5), heat(1.0)), null, Shader.TileMode.CLAMP)
-                fillP.shader = sh; cv.drawRect(gx, gy, gx + dp(60f), gy + dp(8f), fillP); fillP.shader = null
-                lx += dp(64f); leg("Liq (geschätzt)", Ui.MUT)
+                val sh = LinearGradient(gx, 0f, gx + dp(70f), 0f, intArrayOf(heat(0.15), heat(0.55), heat(1.0)), null, Shader.TileMode.CLAMP)
+                fillP.shader = sh; cv.drawRoundRect(gx, gy, gx + dp(70f), gy + dp(9f), dp(4f), dp(4f), fillP); fillP.shader = null
+                lx += dp(76f); leg("viel", Ui.MUT)
+                if (heatBmp == null) leg(if (oiPts.size < 2) "(lädt Daten …)" else "(rechnet …)", Ui.ACC)
             }
+            if (showBook) leg("▮ Orderbuch live", 0xFF2EC4B6.toInt())
+            if (showLiqLive) { leg("● Long liq.", 0xFFEF4444.toInt()); leg("● Short liq.", 0xFF22C55E.toInt()) }
         }
         if (aioOk && showDash && !compact) drawDash(cv)
         tool?.let {

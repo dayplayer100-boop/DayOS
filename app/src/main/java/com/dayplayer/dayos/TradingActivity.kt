@@ -61,7 +61,7 @@ class TradingActivity : Activity() {
 
     private val loop = object : Runnable {
         override fun run() {
-            refresh(); main.postDelayed(this, 3000)
+            refresh(); main.postDelayed(this, Sys.refreshMs(this@TradingActivity))
         }
     }
 
@@ -70,9 +70,9 @@ class TradingActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         prefs = getSharedPreferences("trading", MODE_PRIVATE)
         prefs.getString("coins", null)?.split(",")?.filter { it.isNotBlank() }?.let { if (it.isNotEmpty()) coins = it }
-        sel = prefs.getString("sel", coins[0]) ?: coins[0]
+        sel = prefs.getString("startCoin", "").takeUnless { it.isNullOrEmpty() } ?: prefs.getString("sel", coins[0]) ?: coins[0]
         if (sel !in coins) sel = coins[0]
-        tf = prefs.getString("tf", "15m") ?: "15m"
+        tf = prefs.getString("startTf", "").takeUnless { it.isNullOrEmpty() } ?: prefs.getString("tf", "15m") ?: "15m"
         if (tf !in tfs) tf = "15m"
         build()
     }
@@ -111,7 +111,7 @@ class TradingActivity : Activity() {
     )
 
     private fun build() {
-        ex = prefs.getString("ex", "Binance") ?: "Binance"
+        ex = prefs.getString("startEx", "").takeUnless { it.isNullOrEmpty() } ?: prefs.getString("ex", "Binance") ?: "Binance"
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Ui.BG)
@@ -208,8 +208,26 @@ class TradingActivity : Activity() {
             setOnClickListener { setFull(false) }
         }
         frame.addView(exitFs, android.widget.FrameLayout.LayoutParams(dp(40), dp(36)).apply {
-            gravity = Gravity.BOTTOM or Gravity.START; setMargins(dp(4), 0, 0, dp(24))
+            gravity = Gravity.TOP or Gravity.START; setMargins(dp(4), dp(40), 0, 0)
         })
+        // ↶ Zurück / ↷ Wiederholen – erscheint, sobald es etwas rückgängig zu machen gibt
+        val hist = LinearLayout(this).apply { visibility = android.view.View.GONE }
+        fun hb(t: String, click: () -> Unit) = label(15f, Ui.INK, true).apply {
+            text = t; gravity = Gravity.CENTER
+            background = Ui.bg(Sheet.GLASS, dpf(10f), Ui.LINE)
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            setOnClickListener { click() }
+        }
+        val undoB = hb("↶ Zurück") { chart.undo() }
+        val redoB = hb("↷") { chart.redo() }
+        hist.addView(undoB); hist.addView(redoB, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(6) })
+        frame.addView(hist, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+            gravity = Gravity.BOTTOM or Gravity.START; setMargins(dp(6), 0, 0, dp(30))
+        })
+        chart.onHistory = { u, r ->
+            hist.visibility = if (u || r) android.view.View.VISIBLE else android.view.View.GONE
+            undoB.alpha = if (u) 1f else 0.35f; redoB.visibility = if (r) android.view.View.VISIBLE else android.view.View.GONE
+        }
         body.addView(frame, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         panel.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(4) })
         loadDrawings()
@@ -244,7 +262,7 @@ class TradingActivity : Activity() {
 
     private fun pickExchange() {
         val l = Api.exchanges
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog.Builder(this, R.style.DayDialog)
             .setTitle("Börse (Kerzen)")
             .setItems(l.toTypedArray()) { _, i ->
                 ex = l[i]; prefs.edit().putString("ex", ex).apply()
@@ -253,32 +271,83 @@ class TradingActivity : Activity() {
             }.show()
     }
 
+    /** Indikatoren als halbdurchsichtige Leiste rechts: jeder Schalter wirkt sofort, Chart bleibt sichtbar. */
     private fun pickIndicators() {
-        val keys = listOf("ema", "vol", "vwap", "rsi", "qqe", "lor", "zones", "liq", "aio", "lux", "book", "liqlive")
-        val names = arrayOf("EMA 20 / 50", "Volumen", "VWAP-Abweichungsbänder (Hoss-Prinzip)", "RSI 14 (unten)",
-            "QQE-Signale (nach colinmck)", "Lorentzian ML (nach jdehorty)", "Zonen-Score (Order Blocks, Volumenprofil, Vector Candles)",
-            "Liq-Heatmap (geschätzt)", "AIO + Spot/Futures + Wellenanker (dein Indikator)", "LuxAlgo-Stil: Order Blocks + Cluster",
-            "Orderbuch-Heatmap live (Binance Futures)", "Liquidationen live (OKX, echt)")
-        val defs = mapOf("ema" to true, "vol" to true)
-        val checked = BooleanArray(keys.size) { prefs.getBoolean(keys[it], defs[keys[it]] ?: false) }
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle("Indikatoren")
-            .setMultiChoiceItems(names, checked) { _, i, on -> checked[i] = on }
-            .setPositiveButton("OK") { _, _ ->
-                val e = prefs.edit()
-                keys.forEachIndexed { i, k -> e.putBoolean(k, checked[i]) }
-                e.apply()
-                chart.showEma = checked[0]; chart.showVol = checked[1]; chart.showVwap = checked[2]
-                chart.showRsi = checked[3]; chart.showQqe = checked[4]; chart.showLor = checked[5]
-                chart.zones = checked[6]
-                if (chart.liqOn != checked[7]) { chart.liqOn = checked[7]; oiKey = ""; loadOi() }
-                chart.showLux = checked[9]
-                if (chart.showAio != checked[8]) { chart.showAio = checked[8]; aioKey = ""; loadAio() }
-                chart.showBook = checked[10]; chart.showLiqLive = checked[11]
-                liveBook = 0L; liveLiq = 0L; loadLive()
+        Sheet.open(this, "Indikatoren") { p, _ ->
+            fun t(key: String, name: String, sub: String?, def: Boolean = false, apply: (Boolean) -> Unit) =
+                Sheet.toggle(p, name, sub, prefs.getBoolean(key, def)) { on -> prefs.edit().putBoolean(key, on).apply(); apply(on) }
+            Sheet.section(p, "Trend")
+            t("ema", "EMA 20 / 50", null, true) { chart.showEma = it }
+            t("vwap", "VWAP-Bänder ±1/2/3", "Hoss-Prinzip, Tages-Reset") { chart.showVwap = it }
+            t("lor", "Lorentzian ML", "nach jdehorty – Kauf/Verkauf-Signale") { chart.showLor = it }
+            Sheet.section(p, "Oszillatoren (unten)")
+            t("rsi", "RSI 14", null) { chart.showRsi = it }
+            t("qqe", "QQE-Signale", "nach colinmck") { chart.showQqe = it }
+            Sheet.section(p, "Volumen & Zonen")
+            t("vol", "Volumen", null, true) { chart.showVol = it }
+            t("zones", "Zonen-Score", "Order Blocks, Volumenprofil, Vector Candles") { chart.zones = it }
+            t("lux", "LuxAlgo-Stil", "Order Blocks + Cluster") { chart.showLux = it }
+            Sheet.section(p, "Eigene")
+            t("aio", "AIO + Spot/Futures + Wellenanker", "dein Indikator") { on -> chart.showAio = on; aioKey = ""; if (on) loadAio() }
+            Sheet.section(p, "Liquidität")
+            val heatBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            t("liq", "Liq-Heatmap (Schätzung)", "Wo viele Positionen liquidiert würden") { on ->
+                chart.liqOn = on; heatBox.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
+                if (on) { oiKey = ""; loadOi() }
             }
-            .setNeutralButton("🔥 Heatmap …") { _, _ -> heatDialog() }
-            .setNegativeButton("Abbrechen", null).show()
+            heatBox.visibility = if (chart.liqOn) android.view.View.VISIBLE else android.view.View.GONE
+            p.addView(heatBox)
+            heatControls(heatBox)
+            t("book", "Orderbuch-Heatmap live", "Binance Futures, wächst ab Öffnen") { on -> chart.showBook = on; liveBook = 0L; loadLive() }
+            t("liqlive", "Liquidationen live", "echte Daten von OKX · rot = Longs, grün = Shorts") { on -> chart.showLiqLive = on; liveLiq = 0L; loadLive() }
+        }
+    }
+
+    /** Heatmap verständlich einstellen: Voreinstellung, Farben, Feinjustierung – alles wirkt sofort. */
+    private fun heatControls(box: LinearLayout) {
+        Sheet.note(box, "Schätzung aus dem Open Interest: Wo viele Trader mit Hebel eingestiegen sind, liegen ihre Liquidationen. " +
+            "Gelb/hell = viele Liquidationen. Der Kurs läuft solche Zonen oft an – erreicht er sie, verschwinden sie.")
+        val presets = listOf(Triple("Nur starke", 25, 10), Triple("Ausgewogen", 12, 12), Triple("Alles", 3, 16))
+        val cur = presets.indexOfFirst { it.second == prefs.getInt("hmin", 12) && it.third == prefs.getInt("hgain", 12) }
+        Sheet.chips(box, presets.map { it.first }, cur) { i ->
+            prefs.edit().putInt("hmin", presets[i].second).putInt("hgain", presets[i].third).apply(); applyHeat()
+        }
+        val pals = listOf("CoinGlass" to intArrayOf(0xFF1B1464.toInt(), 0xFF21918C.toInt(), 0xFFFDE725.toInt()),
+            "Feuer" to intArrayOf(0xFF000004.toInt(), 0xFFBC3754.toInt(), 0xFFFCFFA4.toInt()),
+            "Eis" to intArrayOf(0xFF08306B.toInt(), 0xFF6BAED6.toInt(), 0xFFFFFFFF.toInt()),
+            "Grün" to intArrayOf(0xFF00441B.toInt(), 0xFF74C476.toInt(), 0xFFFFFF66.toInt()))
+        val palRow = LinearLayout(this).apply { setPadding(0, dp(4), 0, dp(4)) }
+        val palViews = ArrayList<LinearLayout>()
+        fun markPal(sel: Int) = palViews.forEachIndexed { i, v -> v.background = Ui.bg(0x33000000, dpf(10f), if (i == sel) Ui.ACC else Ui.LINE, dp(2)) }
+        pals.forEachIndexed { i, (n, cols) ->
+            val v = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                addView(Sheet.gradient(this@TradingActivity, cols), LinearLayout.LayoutParams(MATCH_PARENT, dp(10)))
+                addView(label(12f, Ui.INK).apply { text = n; gravity = Gravity.CENTER; setPadding(0, dp(3), 0, 0) })
+                setOnClickListener { prefs.edit().putInt("hpal", i).apply(); markPal(i); applyHeat() }
+            }
+            palViews.add(v)
+            palRow.addView(v, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(5) })
+        }
+        markPal(prefs.getInt("hpal", 0))
+        box.addView(palRow)
+        Sheet.slider(box, "Sichtbar ab", prefs.getInt("hmin", 12), 60, { "$it %" }) { prefs.edit().putInt("hmin", it).apply(); applyHeat() }
+        Sheet.slider(box, "Leuchtkraft", prefs.getInt("hgain", 12), 30, { String.format(java.util.Locale.GERMANY, "%.1f×", max(5, it) / 10f) }) {
+            prefs.edit().putInt("hgain", max(5, it)).apply(); applyHeat()
+        }
+        Sheet.note(box, "Hebel im Modell")
+        val levKeys = listOf("hl10" to "10x", "hl25" to "25x", "hl50" to "50x", "hl100" to "100x")
+        val levRow = LinearLayout(this)
+        for ((k, n) in levKeys) {
+            val v = label(13f, Ui.INK).apply { text = n; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)) }
+            fun st() { val on = prefs.getBoolean(k, true); v.setTextColor(if (on) Ui.BG else Ui.INK); v.background = Ui.bg(if (on) Ui.ACC else 0x33000000, dpf(10f), if (on) Ui.ACC else Ui.LINE, 2) }
+            st()
+            v.setOnClickListener { prefs.edit().putBoolean(k, !prefs.getBoolean(k, true)).apply(); st(); applyHeat() }
+            levRow.addView(v, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(5) })
+        }
+        box.addView(levRow)
+        box.addView(android.view.View(this), LinearLayout.LayoutParams(1, dp(8)))
     }
 
     private fun toggleTool(key: String) {
@@ -288,7 +357,7 @@ class TradingActivity : Activity() {
     }
 
     private fun confirmClear() {
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog.Builder(this, R.style.DayDialog)
             .setTitle("Alle Zeichnungen und Alarme für $sel löschen?")
             .setPositiveButton("Löschen") { _, _ -> chart.clearDrawings() }
             .setNegativeButton("Abbrechen", null)
@@ -420,7 +489,7 @@ class TradingActivity : Activity() {
         box.addView(search)
         val listV = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(ScrollView(this).apply { addView(listV) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(320)))
-        val dlg = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        val dlg = AlertDialog.Builder(this, R.style.DayDialog)
             .setTitle("Coin wählen")
             .setView(box)
             .setNegativeButton("Schließen", null)
@@ -495,7 +564,7 @@ class TradingActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
             setTextColor(Ui.INK)
         }
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog.Builder(this, R.style.DayDialog)
             .setTitle("Coins (gegen USDT, mit Komma)")
             .setView(inp)
             .setPositiveButton("Speichern") { _, _ ->
@@ -537,58 +606,7 @@ class TradingActivity : Activity() {
 
     private fun applyHeat() {
         val lev = booleanArrayOf(prefs.getBoolean("hl10", true), prefs.getBoolean("hl25", true), prefs.getBoolean("hl50", true), prefs.getBoolean("hl100", true))
-        chart.setHeat(prefs.getInt("hpal", 0), prefs.getInt("hmin", 4) / 100f, prefs.getInt("hgain", 10) / 10f, lev)
-    }
-
-    /** Heatmap-Einstellungen wie bei CoinGlass: Farbschema, ab welcher Stärke sichtbar, Kontrast, Hebelstufen. */
-    private fun heatDialog() {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(4)) }
-        fun t(s: String) = label(13f, Ui.MUT).apply { text = s; setPadding(0, dp(10), 0, dp(2)) }
-        box.addView(t("Farbschema"))
-        val pals = arrayOf("CoinGlass (violett → gelb)", "Feuer (schwarz → rot → gelb)", "Eis (blau → weiß)", "Grün → gelb")
-        val rg = android.widget.RadioGroup(this)
-        pals.forEachIndexed { i, n -> rg.addView(android.widget.RadioButton(this).apply { text = n; id = 100 + i; setTextColor(Ui.INK) }) }
-        rg.check(100 + prefs.getInt("hpal", 0))
-        box.addView(rg)
-        val minTv = t("")
-        box.addView(minTv)
-        val minSb = android.widget.SeekBar(this).apply { max = 60; progress = prefs.getInt("hmin", 4) }
-        fun upMin() { minTv.text = "Sichtbar ab: ${minSb.progress} % der Stärke (höher = nur dicke Cluster)" }
-        upMin()
-        minSb.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: android.widget.SeekBar, v: Int, f: Boolean) = upMin()
-            override fun onStartTrackingTouch(sb: android.widget.SeekBar) {}
-            override fun onStopTrackingTouch(sb: android.widget.SeekBar) {}
-        })
-        box.addView(minSb)
-        val gTv = t("")
-        box.addView(gTv)
-        val gSb = android.widget.SeekBar(this).apply { max = 30; progress = prefs.getInt("hgain", 10) }
-        fun upG() { gTv.text = String.format(java.util.Locale.GERMANY, "Stärke / Kontrast: %.1f×", max(0.5f, gSb.progress / 10f)) }
-        upG()
-        gSb.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: android.widget.SeekBar, v: Int, f: Boolean) = upG()
-            override fun onStartTrackingTouch(sb: android.widget.SeekBar) {}
-            override fun onStopTrackingTouch(sb: android.widget.SeekBar) {}
-        })
-        box.addView(gSb)
-        box.addView(t("Hebelstufen im Modell"))
-        val levRow = LinearLayout(this)
-        val levKeys = listOf("hl10" to "10x", "hl25" to "25x", "hl50" to "50x", "hl100" to "100x")
-        val cbs = levKeys.map { (k, n) -> android.widget.CheckBox(this).apply { text = n; isChecked = prefs.getBoolean(k, true); setTextColor(Ui.INK) } }
-        cbs.forEach { levRow.addView(it) }
-        box.addView(levRow)
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle("Liq-Heatmap")
-            .setView(android.widget.ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Übernehmen") { _, _ ->
-                val e = prefs.edit()
-                e.putInt("hpal", rg.checkedRadioButtonId - 100).putInt("hmin", minSb.progress).putInt("hgain", max(5, gSb.progress))
-                levKeys.forEachIndexed { i, (k, _) -> e.putBoolean(k, cbs[i].isChecked) }
-                e.apply()
-                applyHeat()
-            }
-            .setNegativeButton("Abbrechen", null).show()
+        chart.setHeat(prefs.getInt("hpal", 0), prefs.getInt("hmin", 12) / 100f, prefs.getInt("hgain", 12) / 10f, lev)
     }
 
     /** Zusatzdaten für AIO laden und berechnen (bei Wechsel sofort, sonst jede Minute). */

@@ -52,6 +52,25 @@ object Sys {
         return best
     }
 
+    // ---------- Akku-Schutz ----------
+
+    /** Tablet zu warm? (Akku ab Grenze, CPU ab Grenze + 15 °C) */
+    fun hot(ctx: Context): Boolean {
+        val p = prefs(ctx)
+        if (!p.getBoolean("heatGuard", true)) return false
+        val lim = p.getInt("heatLimit", 45)
+        val bt = power(ctx)?.temp
+        val c = cpuTemp()
+        return (bt != null && bt >= lim) || (c != null && c >= lim + 15)
+    }
+
+    /** Aktualisierungs-Takt der Charts; bei Hitze automatisch langsamer. */
+    fun refreshMs(ctx: Context): Long {
+        var ms = ctx.getSharedPreferences("trading", Context.MODE_PRIVATE).getInt("refreshMs", 3000).toLong()
+        if (hot(ctx)) ms = maxOf(ms, 10_000L)
+        return ms
+    }
+
     // ---------- Helligkeit (0–255) ----------
 
     fun canWrite(ctx: Context) = Settings.System.canWrite(ctx)
@@ -207,11 +226,44 @@ object Alarms {
             p.edit().putString("dr_$c", Drawing.listToJson(list)).apply()
             for (d in hit) out.add("⏰ $c hat ${Ui.price(d.pts[0].second)} erreicht")
         }
-        if (out.isNotEmpty()) try {
-            val tg = android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 100)
-            tg.startTone(android.media.ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 2000)
+        if (out.isNotEmpty()) ring(ctx)
+        return out
+    }
+
+    private val TONES = intArrayOf(android.media.ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD,
+        android.media.ToneGenerator.TONE_CDMA_HIGH_L, android.media.ToneGenerator.TONE_SUP_RADIO_ACK,
+        android.media.ToneGenerator.TONE_CDMA_ABBR_ALERT)
+    val TONE_NAMES = listOf("Alarm", "Hoch", "Kurz", "Sanft")
+
+    /** Alarmton (Art + Lautstärke aus den Einstellungen) und Vibration. */
+    fun ring(ctx: Context) {
+        val h = Sys.prefs(ctx)
+        if (h.getBoolean("alarmSound", true)) try {
+            val tg = android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, h.getInt("alarmVol", 90).coerceIn(10, 100))
+            tg.startTone(TONES[h.getInt("alarmTone", 0).coerceIn(0, TONES.size - 1)], 2000)
             Handler(Looper.getMainLooper()).postDelayed({ tg.release() }, 2500)
         } catch (e: Exception) { }
-        return out
+        if (h.getBoolean("alarmVib", true)) try {
+            @Suppress("DEPRECATION")
+            (ctx.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator)?.vibrate(longArrayOf(0, 400, 200, 400), -1)
+        } catch (e: Exception) { }
+    }
+
+    /** Alle aktiven Alarme: (Coin, Preis). */
+    fun all(ctx: Context): List<Pair<String, Double>> {
+        val p = ctx.getSharedPreferences("trading", Context.MODE_PRIVATE)
+        val out = ArrayList<Pair<String, Double>>()
+        for ((k, v) in p.all) {
+            if (!k.startsWith("dr_") || v !is String || !v.contains("\"alarm\"")) continue
+            for (d in Drawing.listFromJson(v)) if (d.type == "alarm" && d.pts.isNotEmpty()) out.add(k.removePrefix("dr_") to d.pts[0].second)
+        }
+        return out.sortedBy { it.first }
+    }
+
+    fun remove(ctx: Context, coin: String, price: Double) {
+        val p = ctx.getSharedPreferences("trading", Context.MODE_PRIVATE)
+        val l = Drawing.listFromJson(p.getString("dr_$coin", null))
+        l.removeAll { it.type == "alarm" && it.pts.isNotEmpty() && it.pts[0].second == price }
+        p.edit().putString("dr_$coin", Drawing.listToJson(l)).apply()
     }
 }

@@ -57,6 +57,10 @@ class SettingsActivity : Activity() {
         "evening" to "🌆  Abendmodus",
         "night" to "🌙  Nachtmodus",
         "home" to "🏠  Startbildschirm",
+        "trading" to "📈  Trading",
+        "alarms" to "⏰  Alarme",
+        "guard" to "🔋  Akku-Schutz",
+        "backup" to "💾  Sicherung",
         "system" to "⚙  System & Updates",
         "about" to "ℹ  Über DayOS"
     )
@@ -135,6 +139,10 @@ class SettingsActivity : Activity() {
             "evening" -> evening()
             "night" -> night()
             "home" -> home()
+            "trading" -> trading()
+            "alarms" -> alarms()
+            "guard" -> guard()
+            "backup" -> backup()
             "system" -> system()
             "about" -> about()
         }
@@ -256,7 +264,7 @@ class SettingsActivity : Activity() {
     private fun hour(h: Int) = String.format(Locale.GERMANY, "%02d:00", h)
 
     private fun confirm(t: String, msg: String, ok: String, action: () -> Unit) {
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog.Builder(this, R.style.DayDialog)
             .setTitle(t).setMessage(msg)
             .setPositiveButton(ok) { _, _ -> action() }
             .setNegativeButton("Abbrechen", null).show()
@@ -476,6 +484,8 @@ class SettingsActivity : Activity() {
             }
         }
 
+        dataCheck(card("Daten-Check"))
+
         val a = card("Android")
         row(a, "WLAN", "Netzwerk wählen", null) { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
         row(a, "Bluetooth", "Controller koppeln", null) { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
@@ -490,6 +500,203 @@ class SettingsActivity : Activity() {
                 textSize = 11f; setTextColor(Ui.MUT); typeface = Typeface.MONOSPACE; setPadding(0, dp(4), 0, dp(4))
             })
             button(d, "Bericht löschen") { crash.delete(); show("system") }
+        }
+    }
+
+    // ---------- Trading ----------
+
+    private fun tprefs() = getSharedPreferences("trading", MODE_PRIVATE)
+
+    private fun trading() {
+        title("Trading", "Womit der Einzel-Chart startet und wie oft er aktualisiert")
+        val tp = tprefs()
+        val c = card("Beim Öffnen")
+        fun pick(t: String, key: String, opts: List<String>, labelOf: (String) -> String) {
+            val cur = tp.getString(key, "") ?: ""
+            var sub: TextView? = null
+            sub = row(c, "$t  ›", if (cur.isEmpty()) "Zuletzt benutzt" else labelOf(cur), null) {
+                val names = listOf("Zuletzt benutzt") + opts.map(labelOf)
+                AlertDialog.Builder(this, R.style.DayDialog).setTitle(t)
+                    .setItems(names.toTypedArray()) { _, i ->
+                        tp.edit().putString(key, if (i == 0) "" else opts[i - 1]).apply()
+                        sub?.text = names[i]
+                    }.show()
+            }
+        }
+        val favs = tp.getString("coins", null)?.split(",")?.filter { it.isNotBlank() } ?: listOf("BTC", "ETH", "SOL", "XRP", "BNB", "DOGE")
+        pick("Coin", "startCoin", favs) { "$it/USDT" }
+        pick("Börse", "startEx", Api.exchanges) { it }
+        pick("Zeiteinheit", "startTf", listOf("1m", "5m", "15m", "1h", "4h", "1T", "1W")) { it }
+
+        val r = card("Aktualisierung")
+        val opts = listOf(1000 to "1 s", 3000 to "3 s", 10000 to "10 s", 30000 to "30 s")
+        val cur = opts.indexOfFirst { it.first == tp.getInt("refreshMs", 3000) }.coerceAtLeast(1)
+        Sheet.note(r, "Schneller = live, langsamer = weniger Akku, Wärme und Daten")
+        Sheet.chips(r, opts.map { it.second }, cur) { i -> tp.edit().putInt("refreshMs", opts[i].first).apply() }
+
+        val d = card("Zeichnungen")
+        val coinsWith = tp.all.keys.filter { it.startsWith("dr_") && (tp.getString(it, "[]") ?: "[]").length > 2 }.map { it.removePrefix("dr_") }.sorted()
+        row(d, "Coins mit Zeichnungen", if (coinsWith.isEmpty()) "keine" else coinsWith.joinToString(" · "), null)
+        if (coinsWith.isNotEmpty()) button(d, "Alle Zeichnungen löschen …") {
+            confirm("Alle Zeichnungen löschen?", "Linien, Fibs, Boxen und Alarme aller Coins werden entfernt. Tipp: vorher unter „Sicherung“ speichern.", "Löschen") {
+                val e = tp.edit(); coinsWith.forEach { e.remove("dr_$it") }; e.apply(); show("trading")
+            }
+        }
+    }
+
+    // ---------- Alarme ----------
+
+    private fun alarms() {
+        title("Alarme", "Preisalarme setzt du im Chart mit ⏰ – hier hast du alle im Blick")
+        val l = card("Aktive Alarme")
+        val all = Alarms.all(this)
+        if (all.isEmpty()) row(l, "Keine Alarme", "Im Einzel-Chart links ⏰ wählen und Preis antippen", null)
+        for ((coin, price) in all) {
+            val x = TextView(this).apply {
+                text = "✕"; textSize = 16f; setTextColor(Ui.DN); gravity = Gravity.CENTER
+                background = Ui.bg(Ui.BG, dpf(10f), Ui.LINE, 2)
+                setOnClickListener { Alarms.remove(this@SettingsActivity, coin, price); show("alarms") }
+            }
+            row(l, "⏰ $coin/USDT", "bei ${Ui.price(price)} $", x).let { x.layoutParams = LinearLayout.LayoutParams(dp(40), dp(36)) }
+        }
+        val s = card("Signal")
+        toggle(s, "Ton", null, "alarmSound", true)
+        Sheet.note(s, "Tonart")
+        Sheet.chips(s, Alarms.TONE_NAMES, prefs.getInt("alarmTone", 0)) { i -> prefs.edit().putInt("alarmTone", i).apply(); Alarms.ring(this) }
+        slider(s, "Lautstärke", prefs.getInt("alarmVol", 90), 100, { "$it %" }) { prefs.edit().putInt("alarmVol", it).apply() }
+        toggle(s, "Vibration", null, "alarmVib", true)
+        button(s, "▶ Alarm testen", true) { Alarms.ring(this) }
+        Sheet.note(s, "Alarme werden geprüft, solange DayOS läuft und der Bildschirm an ist (beim Laden bleibt er an).")
+    }
+
+    // ---------- Akku-Schutz ----------
+
+    private fun guard() {
+        title("Akku-Schutz", "Für den Dauerbetrieb am Ladekabel")
+        val c = card("Hitze")
+        toggle(c, "Akku-Schutz", "Bei Hitze: langsamer aktualisieren, dunkler, Warnung", "heatGuard", true)
+        stepper(c, "Grenze Akku-Temperatur", "CPU-Grenze liegt 15 °C höher", "heatLimit", 45, 38, 55, { "$it °C" })
+        toggle(c, "Bei Hitze dunkler schalten", null, "heatDim", true)
+        val st = row(c, "Jetzt", "", null)
+        ticker.add {
+            val p = Sys.power(this); val cpu = Sys.cpuTemp()
+            val hot = Sys.hot(this)
+            st.text = (if (hot) "🔥 zu warm – Schutz aktiv" else "✓ normal") +
+                "  ·  Akku ${p?.temp?.let { String.format(Locale.GERMANY, "%.0f °C", it) } ?: "–"}" +
+                "  ·  CPU ${cpu?.let { String.format(Locale.GERMANY, "%.0f °C", it) } ?: "–"}"
+            st.setTextColor(if (hot) Ui.DN else Ui.UP)
+        }
+        val b = card("Einbrenn-Schutz")
+        toggle(b, "Inhalt leicht verschieben", "Uhr und Kacheln wandern alle 5 Minuten um wenige Pixel", "burnIn", true)
+    }
+
+    // ---------- Sicherung ----------
+
+    private val stores = listOf("home", "trading", "split")
+
+    private fun backup() {
+        title("Sicherung", "Alle Einstellungen, Kacheln, Favoriten und Zeichnungen in einer Datei")
+        val c = card("Speichern")
+        row(c, "Speicherort", "Tablet › Download › DayOS-Sicherung-….json", null)
+        val last = prefs.getString("lastBackup", null)
+        row(c, "Letzte Sicherung", last ?: "noch keine", null)
+        button(c, "💾 Jetzt sichern", true) {
+            try {
+                val o = org.json.JSONObject()
+                for (st in stores) {
+                    val so = org.json.JSONObject()
+                    for ((k, v) in getSharedPreferences(st, MODE_PRIVATE).all) {
+                        val t = when (v) { is Boolean -> "b"; is Int -> "i"; is Long -> "l"; is Float -> "f"; is String -> "s"; else -> continue }
+                        so.put(k, org.json.JSONObject().put("t", t).put("v", v))
+                    }
+                    o.put(st, so)
+                }
+                val name = "DayOS-Sicherung-" + java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.GERMANY).format(java.util.Date()) + ".json"
+                val cv = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json")
+                    put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                }
+                if (Build.VERSION.SDK_INT < 29) throw RuntimeException("braucht Android 10+")
+                val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw RuntimeException("kein Speicherplatz")
+                contentResolver.openOutputStream(uri)?.use { it.write(o.toString(1).toByteArray()) }
+                prefs.edit().putString("lastBackup", java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(java.util.Date())).apply()
+                Toast.makeText(this, "✓ Gespeichert: Download/$name", Toast.LENGTH_LONG).show()
+                show("backup")
+            } catch (e: Exception) { Toast.makeText(this, "✗ Sichern fehlgeschlagen: ${e.message}", Toast.LENGTH_LONG).show() }
+        }
+        val r = card("Wiederherstellen")
+        Sheet.note(r, "Sicherungsdatei auswählen – alle aktuellen Einstellungen werden damit ersetzt.")
+        button(r, "📂 Sicherung laden …") {
+            try {
+                @Suppress("DEPRECATION")
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }, 31)
+            } catch (e: Exception) { Toast.makeText(this, "Dateiauswahl nicht verfügbar", Toast.LENGTH_LONG).show() }
+        }
+        val x = card("Zurücksetzen")
+        button(x, "Alle DayOS-Einstellungen zurücksetzen …") {
+            confirm("Alles zurücksetzen?", "Einstellungen, Kacheln, Favoriten und Zeichnungen werden gelöscht. Vorher sichern!", "Zurücksetzen") {
+                for (st in stores) getSharedPreferences(st, MODE_PRIVATE).edit().clear().apply()
+                Ui.ACC = ACCENTS[0]; setResult(RES_RECREATE); finish()
+            }
+        }
+    }
+
+    override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        super.onActivityResult(req, res, data)
+        val uri = data?.data
+        if (req != 31 || res != RESULT_OK || uri == null) return
+        try {
+            val o = org.json.JSONObject(contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() })
+            var n = 0
+            for (st in stores) {
+                val so = o.optJSONObject(st) ?: continue
+                val e = getSharedPreferences(st, MODE_PRIVATE).edit().clear()
+                for (k in so.keys()) {
+                    val j = so.getJSONObject(k)
+                    when (j.getString("t")) {
+                        "b" -> e.putBoolean(k, j.getBoolean("v"))
+                        "i" -> e.putInt(k, j.getInt("v"))
+                        "l" -> e.putLong(k, j.getLong("v"))
+                        "f" -> e.putFloat(k, j.getDouble("v").toFloat())
+                        "s" -> e.putString(k, j.getString("v"))
+                    }
+                    n++
+                }
+                e.apply()
+            }
+            Ui.ACC = prefs.getInt("accent", ACCENTS[0])
+            Toast.makeText(this, "✓ Wiederhergestellt ($n Werte)", Toast.LENGTH_LONG).show()
+            setResult(RES_RECREATE); result = RES_RECREATE
+            recreate()
+        } catch (e: Exception) { Toast.makeText(this, "✗ Datei ungültig: ${e.message}", Toast.LENGTH_LONG).show() }
+    }
+
+    // ---------- Daten-Check ----------
+
+    private fun dataCheck(parent: LinearLayout) {
+        val srcs = listOf(
+            "Binance" to "https://api.binance.com/api/v3/ping",
+            "Binance Futures" to "https://fapi.binance.com/fapi/v1/ping",
+            "OKX" to "https://www.okx.com/api/v5/public/time",
+            "Bybit" to "https://api.bybit.com/v5/market/time",
+            "BingX" to "https://open-api.bingx.com/openApi/swap/v2/server/time",
+            "CoinGecko" to "https://api.coingecko.com/api/v3/ping",
+            "GitHub (Updates)" to "https://github.com/dayplayer100-boop/DayOS/releases/latest/download/version.txt")
+        val labels = srcs.map { (n, _) -> row(parent, n, "–", null) }
+        button(parent, "Verbindungen prüfen") {
+            labels.forEach { it.text = "prüfe …"; it.setTextColor(Ui.MUT) }
+            srcs.forEachIndexed { i, (_, url) ->
+                io.execute {
+                    val t0 = SystemClock.elapsedRealtime()
+                    val ok = try { Net.get(url); true } catch (e: Exception) { false }
+                    val ms = SystemClock.elapsedRealtime() - t0
+                    main.post {
+                        labels[i].text = if (ok) "✓ erreichbar · $ms ms" else "✗ nicht erreichbar"
+                        labels[i].setTextColor(if (!ok) Ui.DN else if (ms > 1500) Ui.ACC else Ui.UP)
+                    }
+                }
+            }
         }
     }
 

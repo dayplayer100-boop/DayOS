@@ -82,7 +82,7 @@ class ChartPanel(private val act: Activity, private val key: String) : LinearLay
 
     private fun pickCoin() {
         val fav = favorites()
-        AlertDialog.Builder(act, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog.Builder(act, R.style.DayDialog)
             .setTitle("Coin")
             .setItems((fav + "Anderer Coin …").toTypedArray()) { _, i ->
                 if (i < fav.size) setCoin(fav[i]) else {
@@ -90,7 +90,7 @@ class ChartPanel(private val act: Activity, private val key: String) : LinearLay
                         hint = "z. B. PEPE"; setTextColor(Ui.INK)
                         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
                     }
-                    AlertDialog.Builder(act, android.R.style.Theme_Material_Dialog_Alert)
+                    AlertDialog.Builder(act, R.style.DayDialog)
                         .setTitle("Coin (gegen USDT)").setView(inp)
                         .setPositiveButton("OK") { _, _ ->
                             val c = inp.text.toString().uppercase().replace(Regex("[^A-Z0-9]"), "").removeSuffix("USDT")
@@ -103,7 +103,7 @@ class ChartPanel(private val act: Activity, private val key: String) : LinearLay
 
     private fun pickTf() {
         val keys = Api.tfs.keys.toList()
-        AlertDialog.Builder(act, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog.Builder(act, R.style.DayDialog)
             .setTitle("Zeitrahmen")
             .setItems(keys.toTypedArray()) { _, i ->
                 tf = keys[i]; prefs.edit().putString("${key}_tf", tf).apply()
@@ -193,7 +193,7 @@ class WebPanel(private val act: Activity, private val key: String) : LinearLayou
             hint = "z. B. coinglass.com"; setTextColor(Ui.INK)
             inputType = InputType.TYPE_TEXT_VARIATION_URI
         }
-        AlertDialog.Builder(act, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog.Builder(act, R.style.DayDialog)
             .setTitle("Adresse").setView(inp)
             .setPositiveButton("Öffnen") { _, _ ->
                 var u = inp.text.toString().trim()

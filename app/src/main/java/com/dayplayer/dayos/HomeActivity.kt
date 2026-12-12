@@ -42,6 +42,9 @@ class HomeActivity : Activity() {
     private lateinit var nightView: View
     private lateinit var grid: GridLayout
     private lateinit var clock: TextClock
+    private lateinit var homeRoot: View
+    private var hotWarned = 0L
+    private var lastShift = 0L
     private var marketTile: TextView? = null
     private var marketText = ""
     private var wakeUntil = 0L
@@ -80,6 +83,7 @@ class HomeActivity : Activity() {
             if (System.currentTimeMillis() - lastMarket > 5 * 60_000) loadMarket()
             checkNight(); checkPower(); updateEvening()
             checkAlarms()
+            heatGuard(); burnIn()
             if (prefs.getBoolean("autoUpd", true) && System.currentTimeMillis() - lastUpdCheck > 6 * 3600_000L) checkUpdate(false)
             main.postDelayed(this, 15_000)
         }
@@ -162,6 +166,7 @@ class HomeActivity : Activity() {
         val sc = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(grid) }
         root.addView(sc, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         frame.addView(root)
+        homeRoot = root
 
         // Nachtmodus: schwarzer Bildschirm, gedimmte Uhr wie ein Wecker
         val nightBox = LinearLayout(this).apply {
@@ -233,7 +238,7 @@ class HomeActivity : Activity() {
         if (!d.isDeviceOwnerApp(packageName)) {
             Toast.makeText(this, "Systemmodus ist nicht aktiv", Toast.LENGTH_SHORT).show(); return
         }
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog.Builder(this, R.style.DayDialog)
             .setTitle("Systemmodus beenden?")
             .setMessage("DayOS bleibt installiert, ist danach aber wieder eine normale App (deinstallierbar, Startbildschirm wählbar).")
             .setPositiveButton("Beenden") { _, _ ->
@@ -325,7 +330,7 @@ class HomeActivity : Activity() {
     private fun tileMenu(id: String, name: String) {
         val ids = tileIds()
         val i = ids.indexOf(id)
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog.Builder(this, R.style.DayDialog)
             .setTitle(name)
             .setItems(arrayOf("◀  Nach vorne", "▶  Nach hinten", "✕  Vom Startbildschirm entfernen")) { _, w ->
                 when (w) {
@@ -379,13 +384,13 @@ class HomeActivity : Activity() {
             .map { it.loadLabel(packageManager).toString() to "app:" + ComponentName(it.activityInfo.packageName, it.activityInfo.name).flattenToString() }
             .sortedBy { it.first.lowercase() }
             .forEach { entries.add(it) }
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog.Builder(this, R.style.DayDialog)
             .setTitle("Apps")
             .setItems(entries.map { (if (it.second in ids) "★ " else "") + it.first }.toTypedArray()) { _, i ->
                 val (name, id) = entries[i]
                 val pinned = id in ids
                 val opts = arrayOf("Öffnen", if (pinned) "Vom Startbildschirm entfernen" else "Auf den Startbildschirm")
-                AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                AlertDialog.Builder(this, R.style.DayDialog)
                     .setTitle(name)
                     .setItems(opts) { _, w ->
                         if (w == 0) {
@@ -494,7 +499,7 @@ class HomeActivity : Activity() {
 
     private fun runUpdate() {
         val tv = TextView(this).apply { textSize = 16f; setTextColor(Ui.INK); setPadding(dp(20), dp(16), dp(20), dp(8)); text = "Lade Update … 0 %" }
-        val dlg = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        val dlg = AlertDialog.Builder(this, R.style.DayDialog)
             .setTitle("DayOS Update").setView(tv).setCancelable(false).create()
         dlg.show()
         io.execute {
@@ -517,7 +522,7 @@ class HomeActivity : Activity() {
         val f = java.io.File(filesDir, "crash.txt")
         if (!f.exists()) return
         val txt = try { f.readText() } catch (e: Exception) { "" }
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog.Builder(this, R.style.DayDialog)
             .setTitle("DayOS war abgestürzt")
             .setMessage(txt.lines().take(14).joinToString("\n") + "\n\n(Gespeichert in crash.txt – für Claude per Bat abholbar)")
             .setPositiveButton("OK") { _, _ -> f.renameTo(java.io.File(filesDir, "crash-alt.txt")) }
@@ -561,6 +566,27 @@ class HomeActivity : Activity() {
             }, 300)
             SettingsActivity.RES_RECREATE -> recreate()
         }
+    }
+
+    /** Akku-Schutz: bei Hitze warnen und dunkler schalten (höchstens alle 30 Minuten). */
+    private fun heatGuard() {
+        if (!Sys.hot(this) || System.currentTimeMillis() - hotWarned < 30 * 60_000L) return
+        hotWarned = System.currentTimeMillis()
+        val t = Sys.power(this)?.temp
+        Toast.makeText(this, "🌡 Tablet warm" + (t?.let { String.format(java.util.Locale.GERMANY, " (%.0f °C)", it) } ?: "") +
+            " – Akku-Schutz: Charts aktualisieren langsamer", Toast.LENGTH_LONG).show()
+        if (prefs.getBoolean("heatDim", true) && Sys.brightness(this) > 70) { Sys.setBrightness(this, 70); bright.progress = 70 }
+    }
+
+    /** Einbrenn-Schutz: Inhalt alle 5 Minuten um wenige Pixel verschieben. */
+    private fun burnIn() {
+        if (System.currentTimeMillis() - lastShift < 5 * 60_000L) return
+        lastShift = System.currentTimeMillis()
+        val on = prefs.getBoolean("burnIn", true)
+        val r = java.util.Random()
+        homeRoot.translationX = if (on) (r.nextInt(9) - 4) * resources.displayMetrics.density else 0f
+        homeRoot.translationY = if (on) (r.nextInt(7) - 3) * resources.displayMetrics.density else 0f
+        nightView.translationX = homeRoot.translationX * 3; nightView.translationY = homeRoot.translationY * 3
     }
 
     /** Uhr, BTC-Zeile und Nachtmodus nach den Einstellungen ausrichten. */

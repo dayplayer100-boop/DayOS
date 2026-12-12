@@ -114,7 +114,7 @@ class SplitActivity : Activity() {
 
     private fun pick(which: String) {
         val keys = types.keys.toList()
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog.Builder(this, R.style.DayDialog)
             .setTitle("Inhalt wählen")
             .setItems(keys.map { types[it]!! }.toTypedArray()) { _, i ->
                 prefs.edit().putString(which, keys[i]).apply(); build()

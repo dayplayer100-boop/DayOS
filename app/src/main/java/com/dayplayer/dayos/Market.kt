@@ -266,3 +266,62 @@ object Flow {
         p.optDouble("usdt") to p.optDouble("btc")
     } catch (e: Exception) { null }
 }
+
+/** Live-Daten: Orderbuch (Binance Futures) und echte Liquidationen (OKX). */
+object Live {
+    class LiqEvent(val t: Long, val price: Double, val usd: Double, val longLiq: Boolean)
+    class Book(val t: Long, val lo: Double, val bin: Double, val bids: FloatArray, val asks: FloatArray)
+
+    private val ctVal = HashMap<String, Double>()
+
+    /** Kontraktgröße eines OKX-Perps (z. B. 0,01 BTC). */
+    private fun okxCtVal(coin: String): Double = ctVal.getOrPut(coin) {
+        try {
+            JSONObject(Net.get("https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=$coin-USDT-SWAP"))
+                .getJSONArray("data").getJSONObject(0).getString("ctVal").toDouble()
+        } catch (e: Exception) { 1.0 }
+    }
+
+    /** Letzte echte Liquidationen auf OKX (öffentlich). longLiq = eine Long-Position wurde liquidiert. */
+    fun okxLiquidations(coin: String): List<LiqEvent> {
+        val cv = okxCtVal(coin)
+        val data = JSONObject(Net.get("https://www.okx.com/api/v5/public/liquidation-orders?instType=SWAP&uly=$coin-USDT&state=filled")).getJSONArray("data")
+        val out = ArrayList<LiqEvent>()
+        for (i in 0 until data.length()) {
+            val det = data.getJSONObject(i).getJSONArray("details")
+            for (j in 0 until det.length()) {
+                val d = det.getJSONObject(j)
+                val px = d.getString("bkPx").toDouble()
+                val sz = d.getString("sz").toDouble()
+                // posSide "long" bzw. Seite "sell" = Long-Position wurde zwangsverkauft
+                val longLiq = d.optString("posSide") == "long" || (d.optString("posSide") == "net" && d.optString("side") == "sell")
+                out.add(LiqEvent(d.getString("ts").toLong(), px, sz * cv * px, longLiq))
+            }
+        }
+        return out
+    }
+
+    /** Orderbuch-Momentaufnahme (Binance Futures, 1000 Stufen) auf 160 Preisstufen um den Kurs verteilt. */
+    fun depth(coin: String): Book {
+        val o = JSONObject(Net.get("https://fapi.binance.com/fapi/v1/depth?symbol=${coin}USDT&limit=1000"))
+        val b = o.getJSONArray("bids"); val a = o.getJSONArray("asks")
+        val mid = (b.getJSONArray(0).getString(0).toDouble() + a.getJSONArray(0).getString(0).toDouble()) / 2
+        var lo = Double.MAX_VALUE; var hi = -Double.MAX_VALUE
+        for (i in 0 until b.length()) lo = min(lo, b.getJSONArray(i).getString(0).toDouble())
+        for (i in 0 until a.length()) hi = max(hi, a.getJSONArray(i).getString(0).toDouble())
+        lo = max(lo, mid * 0.9); hi = min(hi, mid * 1.1)
+        val rows = 160
+        val bin = (hi - lo) / rows
+        val bids = FloatArray(rows); val asks = FloatArray(rows)
+        fun add(arr: JSONArray, dst: FloatArray) {
+            for (i in 0 until arr.length()) {
+                val q = arr.getJSONArray(i)
+                val p = q.getString(0).toDouble()
+                val r = ((p - lo) / bin).toInt()
+                if (r in 0 until rows) dst[r] += (q.getString(1).toDouble() * p).toFloat()
+            }
+        }
+        add(b, bids); add(a, asks)
+        return Book(System.currentTimeMillis(), lo, bin, bids, asks)
+    }
+}

@@ -71,6 +71,92 @@ class ChartView(ctx: Context) : View(ctx) {
         set(v) { field = v; invalidate() }
     private var lux: Lux.Result? = null
 
+    // Live: Orderbuch-Heatmap (seit Öffnen) und echte Liquidationen
+    var showBook = false
+        set(v) { field = v; invalidate() }
+    var showLiqLive = false
+        set(v) { field = v; invalidate() }
+    private val books = HashMap<Long, Live.Book>()   // Kerzen-Startzeit → letzte Momentaufnahme
+    private var lastBook: Live.Book? = null
+    private var bookRef = 1f
+    var liqEvents: List<Live.LiqEvent> = emptyList()
+        set(v) { field = v; invalidate() }
+
+    fun addBook(b: Live.Book) {
+        if (candles.size < 2) return
+        val iv = interval()
+        val key = candles[0].t + ((b.t - candles[0].t) / iv) * iv
+        books[key] = b
+        lastBook = b
+        if (books.size > 600) books.keys.minOrNull()?.let { books.remove(it) }
+        val all = ArrayList<Float>()
+        for (bk in books.values) { for (v in bk.bids) if (v > 0) all.add(v); for (v in bk.asks) if (v > 0) all.add(v) }
+        all.sort()
+        bookRef = if (all.isEmpty()) 1f else all[min(all.size - 1, (all.size * 0.97).toInt())]
+        invalidate()
+    }
+
+    fun clearLive() { books.clear(); lastBook = null; liqEvents = emptyList() }
+
+    private fun bookHeat(f: Float): Int {
+        val stops = intArrayOf(0x0D1B4C, 0x1F6E8C, 0x2EC4B6, 0xF6E05E, 0xFF7A00)
+        val pos = f * (stops.size - 1)
+        val i = min(stops.size - 2, floor(pos).toInt())
+        val c = mix(stops[i], stops[i + 1], (pos - i).toDouble())
+        val a = (0x30 + f * 0xA0).toInt().coerceAtMost(0xD0)
+        return (a shl 24) or c
+    }
+
+    private fun drawBook(cv: Canvas, i0: Int, i1: Int) {
+        if (books.isEmpty() || candles.size < 2) return
+        val iv = interval()
+        for ((t, b) in books) {
+            val idx = ((t - candles[0].t) / iv).toInt()
+            if (idx < i0 - 1 || idx > i1 + 1) continue
+            val x0 = xOfIdx(idx.toFloat()) - cw / 2; val x1 = x0 + cw
+            for (r in b.bids.indices) {
+                val v = b.bids[r] + b.asks[r]
+                if (v <= 0) continue
+                val f = min(1f, v / bookRef)
+                if (f < 0.06f) continue
+                fillP.color = bookHeat(f)
+                cv.drawRect(x0, yOf(b.lo + (r + 1) * b.bin), x1, yOf(b.lo + r * b.bin), fillP)
+            }
+        }
+        // aktuelles Orderbuch nach rechts weiterzeichnen + Tiefenprofil am Rand
+        val lb = lastBook ?: return
+        val xs = xOfIdx((candles.size - 1).toFloat()) + cw / 2
+        val pw = plotW * 0.14f
+        var mx = 0f
+        for (r in lb.bids.indices) mx = max(mx, max(lb.bids[r], lb.asks[r]))
+        for (r in lb.bids.indices) {
+            val y1 = yOf(lb.lo + (r + 1) * lb.bin); val y2 = yOf(lb.lo + r * lb.bin)
+            val v = lb.bids[r] + lb.asks[r]
+            val f = min(1f, v / bookRef)
+            if (f >= 0.06f && xs < plotW) { fillP.color = bookHeat(f) and 0x7FFFFFFF; cv.drawRect(xs, y1, plotW, y2, fillP) }
+            if (mx > 0) {
+                if (lb.bids[r] > 0) { fillP.color = 0x8822C55E.toInt(); cv.drawRect(plotW - lb.bids[r] / mx * pw, y1, plotW, y2, fillP) }
+                if (lb.asks[r] > 0) { fillP.color = 0x88EF4444.toInt(); cv.drawRect(plotW - lb.asks[r] / mx * pw, y1, plotW, y2, fillP) }
+            }
+        }
+    }
+
+    private fun drawLiqEvents(cv: Canvas) {
+        if (liqEvents.isEmpty() || candles.size < 2) return
+        val mxU = liqEvents.maxOf { it.usd }
+        for (e in liqEvents) {
+            val x = xOfT(e.t); val y = yOf(e.price)
+            if (x < 0 || x > plotW || y < 0 || y > priceH) continue
+            val r = dp(3f) + (kotlin.math.sqrt(e.usd / max(1.0, mxU)) * dp(16f)).toFloat()
+            fillP.color = if (e.longLiq) 0x88EF4444.toInt() else 0x8822C55E.toInt()
+            cv.drawCircle(x, y, r, fillP)
+            if (e.usd >= 100_000) {
+                lblP.textAlign = Paint.Align.CENTER; lblP.color = Ui.INK
+                cv.drawText(Ui.vol(e.usd) + " $", x, y - r - dp(2f), lblP)
+            }
+        }
+    }
+
     // Heatmap-Einstellungen (wie CoinGlass): Farben, Schwelle, Stärke, Hebelstufen
     private var heatPal = 0
     private var heatMin = 0.04f
@@ -186,7 +272,9 @@ class ChartView(ctx: Context) : View(ctx) {
     }
 
     fun clear() {
-        candles = emptyList(); oiPts = emptyList(); heatBmp = null; cross = null; selected = null; invalidate()
+        candles = emptyList(); oiPts = emptyList(); heatBmp = null; cross = null; selected = null
+        books.clear(); lastBook = null; liqEvents = emptyList()
+        invalidate()
     }
 
     fun resetView() {
@@ -900,6 +988,7 @@ class ChartView(ctx: Context) : View(ctx) {
             cv.drawRect(xx - bw / 2, mainH - vh, xx + bw / 2, mainH, volP)
         }
 
+        if (showBook) drawBook(cv, i0, i1)
         if (zones) drawZones(cv, i0, i1, mainH)
         lux?.let { drawLux(cv, it, n) }
 
@@ -962,6 +1051,8 @@ class ChartView(ctx: Context) : View(ctx) {
             if (q.signal.size == n) for (i in i0..i1) if (q.signal[i] != 0)
                 drawSignal(cv, i, q.signal[i] > 0, "Q", if (q.signal[i] > 0) Ui.UP else Ui.DN, dp(6f))
         }
+
+        if (showLiqLive) drawLiqEvents(cv)
 
         // AIO Top/Bottom-Signale
         if (aioOk) aio?.let { a ->

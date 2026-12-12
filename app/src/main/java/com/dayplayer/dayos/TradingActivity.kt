@@ -192,6 +192,8 @@ class TradingActivity : Activity() {
         chart.liqOn = prefs.getBoolean("liq", false)
         chart.showLux = prefs.getBoolean("lux", false)
         chart.showAio = prefs.getBoolean("aio", false)
+        chart.showBook = prefs.getBoolean("book", false)
+        chart.showLiqLive = prefs.getBoolean("liqlive", false)
         applyHeat()
         chart.onDrawingsChanged = { saveDrawings() }
         chart.onToolDone = { for ((_, v) in toolBtns) styleChip(v, false) }
@@ -252,10 +254,11 @@ class TradingActivity : Activity() {
     }
 
     private fun pickIndicators() {
-        val keys = listOf("ema", "vol", "vwap", "rsi", "qqe", "lor", "zones", "liq", "aio", "lux")
+        val keys = listOf("ema", "vol", "vwap", "rsi", "qqe", "lor", "zones", "liq", "aio", "lux", "book", "liqlive")
         val names = arrayOf("EMA 20 / 50", "Volumen", "VWAP-Abweichungsbänder (Hoss-Prinzip)", "RSI 14 (unten)",
             "QQE-Signale (nach colinmck)", "Lorentzian ML (nach jdehorty)", "Zonen-Score (Order Blocks, Volumenprofil, Vector Candles)",
-            "Liq-Heatmap (geschätzt)", "AIO + Spot/Futures + Wellenanker (dein Indikator)", "LuxAlgo-Stil: Order Blocks + Cluster")
+            "Liq-Heatmap (geschätzt)", "AIO + Spot/Futures + Wellenanker (dein Indikator)", "LuxAlgo-Stil: Order Blocks + Cluster",
+            "Orderbuch-Heatmap live (Binance Futures)", "Liquidationen live (OKX, echt)")
         val defs = mapOf("ema" to true, "vol" to true)
         val checked = BooleanArray(keys.size) { prefs.getBoolean(keys[it], defs[keys[it]] ?: false) }
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
@@ -271,6 +274,8 @@ class TradingActivity : Activity() {
                 if (chart.liqOn != checked[7]) { chart.liqOn = checked[7]; oiKey = ""; loadOi() }
                 chart.showLux = checked[9]
                 if (chart.showAio != checked[8]) { chart.showAio = checked[8]; aioKey = ""; loadAio() }
+                chart.showBook = checked[10]; chart.showLiqLive = checked[11]
+                liveBook = 0L; liveLiq = 0L; loadLive()
             }
             .setNeutralButton("🔥 Heatmap …") { _, _ -> heatDialog() }
             .setNegativeButton("Abbrechen", null).show()
@@ -633,9 +638,41 @@ class TradingActivity : Activity() {
         }
     }
 
+    private var liveBook = 0L
+    private var liveLiq = 0L
+    private var liveBusy = false
+
+    /** Orderbuch alle 10 s, Liquidationen alle 15 s (nur wenn eingeschaltet). */
+    private fun loadLive() {
+        if (liveBusy || chart.candles.size < 2) return
+        val now = System.currentTimeMillis()
+        val wantB = chart.showBook && now - liveBook > 10_000
+        val wantL = chart.showLiqLive && now - liveLiq > 15_000
+        if (!wantB && !wantL) return
+        liveBusy = true
+        if (wantB) liveBook = now
+        if (wantL) liveLiq = now
+        val s = sel
+        io.execute {
+            val b = if (wantB) (try { Live.depth(s) } catch (e: Exception) { null }) else null
+            val l = if (wantL) (try { Live.okxLiquidations(s) } catch (e: Exception) { null }) else null
+            main.post {
+                liveBusy = false
+                if (s != sel) return@post
+                if (b != null) chart.addBook(b)
+                if (l != null) {
+                    val t0 = chart.candles.firstOrNull()?.t ?: 0L
+                    val seen = HashSet<String>()
+                    chart.liqEvents = (chart.liqEvents + l).filter { it.t >= t0 && seen.add("${it.t}_${it.price}") }.takeLast(400)
+                }
+            }
+        }
+    }
+
     private fun refresh() {
         loadOi()
         loadAio()
+        loadLive()
         if (busy) return
         busy = true
         val cs = coins; val s = sel; val t = tf

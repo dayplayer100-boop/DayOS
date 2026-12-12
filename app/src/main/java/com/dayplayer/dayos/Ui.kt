@@ -18,7 +18,7 @@ object Ui {
     val MUT = Color.parseColor("#7F8C9B")
     val UP = Color.parseColor("#16C784")
     val DN = Color.parseColor("#EA3943")
-    val ACC = Color.parseColor("#F7931A")
+    var ACC = Color.parseColor("#F7931A")
 
     fun price(p: Double): String {
         val d = when {

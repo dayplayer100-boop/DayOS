@@ -88,14 +88,16 @@ object Sys {
     }
 
     /** Warmer Farbfilter über DayOS + (wenn erlaubt) Android-Nachtlicht für alle Apps. */
-    fun applyEvening(a: Activity) {
+    fun applyEvening(a: Activity, refresh: Boolean = false) {
         val on = eveningActive(a)
         val root = a.window.decorView as ViewGroup
         var tint = root.findViewWithTag<View>("eveTint")
+        val alpha = (prefs(a).getInt("eveTint", 20) * 255 / 100).coerceIn(0, 200)
+        if (refresh && tint != null) tint.setBackgroundColor((alpha shl 24) or 0xFF7A00)
         if (on && tint == null) {
             tint = View(a).apply {
                 tag = "eveTint"
-                setBackgroundColor(0x33FF7A00)
+                setBackgroundColor((alpha shl 24) or 0xFF7A00)
                 isClickable = false; isFocusable = false
             }
             root.addView(tint, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))

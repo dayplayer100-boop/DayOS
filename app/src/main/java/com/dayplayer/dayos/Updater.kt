@@ -103,6 +103,7 @@ class UpdateReceiver : BroadcastReceiver() {
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        Ui.ACC = getSharedPreferences("home", MODE_PRIVATE).getInt("accent", Ui.ACC)
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             try {

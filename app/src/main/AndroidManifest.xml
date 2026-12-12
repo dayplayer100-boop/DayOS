@@ -50,6 +50,9 @@
         <activity
             android:name=".SplitActivity"
             android:exported="true" />
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false" />
         <receiver
             android:name=".UpdateReceiver"
             android:exported="false" />

@@ -41,6 +41,7 @@ class HomeActivity : Activity() {
     private lateinit var nightBtc: TextView
     private lateinit var nightView: View
     private lateinit var grid: GridLayout
+    private lateinit var clock: TextClock
     private var marketTile: TextView? = null
     private var marketText = ""
     private var wakeUntil = 0L
@@ -79,7 +80,7 @@ class HomeActivity : Activity() {
             if (System.currentTimeMillis() - lastMarket > 5 * 60_000) loadMarket()
             checkNight(); checkPower(); updateEvening()
             checkAlarms()
-            if (System.currentTimeMillis() - lastUpdCheck > 6 * 3600_000L) checkUpdate(false)
+            if (prefs.getBoolean("autoUpd", true) && System.currentTimeMillis() - lastUpdCheck > 6 * 3600_000L) checkUpdate(false)
             main.postDelayed(this, 15_000)
         }
     }
@@ -139,7 +140,7 @@ class HomeActivity : Activity() {
         })
         root.addView(topBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        val clock = TextClock(this).apply {
+        clock = TextClock(this).apply {
             format24Hour = "HH:mm"; format12Hour = "HH:mm"
             textSize = if (land) 60f else 64f
             setTextColor(Ui.INK)
@@ -275,7 +276,9 @@ class HomeActivity : Activity() {
         grid.removeAllViews()
         marketTile = null
         val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val h = dp(if (land) 88 else 104)
+        val h = dp(prefs.getInt("tileH", if (land) 88 else 104))
+        val cols = prefs.getInt("cols", 0)
+        grid.columnCount = if (cols > 0) cols else if (land) 4 else 3
         val ids = tileIds()
         for (id in ids + listOf("+")) {
             val t = TextView(this).apply {
@@ -420,7 +423,7 @@ class HomeActivity : Activity() {
         nightView.visibility = if (on) View.VISIBLE else View.GONE
         nightBtc.visibility = if (prefs.getBoolean("nightPrice", true)) View.VISIBLE else View.GONE
         val lp = window.attributes
-        lp.screenBrightness = if (on) 0.02f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        lp.screenBrightness = if (on) prefs.getInt("nightDim", 2).coerceAtLeast(1) / 100f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         window.attributes = lp
     }
 
@@ -545,56 +548,30 @@ class HomeActivity : Activity() {
     }
 
     private fun settings() {
-        val nightOn = prefs.getBoolean("night", true)
-        val from = prefs.getInt("nightFrom", 22); val to = prefs.getInt("nightTo", 6)
-        val price = prefs.getBoolean("nightPrice", true)
-        val stay = prefs.getBoolean("stayOn", true)
-        val owner = dpm()?.isDeviceOwnerApp(packageName) == true
-        val eAuto = prefs.getBoolean("eveAuto", false)
-        val eFrom = prefs.getInt("eveFrom", 19); val eTo = prefs.getInt("eveTo", 22)
-        val items = arrayOf(
-            "Nachtmodus: " + (if (nightOn) "an" else "aus"),
-            "Nacht beginnt: $from Uhr (tippen = +1)",
-            "Nacht endet: $to Uhr (tippen = +1)",
-            "BTC-Preis nachts: " + (if (price) "anzeigen" else "ausblenden"),
-            "Bildschirm an beim Laden: " + (if (stay) "ja" else "nein"),
-            "Nachtmodus jetzt testen (10 s)",
-            "Kacheln zurücksetzen",
-            "Android-Einstellungen öffnen",
-            "Systemmodus: " + (if (owner) "aktiv (tippen = beenden)" else "aus"),
-            "Abendmodus per Zeit: " + (if (eAuto) "an" else "aus"),
-            "Abend beginnt: $eFrom Uhr (tippen = +1)",
-            "Abend endet: $eTo Uhr (tippen = +1)",
-            "Update suchen (installiert: ${Updater.currentName(this)})",
-            "Sperrbildschirm-Ansicht: " + (if (prefs.getBoolean("lockView", true)) "an" else "aus")
-        )
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle("DayOS Einstellungen")
-            .setItems(items) { _, i ->
-                val e = prefs.edit()
-                when (i) {
-                    0 -> e.putBoolean("night", !nightOn)
-                    1 -> e.putInt("nightFrom", (from + 1) % 24)
-                    2 -> e.putInt("nightTo", (to + 1) % 24)
-                    3 -> e.putBoolean("nightPrice", !price)
-                    4 -> e.putBoolean("stayOn", !stay)
-                    5 -> { setNight(true); main.postDelayed({ setNight(false); checkNight() }, 10_000) }
-                    6 -> e.remove("tiles")
-                    7 -> startActivity(Intent(Settings.ACTION_SETTINGS))
-                    8 -> leaveSystemMode()
-                    9 -> e.putBoolean("eveAuto", !eAuto)
-                    10 -> e.putInt("eveFrom", (eFrom + 1) % 24)
-                    11 -> e.putInt("eveTo", (eTo + 1) % 24)
-                    12 -> checkUpdate(true)
-                    13 -> e.putBoolean("lockView", !prefs.getBoolean("lockView", true))
-                }
-                e.apply()
-                checkPower()
-                if (i == 6) buildTiles()
-                if (i in 0..4) { isNight = !nightWanted(); checkNight(); settings() }
-                if (i in 9..11) { updateEvening(); settings() }
-            }
-            .show()
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(this, SettingsActivity::class.java), 7)
+    }
+
+    override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        super.onActivityResult(req, res, data)
+        if (req != 7) return
+        when (res) {
+            SettingsActivity.RES_NIGHT_TEST -> main.postDelayed({
+                setNight(true); main.postDelayed({ setNight(false); checkNight() }, 10_000)
+            }, 300)
+            SettingsActivity.RES_RECREATE -> recreate()
+        }
+    }
+
+    /** Uhr, BTC-Zeile und Nachtmodus nach den Einstellungen ausrichten. */
+    private fun applyHomePrefs() {
+        val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        clock.textSize = prefs.getInt("clockSize", if (land) 60 else 64).toFloat()
+        val f = if (prefs.getBoolean("clockSec", false)) "HH:mm:ss" else "HH:mm"
+        clock.format24Hour = f; clock.format12Hour = f
+        btc.visibility = if (prefs.getBoolean("homeBtc", true)) View.VISIBLE else View.GONE
+        isNight = !nightWanted(); checkNight()
+        checkPower()
     }
 
     // ---------- Daten ----------
@@ -639,6 +616,7 @@ class HomeActivity : Activity() {
         super.onResume()
         Ui.immersive(this)
         buildTiles()
+        applyHomePrefs()
         main.removeCallbacks(poll); main.post(poll)
     }
 

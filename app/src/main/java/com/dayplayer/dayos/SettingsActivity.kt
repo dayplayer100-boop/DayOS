@@ -62,7 +62,7 @@ class SettingsActivity : Activity() {
     )
 
     private val tick = object : Runnable {
-        override fun run() { ticker.forEach { it() }; main.postDelayed(this, 3000) }
+        override fun run() { runTicker(); main.postDelayed(this, 3000) }
     }
 
     override fun onCreate(b: Bundle?) {
@@ -138,8 +138,11 @@ class SettingsActivity : Activity() {
             "system" -> system()
             "about" -> about()
         }
-        ticker.forEach { it() }
+        runTicker()
     }
+
+    /** Anzeigen auffrischen; ein Fehler darf die Einstellungen nie abstürzen lassen. */
+    private fun runTicker() { for (t in ticker) try { t() } catch (e: Exception) { } }
 
     // ---------- Bausteine ----------
 
@@ -300,7 +303,7 @@ class SettingsActivity : Activity() {
             val up = SystemClock.elapsedRealtime() / 60000
             sUp.text = if (up >= 1440) "${up / 1440} Tage ${up % 1440 / 60} Std" else "${up / 60} Std ${up % 60} Min"
             val cm = getSystemService(android.net.ConnectivityManager::class.java)
-            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+            val caps = try { cm?.getNetworkCapabilities(cm.activeNetwork) } catch (e: Exception) { null }
             sNet.text = when {
                 caps == null -> "✗ offline"
                 caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "✓ WLAN verbunden"

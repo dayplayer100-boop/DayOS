@@ -429,8 +429,8 @@ class ChartView(ctx: Context) : View(ctx) {
     var heatSide = true
         set(v) { field = v; invalidate() }
     var heatLabels = true
-    var heatLeft = true
         set(v) { field = v; invalidate() }
+    var heatLeft = true
         set(v) { field = v; invalidate() }
 
     /** Open-Interest-Verlauf (Zeit, USD) für die Liq-Heatmap setzen. */

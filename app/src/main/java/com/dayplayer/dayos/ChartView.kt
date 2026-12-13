@@ -773,6 +773,52 @@ class ChartView(ctx: Context) : View(ctx) {
 
     private fun fmtCrv(c: Double) = if (c == c.toLong().toDouble()) c.toLong().toString() else String.format(Locale.GERMANY, "%.1f", c)
 
+    // ---------- Beschriftung, Text, Emoji, Stil ----------
+
+    private fun removeDrawing(d: Drawing) { drawings.remove(d); if (selected === d) selected = null; onDrawingsChanged?.invoke(); invalidate() }
+
+    /** Etikett an Linie/Box/Kreis usw. (Text eingeben über ⚙ → Beschriftung). */
+    private fun drawLabel(cv: Canvas, d: Drawing, col: Int) {
+        if (d.text.isEmpty() || d.type == "text" || d.type == "emoji" || d.pts.isEmpty()) return
+        val p = when (d.type) {
+            "rect", "circle", "measure" -> if (d.pts.size >= 2) PointF(min(xOfT(d.pts[0].first), xOfT(d.pts[1].first)) + dp(4f), min(yOf(d.pts[0].second), yOf(d.pts[1].second)) + dp(14f)) else null
+            "hline", "alarm" -> PointF(dp(8f), yOf(d.pts[0].second) - dp(5f))
+            "vline" -> PointF(xOfT(d.pts[0].first) + dp(4f), dp(46f))
+            else -> if (d.pts.size >= 2) PointF((xOfT(d.pts[0].first) + xOfT(d.pts[1].first)) / 2, (yOf(d.pts[0].second) + yOf(d.pts[1].second)) / 2 - dp(6f))
+                    else PointF(xOfT(d.pts[0].first), yOf(d.pts[0].second) - dp(6f))
+        } ?: return
+        textDrP.textSize = sp(12f); textDrP.color = col; textDrP.textAlign = Paint.Align.LEFT
+        val w = textDrP.measureText(d.text)
+        fillP.color = 0xB00B0F17.toInt(); cv.drawRoundRect(p.x - dp(3f), p.y - dp(12f), p.x + w + dp(3f), p.y + dp(3f), dp(4f), dp(4f), fillP)
+        cv.drawText(d.text, p.x, p.y, textDrP)
+    }
+
+    private fun askText(d: Drawing, done: (String) -> Unit) {
+        val ed = android.widget.EditText(context).apply {
+            setText(d.text); setTextColor(Ui.INK); setHintTextColor(Ui.MUT); hint = "Text (mehrere Zeilen möglich)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        AlertDialog.Builder(context, R.style.DayDialog).setTitle(if (d.type == "text") "Text" else "Beschriftung").setView(ed)
+            .setPositiveButton("OK") { _, _ -> done(ed.text.toString()) }
+            .setNegativeButton("Abbrechen") { _, _ -> if (d.type == "text" && d.text.isEmpty()) done("") }
+            .setOnCancelListener { if (d.type == "text" && d.text.isEmpty()) done("") }
+            .show()
+    }
+
+    private fun askEmoji(done: (String?) -> Unit) {
+        var picked = false
+        val grid = android.widget.GridLayout(context).apply { columnCount = 6; setPadding(dp(10f).toInt(), dp(8f).toInt(), dp(10f).toInt(), dp(8f).toInt()) }
+        lateinit var dlg: AlertDialog
+        for (em in Drawing.EMOJIS) grid.addView(android.widget.TextView(context).apply {
+            text = em; textSize = 28f; gravity = android.view.Gravity.CENTER
+            setPadding(dp(6f).toInt(), dp(6f).toInt(), dp(6f).toInt(), dp(6f).toInt())
+            setOnClickListener { picked = true; done(em); dlg.dismiss() }
+        })
+        dlg = AlertDialog.Builder(context, R.style.DayDialog).setTitle("Emoji wählen").setView(grid)
+            .setOnDismissListener { if (!picked) done(null) }.create()
+        dlg.show()
+    }
+
     // ---------- Zonen-Score ----------
 
     class Ob(val idx: Int, val lo: Double, val hi: Double, val bull: Boolean)
@@ -952,6 +998,25 @@ class ChartView(ctx: Context) : View(ctx) {
             return true
         }
         // 1b) Zeichenwerkzeug aktiv: Finger aufsetzen, mit Lupe genau hinziehen, loslassen = Punkt setzen
+        if (tool == "brush" && candles.size >= 2) {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> if (e.x < plotW && e.y < priceH) {
+                    toolTouch = true; pending.clear(); pending.add(timeOfX(e.x) to priceOfY(e.y)); invalidate(); return true
+                }
+                MotionEvent.ACTION_MOVE -> if (toolTouch && e.pointerCount == 1) {
+                    val lp = pending.lastOrNull()
+                    if (lp == null || hypot(xOfT(lp.first) - e.x, yOf(lp.second) - e.y) > dp(3f)) pending.add(timeOf(e.x) to priceOfY(e.y.coerceIn(0f, priceH)))
+                    invalidate(); return true
+                }
+                MotionEvent.ACTION_UP -> if (toolTouch) {
+                    toolTouch = false
+                    if (pending.size >= 2) finishDrawing(Drawing("brush", pending.toMutableList(), Drawing.defColor("brush"))) else pending.clear()
+                    invalidate(); return true
+                }
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> if (toolTouch) { toolTouch = false; pending.clear(); invalidate() }
+            }
+            if (toolTouch) return true
+        }
         if (tool != null && candles.size >= 2) {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> if (e.x < plotW && e.y < priceH) {
@@ -1061,7 +1126,7 @@ class ChartView(ctx: Context) : View(ctx) {
     // ---------- Zeichenwerkzeuge ----------
 
     private fun need(t: String) = when (t) {
-        "line", "rect", "fib" -> 2
+        "line", "rect", "fib", "arrow", "ray", "circle", "measure" -> 2
         "ext", "channel" -> 3
         "abc" -> 4
         else -> 1
@@ -1101,8 +1166,13 @@ class ChartView(ctx: Context) : View(ctx) {
         invalidate()
     }
 
+    private fun timeOfX(x: Float): Long = candles[0].t + ((first + x / cw - 0.5f) * interval()).toLong()
+    private fun timeOf(x: Float) = timeOfX(x)
+
     private fun finishDrawing(d: Drawing) {
         if (d.color == 0) d.color = Drawing.defColor(d.type)
+        if (d.type == "text" && d.text.isEmpty()) askText(d) { if (it.isBlank()) removeDrawing(d) else { d.text = it; onDrawingsChanged?.invoke(); invalidate() } }
+        if (d.type == "emoji" && d.text.isEmpty()) askEmoji { e -> if (e == null) removeDrawing(d) else { d.text = e; onDrawingsChanged?.invoke(); invalidate() } }
         pending.clear()
         snapshot()
         drawings.add(d)
@@ -1163,6 +1233,8 @@ class ChartView(ctx: Context) : View(ctx) {
             listOf(PointF(x0, yOf(d.pts[0].second)), PointF((x0 + x1) / 2, yOf(d.pts[1].second)),
                 PointF((x0 + x1) / 2, yOf(d.pts[2].second)), PointF(x1, yOf(d.pts[0].second)))
         }
+        "brush" -> listOf(PointF(xOfT(d.pts[0].first), yOf(d.pts[0].second)))
+        "vline" -> listOf(PointF(xOfT(d.pts[0].first), mainH / 2))
         else -> d.pts.map { PointF(xOfT(it.first), yOf(it.second)) }
     }
 
@@ -1186,6 +1258,14 @@ class ChartView(ctx: Context) : View(ctx) {
             if (d.pts.isEmpty()) continue
             val hit = when (d.type) {
                 "hline", "alarm" -> abs(y - yOf(d.pts[0].second)) < tol
+                "vline" -> abs(x - xOfT(d.pts[0].first)) < tol
+                "text", "emoji" -> hypot(x - xOfT(d.pts[0].first), y - yOf(d.pts[0].second)) < tol * 2
+                "circle", "measure" -> if (d.pts.size < 2) false else {
+                    val x0 = min(xOfT(d.pts[0].first), xOfT(d.pts[1].first)); val x1 = max(xOfT(d.pts[0].first), xOfT(d.pts[1].first))
+                    val y0 = min(yOf(d.pts[0].second), yOf(d.pts[1].second)); val y1 = max(yOf(d.pts[0].second), yOf(d.pts[1].second))
+                    x in (x0 - tol)..(x1 + tol) && y in (y0 - tol)..(y1 + tol)
+                }
+                "brush" -> (0 until d.pts.size - 1).any { distSeg(x, y, xOfT(d.pts[it].first), yOf(d.pts[it].second), xOfT(d.pts[it + 1].first), yOf(d.pts[it + 1].second)) < tol }
                 "rect" -> {
                     val x0 = min(xOfT(d.pts[0].first), xOfT(d.pts[1].first)); val x1 = max(xOfT(d.pts[0].first), xOfT(d.pts[1].first))
                     val y0 = min(yOf(d.pts[0].second), yOf(d.pts[1].second)); val y1 = max(yOf(d.pts[0].second), yOf(d.pts[1].second))
@@ -1222,6 +1302,7 @@ class ChartView(ctx: Context) : View(ctx) {
         val d = selected ?: return
         if (candles.size < 2) return
         val iv = interval()
+        if (d.type == "brush" && editMode >= 0) editMode = -2
         if (editMode == -2) {
             val di = ((x - editStartX) / cw).roundToInt()
             val dpz = priceOfY(y) - priceOfY(editStartY)
@@ -1264,6 +1345,33 @@ class ChartView(ctx: Context) : View(ctx) {
     }
 
     private fun settingsDialog(d: Drawing) {
+        val opts = ArrayList<Pair<String, () -> Unit>>()
+        when (d.type) {
+            "fib", "ext" -> opts.add((if (d.type == "fib") "Fibonacci-Stufen …" else "Extension-Stufen …") to { specialSettings(d) })
+            "long", "short" -> opts.add("CRV …" to { specialSettings(d) })
+            "text" -> opts.add("Text ändern …" to { askText(d) { snapshot(); d.text = it; onDrawingsChanged?.invoke(); invalidate() } })
+            "emoji" -> opts.add("Emoji ändern …" to { askEmoji { e -> if (e != null) { snapshot(); d.text = e; onDrawingsChanged?.invoke(); invalidate() } } })
+        }
+        if (d.type != "text" && d.type != "emoji") opts.add((if (d.text.isEmpty()) "Beschriftung hinzufügen …" else "Beschriftung ändern …") to {
+            askText(d) { snapshot(); d.text = it.trim(); onDrawingsChanged?.invoke(); invalidate() }
+        })
+        if (d.type == "text" || d.type == "emoji") opts.add("Größe …" to {
+            val sz = floatArrayOf(0.7f, 1f, 1.4f, 2f)
+            AlertDialog.Builder(context, R.style.DayDialog).setTitle("Größe").setItems(arrayOf("Klein", "Normal", "Groß", "Sehr groß")) { _, i ->
+                snapshot(); d.width = sz[i]; onDrawingsChanged?.invoke(); invalidate() }.show(); Unit
+        }) else {
+            opts.add("Linienstärke …" to {
+                val ws = floatArrayOf(1f, 1.6f, 2.5f, 4f)
+                AlertDialog.Builder(context, R.style.DayDialog).setTitle("Linienstärke").setItems(arrayOf("Dünn", "Normal", "Mittel", "Dick")) { _, i ->
+                    snapshot(); d.width = ws[i]; onDrawingsChanged?.invoke(); invalidate() }.show(); Unit
+            })
+            opts.add((if (d.dash) "Durchgezogen" else "Gestrichelt") to { snapshot(); d.dash = !d.dash; onDrawingsChanged?.invoke(); invalidate() })
+        }
+        AlertDialog.Builder(context, R.style.DayDialog).setTitle("Einstellungen")
+            .setItems(opts.map { it.first }.toTypedArray()) { _, i -> opts[i].second() }.show()
+    }
+
+    private fun specialSettings(d: Drawing) {
         when (d.type) {
             "fib", "ext" -> {
                 val all = if (d.type == "fib") Drawing.FIB_ALL else Drawing.EXT_ALL
@@ -1297,7 +1405,7 @@ class ChartView(ctx: Context) : View(ctx) {
                     }
                     .setNegativeButton("Abbrechen", null).show()
             }
-            else -> android.widget.Toast.makeText(context, "Für dieses Werkzeug: Farbe ändern, Anker ziehen oder ganz verschieben", android.widget.Toast.LENGTH_SHORT).show()
+            else -> {}
         }
     }
 
@@ -1986,11 +2094,82 @@ class ChartView(ctx: Context) : View(ctx) {
         0.618 to 0xFF00BCD4.toInt(), 0.65 to 0xFF00BCD4.toInt(), 0.705 to 0xFF26A69A.toInt(), 0.786 to 0xFF5C8DFF.toInt(), 1.0 to 0xFF7F8C9B.toInt(),
         1.272 to 0xFFF7931A.toInt(), 1.618 to 0xFFB388FF.toInt(), 2.0 to 0xFFEA3943.toInt(), 2.618 to 0xFFFF5C8A.toInt())
 
+    private val textDrP = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
+    private val dashFx by lazy { DashPathEffect(floatArrayOf(dp(6f), dp(4f)), 0f) }
+
     private fun drawDrawing(cv: Canvas, d: Drawing) {
         if (d.pts.isEmpty()) return
         val col = if (d.color != 0) d.color else Drawing.defColor(d.type)
         drP.color = col
+        drP.strokeWidth = if (d.width > 0 && d.type != "text" && d.type != "emoji") dp(d.width) else dp(1.6f)
+        drP.pathEffect = if (d.dash) dashFx else null
+        drawLabel(cv, d, col)
         when (d.type) {
+            "brush" -> if (d.pts.size >= 2) {
+                path.reset()
+                d.pts.forEachIndexed { i, p -> if (i == 0) path.moveTo(xOfT(p.first), yOf(p.second)) else path.lineTo(xOfT(p.first), yOf(p.second)) }
+                drP.strokeJoin = Paint.Join.ROUND; drP.strokeCap = Paint.Cap.ROUND
+                cv.drawPath(path, drP)
+                drP.strokeCap = Paint.Cap.BUTT
+            }
+            "arrow", "ray" -> if (d.pts.size >= 2) {
+                val x0 = xOfT(d.pts[0].first); val y0 = yOf(d.pts[0].second)
+                var x1 = xOfT(d.pts[1].first); var y1 = yOf(d.pts[1].second)
+                if (d.type == "ray" && abs(x1 - x0) > 0.5f) { val k = (y1 - y0) / (x1 - x0); val xe = if (x1 >= x0) plotW else 0f; y1 += k * (xe - x1); x1 = xe }
+                cv.drawLine(x0, y0, x1, y1, drP)
+                if (d.type == "arrow") {
+                    val ang = kotlin.math.atan2((y1 - y0).toDouble(), (x1 - x0).toDouble())
+                    val hl = dp(12f) + drP.strokeWidth * 2
+                    path.reset(); path.moveTo(x1, y1)
+                    path.lineTo((x1 - hl * kotlin.math.cos(ang - 0.45)).toFloat(), (y1 - hl * kotlin.math.sin(ang - 0.45)).toFloat())
+                    path.lineTo((x1 - hl * kotlin.math.cos(ang + 0.45)).toFloat(), (y1 - hl * kotlin.math.sin(ang + 0.45)).toFloat())
+                    path.close(); fillP.color = col; cv.drawPath(path, fillP)
+                }
+            }
+            "vline" -> { val x = xOfT(d.pts[0].first); cv.drawLine(x, 0f, x, mainH, drP) }
+            "circle" -> if (d.pts.size >= 2) {
+                val r = RectF(min(xOfT(d.pts[0].first), xOfT(d.pts[1].first)), min(yOf(d.pts[0].second), yOf(d.pts[1].second)),
+                    max(xOfT(d.pts[0].first), xOfT(d.pts[1].first)), max(yOf(d.pts[0].second), yOf(d.pts[1].second)))
+                fillP.color = (col and 0x00FFFFFF) or 0x22000000
+                cv.drawOval(r, fillP); cv.drawOval(r, drP)
+            }
+            "measure" -> if (d.pts.size >= 2) {
+                val a = d.pts[0]; val b = d.pts[1]
+                val up = b.second >= a.second
+                val mc = if (up) 0xFF22C55E.toInt() else 0xFFEF4444.toInt()
+                val r = RectF(min(xOfT(a.first), xOfT(b.first)), min(yOf(a.second), yOf(b.second)), max(xOfT(a.first), xOfT(b.first)), max(yOf(a.second), yOf(b.second)))
+                fillP.color = (mc and 0x00FFFFFF) or 0x2E000000; cv.drawRect(r, fillP)
+                drP.color = mc; cv.drawLine(xOfT(a.first), yOf(a.second), xOfT(b.first), yOf(b.second), drP)
+                val dpz = b.second - a.second
+                val bars = ((b.first - a.first) / interval()).toInt()
+                val mins = abs(b.first - a.first) / 60_000
+                val dur = if (mins >= 1440) "${mins / 1440} T ${mins % 1440 / 60} h" else if (mins >= 60) "${mins / 60} h ${mins % 60} m" else "$mins m"
+                val t1 = (if (dpz >= 0) "+" else "") + Ui.price(dpz) + "  (" + Ui.pct(dpz / a.second * 100) + ")"
+                val t2 = "$bars Kerzen · $dur"
+                lblP.textAlign = Paint.Align.CENTER
+                val w = max(lblP.measureText(t1), lblP.measureText(t2)) + dp(12f)
+                val cx = r.centerX(); val cy = if (up) r.top - dp(26f) else r.bottom + dp(8f)
+                fillP.color = mc; cv.drawRoundRect(cx - w / 2, cy, cx + w / 2, cy + dp(30f), dp(6f), dp(6f), fillP)
+                lblP.color = 0xFFFFFFFF.toInt(); cv.drawText(t1, cx, cy + dp(13f), lblP); cv.drawText(t2, cx, cy + dp(26f), lblP)
+                lblP.textAlign = Paint.Align.LEFT
+            }
+            "text", "emoji" -> {
+                val x = xOfT(d.pts[0].first); val y = yOf(d.pts[0].second)
+                val f = if (d.width > 0) d.width else 1f
+                textDrP.textSize = sp(if (d.type == "emoji") 26f else 15f) * f
+                textDrP.color = col; textDrP.textAlign = Paint.Align.CENTER
+                val t = d.text.ifEmpty { if (d.type == "emoji") "🙂" else "Text" }
+                if (d.type == "text") {
+                    val lines = t.split("\n")
+                    val lh = textDrP.textSize * 1.25f
+                    val w = lines.maxOf { textDrP.measureText(it) } + dp(14f)
+                    val h = lh * lines.size + dp(8f)
+                    fillP.color = 0xC00B0F17.toInt(); cv.drawRoundRect(x - w / 2, y - h / 2, x + w / 2, y + h / 2, dp(6f), dp(6f), fillP)
+                    drP.strokeWidth = dp(1f); cv.drawRoundRect(x - w / 2, y - h / 2, x + w / 2, y + h / 2, dp(6f), dp(6f), drP)
+                    lines.forEachIndexed { i, l -> cv.drawText(l, x, y - h / 2 + dp(4f) + lh * (i + 1) - lh * 0.25f, textDrP) }
+                } else cv.drawText(t, x, y + textDrP.textSize / 3, textDrP)
+            }
+
             "line" -> if (d.pts.size >= 2) cv.drawLine(xOfT(d.pts[0].first), yOf(d.pts[0].second), xOfT(d.pts[1].first), yOf(d.pts[1].second), drP)
             "hline" -> level(cv, 0f, d.pts[0].second, col, "")
             "alarm" -> level(cv, 0f, d.pts[0].second, col, "⏰ Alarm")

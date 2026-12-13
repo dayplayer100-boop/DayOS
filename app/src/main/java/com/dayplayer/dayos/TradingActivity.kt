@@ -111,7 +111,10 @@ class TradingActivity : Activity() {
         Triple("", "✛", "Zeiger"), Triple("line", "╱", "Trendlinie"), Triple("hline", "―", "Horizontale"),
         Triple("rect", "▭", "Box"), Triple("channel", "⫽", "Kanal"), Triple("fib", "Fib", "Fibonacci"),
         Triple("ext", "Ext", "Fib-Extension"), Triple("abc", "0ABC", "0-A-B-C"), Triple("long", "L▲", "Long"),
-        Triple("short", "S▼", "Short"), Triple("alarm", "⏰", "Alarm")
+        Triple("short", "S▼", "Short"), Triple("alarm", "⏰", "Alarm"),
+        Triple("brush", "✏", "Pinsel (frei zeichnen)"), Triple("text", "T", "Textfeld"), Triple("emoji", "😀", "Emoji / Smiley"),
+        Triple("arrow", "➚", "Pfeil"), Triple("ray", "↗", "Strahl"), Triple("vline", "│", "Vertikale Linie"),
+        Triple("circle", "◯", "Kreis / Ellipse"), Triple("measure", "⇕", "Messen: Preis + Zeit")
     )
 
     private fun build() {

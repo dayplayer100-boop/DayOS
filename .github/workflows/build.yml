@@ -18,6 +18,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Signatur-Schluessel aus Secret
         env:
@@ -32,7 +33,8 @@ jobs:
           DAYOS_KEY_PASS: ${{ secrets.DAYOS_KEY_PASS }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleTabletDebug assemblePhoneDebug --no-daemon
+          # bei Engpässen der Maven-Server bis zu 3 Versuche
+          for i in 1 2 3; do ./gradlew assembleTabletDebug assemblePhoneDebug --no-daemon && break; echo "Versuch $i fehlgeschlagen – warte"; sleep 90; done
           cp app/build/outputs/apk/tablet/debug/app-tablet-debug.apk DayOS.apk
           cp app/build/outputs/apk/phone/debug/app-phone-debug.apk DayOS-Handy.apk
           echo $((1000 + GITHUB_RUN_NUMBER)) > version.txt

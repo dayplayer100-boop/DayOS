@@ -9,8 +9,14 @@ import org.json.JSONObject
  * "ext" Fib-Extension (3), "long"/"short" Position (Einstieg, Stop, Ziel, Ende), "alarm" (1).
  */
 class Drawing(val type: String, val pts: MutableList<Pair<Long, Double>>, var color: Int = 0, var levels: String = "") {
+    /** Beschriftung (Text/Emoji oder Etikett an Linie/Box). */
+    var text = ""
+    /** Linienstärke in dp (0 = Standard) bzw. Schriftgröße-Faktor bei Text. */
+    var width = 0f
+    var dash = false
 
     fun toJson(): JSONObject = JSONObject().put("type", type).put("color", color).put("levels", levels)
+        .put("text", text).put("width", width.toDouble()).put("dash", dash)
         .put("pts", JSONArray().apply { pts.forEach { put(JSONArray().put(it.first).put(it.second)) } })
 
     /** Gewählte Fib-Stufen (leer = Standard). */
@@ -31,8 +37,16 @@ class Drawing(val type: String, val pts: MutableList<Pair<Long, Double>>, var co
             "hline" -> 0xFFFFD54F.toInt()
             "rect" -> 0xFFB388FF.toInt()
             "alarm" -> 0xFFF7931A.toInt()
+            "brush" -> 0xFFFF6B9A.toInt()
+            "text", "emoji" -> 0xFFE8EEF4.toInt()
+            "arrow", "ray" -> 0xFF00BCD4.toInt()
+            "vline" -> 0xFF9AA8B6.toInt()
+            "circle" -> 0xFFFFD54F.toInt()
+            "measure" -> 0xFF5C8DFF.toInt()
             else -> 0xFF7F8C9B.toInt()
         }
+
+        val EMOJIS = listOf("😀", "😎", "🚀", "🔥", "💰", "💎", "🎯", "⚠️", "✅", "❌", "📈", "📉", "🐂", "🐻", "⭐", "❗", "❓", "🤔", "😱", "💪", "🛑", "👀", "🏁", "⏳")
 
         val COLORS = intArrayOf(0xFF5C8DFF.toInt(), 0xFF16C784.toInt(), 0xFFEA3943.toInt(), 0xFFF7931A.toInt(),
             0xFFFFD54F.toInt(), 0xFFB388FF.toInt(), 0xFF00BCD4.toInt(), 0xFFE8EEF4.toInt())
@@ -46,7 +60,9 @@ class Drawing(val type: String, val pts: MutableList<Pair<Long, Double>>, var co
                     val o = a.getJSONObject(i)
                     val p = o.getJSONArray("pts")
                     val pts = (0 until p.length()).map { val q = p.getJSONArray(it); q.getLong(0) to q.getDouble(1) }.toMutableList()
-                    out.add(Drawing(o.getString("type"), pts, o.optInt("color", 0), o.optString("levels", "")))
+                    out.add(Drawing(o.getString("type"), pts, o.optInt("color", 0), o.optString("levels", "")).apply {
+                        text = o.optString("text", ""); width = o.optDouble("width", 0.0).toFloat(); dash = o.optBoolean("dash", false)
+                    })
                 }
             } catch (e: Exception) { }
             return out

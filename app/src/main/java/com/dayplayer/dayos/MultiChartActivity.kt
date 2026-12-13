@@ -29,6 +29,13 @@ class MultiChartActivity : Activity() {
     private var busy = false
     private lateinit var fazit: TextView
     private lateinit var coinRow: LinearLayout
+    // Anordnung: Raster (0 2×2 · 1 nebeneinander · 2 untereinander · 3 groß + 3) und Reihenfolge der Zellen
+    private val cells = ArrayList<LinearLayout>()
+    private lateinit var gridBox: LinearLayout
+    private lateinit var gridBtn: TextView
+    private var mode = 0
+    private var order = intArrayOf(0, 1, 2, 3)
+    private val modeIcons = arrayOf("▦ 2×2", "▥ 1×4", "▤ 4×1", "◧ 1+3")
 
     private val loop = object : Runnable {
         override fun run() { refresh(); main.postDelayed(this, 10_000) }
@@ -55,33 +62,85 @@ class MultiChartActivity : Activity() {
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         fazit = label(14f, Ui.MUT, true).apply { setPadding(dp(10), 0, dp(4), 0) }
         head.addView(fazit)
+        mode = prefs.getInt("mcGrid", 0).coerceIn(0, 3)
+        prefs.getString("mcOrder", null)?.split(",")?.mapNotNull { it.toIntOrNull() }
+            ?.takeIf { it.sorted() == listOf(0, 1, 2, 3) }?.let { order = it.toIntArray() }
+        gridBtn = label(14f, Ui.INK, true).apply {
+            text = modeIcons[mode]; setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = Ui.bg(Ui.BG, dpf(8f), Ui.LINE)
+            setOnClickListener {
+                mode = (mode + 1) % 4; text = modeIcons[mode]
+                prefs.edit().putInt("mcGrid", mode).apply(); arrange()
+            }
+        }
+        head.addView(gridBtn)
         root.addView(head)
         buildCoins()
 
         val showZones = prefs.getBoolean("zones", true)
-        for (r in 0 until 2) {
-            val row = LinearLayout(this)
-            for (c in 0 until 2) {
-                val i = r * 2 + c
-                val cell = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    background = Ui.bg(Ui.CARD, dpf(10f))
-                    setPadding(dp(6), dp(4), dp(6), dp(4))
-                }
-                val tag = label(13f, Ui.INK, true).apply {
-                    setOnClickListener { openFull(tfs[i].first) }
-                }
-                tags.add(tag)
-                cell.addView(tag)
-                val ch = ChartView(this).apply { compact = true; zones = showZones }
-                charts.add(ch)
-                cell.addView(ch, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-                row.addView(cell, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+        for (i in 0 until 4) {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = Ui.bg(Ui.CARD, dpf(10f))
+                setPadding(dp(6), dp(4), dp(6), dp(4))
             }
-            root.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            val tag = label(13f, Ui.INK, true).apply {
+                setOnClickListener { openFull(tfs[i].first) }
+                // lange drücken + auf eine andere Zelle ziehen = Plätze tauschen
+                setOnLongClickListener { cell.startDragAndDrop(null, android.view.View.DragShadowBuilder(cell), i, 0); true }
+            }
+            cell.setOnDragListener { v, e ->
+                val src = e.localState as? Int ?: return@setOnDragListener false
+                when (e.action) {
+                    android.view.DragEvent.ACTION_DRAG_ENTERED -> v.alpha = 0.5f
+                    android.view.DragEvent.ACTION_DRAG_EXITED, android.view.DragEvent.ACTION_DRAG_ENDED -> v.alpha = 1f
+                    android.view.DragEvent.ACTION_DROP -> {
+                        v.alpha = 1f
+                        if (src != i) {
+                            val a = order.indexOf(src); val b = order.indexOf(i)
+                            order[a] = i; order[b] = src
+                            prefs.edit().putString("mcOrder", order.joinToString(",")).apply(); arrange()
+                        }
+                    }
+                }
+                true
+            }
+            tags.add(tag)
+            cell.addView(tag)
+            val ch = ChartView(this).apply { compact = true; zones = showZones }
+            charts.add(ch)
+            cell.addView(ch, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            cells.add(cell)
         }
+        gridBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(gridBox, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        arrange()
         setContentView(withTopBar(root))
         setCoin(coin)
+    }
+
+    /** Zellen nach Raster-Modus und Reihenfolge einsetzen. */
+    private fun arrange() {
+        for (c in cells) (c.parent as? android.view.ViewGroup)?.removeView(c)
+        gridBox.removeAllViews()
+        fun lp(w: Float, horiz: Boolean) = (if (horiz) LinearLayout.LayoutParams(0, MATCH_PARENT, w) else LinearLayout.LayoutParams(MATCH_PARENT, 0, w))
+            .apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }
+        fun box(vertical: Boolean) = LinearLayout(this).apply { orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
+        val c = order.map { cells[it] }
+        when (mode) {
+            1 -> { val r = box(false); c.forEach { r.addView(it, lp(1f, true)) }; gridBox.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)) }
+            2 -> c.forEach { gridBox.addView(it, lp(1f, false)) }
+            3 -> {
+                val r = box(false); r.addView(c[0], lp(2f, true))
+                val col = box(true); for (k in 1..3) col.addView(c[k], lp(1f, false))
+                r.addView(col, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                gridBox.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            }
+            else -> for (rr in 0 until 2) {
+                val r = box(false); for (k in 0 until 2) r.addView(c[rr * 2 + k], lp(1f, true))
+                gridBox.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            }
+        }
     }
 
     private fun buildCoins() {

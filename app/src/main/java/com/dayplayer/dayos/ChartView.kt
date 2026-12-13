@@ -652,6 +652,16 @@ class ChartView(ctx: Context) : View(ctx) {
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); loadLook() }
 
+    /** Chart-Maße fürs PC-Terminal merken (pixelgenaue Vorschau); nur Vollchart, nicht synchronisiert. */
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        if (compact || w <= 0 || h <= 0) return
+        val dm = resources.displayMetrics
+        val g = JSONObject().put("w", w).put("h", h).put("d", dm.density.toDouble())
+            .put("fs", resources.configuration.fontScale.toDouble()).put("sw", resources.configuration.smallestScreenWidthDp)
+        context.getSharedPreferences("dev", Context.MODE_PRIVATE).edit().putString("geom", g.toString()).apply()
+    }
+
     // ---- Drag-Engine: Element-Layout vom PC-Terminal {id:{on,x,y,s}} ----
     // x/y = Anteil der Bezugsfläche (linke obere Ecke), s = Größe in % (0 = normal; beim Wasserzeichen sp)
     private fun el(id: String): JSONObject? = layout.optJSONObject(id)

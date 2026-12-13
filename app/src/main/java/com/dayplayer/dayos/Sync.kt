@@ -28,6 +28,10 @@ object Sync {
                     .put("model", android.os.Build.MODEL)
                     .put("version", Updater.currentName(c))
                     .put("lastSeen", System.currentTimeMillis())
+                c.getSharedPreferences("dev", Context.MODE_PRIVATE).getString("geom", null)?.let { info.put("chart", JSONObject(it)) }
+                c.getSharedPreferences("trading", Context.MODE_PRIVATE).let { t ->
+                    info.put("sel", t.getString("sel", "BTC")).put("tf", t.getString("tf", "15m")).put("ex", t.getString("ex", "Binance"))
+                }
                 http("PATCH", "$DB/dayos/$id/devices/${dev(c)}.json", info.toString())
             } catch (e: Exception) { }
         }

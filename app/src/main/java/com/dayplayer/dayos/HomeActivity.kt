@@ -276,17 +276,10 @@ class HomeActivity : Activity() {
         val code = Sync.code(this)
         val b = AlertDialog.Builder(this, R.style.DayDialog).setTitle("🔄 Geräte-Sync")
         if (code.isEmpty()) {
-            b.setMessage("Noch nicht verbunden. Auf dem ERSTEN Gerät eine Gruppe erstellen, auf den anderen den Code eingeben.")
-                .setPositiveButton("Gruppe erstellen") { _, _ ->
-                    Sync.create(this) { c ->
-                        if (c == null) Toast.makeText(this, "Fehler: ${Sync.lastErr(this)}", Toast.LENGTH_LONG).show()
-                        else AlertDialog.Builder(this, R.style.DayDialog).setTitle("Sync-Code")
-                            .setMessage("Gib diesen Code auf deinen anderen Geräten ein:\n\n$c")
-                            .setPositiveButton("OK", null).show()
-                    }
-                }
-                .setNeutralButton("Code eingeben") { _, _ -> askSyncCode() }
-                .setNegativeButton("Abbrechen", null)
+            b.setItems(arrayOf("📷 QR vom PC scannen", "Gruppe erstellen", "Code eingeben")) { _, w ->
+                when (w) { 0 -> startQrScan(); 1 -> createSyncGroup(); 2 -> askSyncCode() }
+            }.setNegativeButton("Abbrechen", null)
+            b.show(); return
         } else {
             b.setMessage("Verbunden.\n\nSync-Code:\n$code\n\nGib ihn auf weiteren Geräten ein.")
                 .setPositiveButton("Jetzt senden") { _, _ -> Sync.push(this, true) { r -> Toast.makeText(this, if (r) "✓ Gesendet" else "✗ ${Sync.lastErr(this)}", Toast.LENGTH_LONG).show() } }
@@ -294,6 +287,23 @@ class HomeActivity : Activity() {
                 .setNegativeButton("Schließen", null)
         }
         b.show()
+    }
+
+    private fun startQrScan() {
+        val ig = com.google.zxing.integration.android.IntentIntegrator(this)
+        ig.setDesiredBarcodeFormats(com.google.zxing.integration.android.IntentIntegrator.QR_CODE)
+        ig.setPrompt("QR-Code im PC-Terminal scannen")
+        ig.setBeepEnabled(false); ig.setOrientationLocked(false)
+        ig.initiateScan()
+    }
+
+    private fun createSyncGroup() {
+        Sync.create(this) { c ->
+            if (c == null) Toast.makeText(this, "Fehler: ${Sync.lastErr(this)}", Toast.LENGTH_LONG).show()
+            else AlertDialog.Builder(this, R.style.DayDialog).setTitle("Sync-Code")
+                .setMessage("Gib diesen Code auf deinen anderen Geräten ein – oder scanne den QR im PC-Terminal:\n\n$c")
+                .setPositiveButton("OK", null).show()
+        }
     }
 
     private fun askSyncCode() {
@@ -935,6 +945,15 @@ class HomeActivity : Activity() {
 
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         super.onActivityResult(req, res, data)
+        val qr = com.google.zxing.integration.android.IntentIntegrator.parseActivityResult(req, res, data)
+        if (qr != null) {
+            val txt = qr.contents
+            if (!txt.isNullOrBlank()) {
+                val c = txt.trim().removePrefix("dayos:").trim()
+                Sync.join(this, c) { n -> Toast.makeText(this, if (n >= 0) "✓ Verbunden" else "✗ ${Sync.lastErr(this)}", Toast.LENGTH_LONG).show() }
+            }
+            return
+        }
         if (req != 7) return
         when (res) {
             SettingsActivity.RES_NIGHT_TEST -> main.postDelayed({

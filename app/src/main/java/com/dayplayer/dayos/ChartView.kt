@@ -305,7 +305,7 @@ class ChartView(ctx: Context) : View(ctx) {
     private fun requestHeavy() { removeCallbacks(heavyRun); postDelayed(heavyRun, 140) }
 
     class Cluster(val price: Double, val strength: Float, val usd: Double)
-    private class HeatRes(val bmp: Bitmap, val lo: Double, val hi: Double, val prof: FloatArray, val clusters: List<Cluster>)
+    private class HeatRes(val bmp: Bitmap, val lo: Double, val hi: Double, val prof: FloatArray, val clusters: List<Cluster>, val open: DoubleArray)
 
     private fun runHeavy() {
         calcZones()
@@ -322,7 +322,7 @@ class ChartView(ctx: Context) : View(ctx) {
             post {
                 if (gen != heavyGen) return@post
                 lor = l; lux = x; sk = skr
-                if (h != null) { heatBmp = h.bmp; heatLo = h.lo; heatHi = h.hi; heatProf = h.prof; heatClusters = h.clusters } else heatBmp = null
+                if (h != null) { heatBmp = h.bmp; heatLo = h.lo; heatHi = h.hi; heatProf = h.prof; heatClusters = h.clusters; heatOpen = h.open } else heatBmp = null
                 invalidate()
             }
         }
@@ -350,7 +350,11 @@ class ChartView(ctx: Context) : View(ctx) {
     private var heatBmp: Bitmap? = null
     private var heatLo = 0.0
     private var heatHi = 1.0
-    private val heatRows = 360
+    private val heatRows = 900
+    private var heatOpen = DoubleArray(0)
+    var heatWinH = 24
+        set(v) { field = v; requestHeavy() }
+    private val heatBmpP = Paint()     // ohne Filter: scharfe Balken
     private var heatProf = FloatArray(0)
     private var heatClusters: List<Cluster> = emptyList()
     var heatBg = true
@@ -373,6 +377,7 @@ class ChartView(ctx: Context) : View(ctx) {
         val n = candles.size
         if (oiPts.size < 2 || n < 2) return null
         val iv = candles[1].t - candles[0].t; val t0 = candles[0].t
+        val winStart = if (heatWinH > 0) candles[n - 1].t - heatWinH * 3_600_000L else Long.MIN_VALUE
         val dOi = DoubleArray(n)
         for (j in 1 until oiPts.size) {
             val idx = ((oiPts[j].first - t0) / iv).toInt()
@@ -389,7 +394,7 @@ class ChartView(ctx: Context) : View(ctx) {
                 if ((L.long && k.l <= L.price) || (!L.long && k.h >= L.price)) { L.end = i; iter.remove() }
             }
             val d = dOi[i]
-            if (d > 0) {
+            if (d > 0 && k.t >= winStart) {
                 val tp = (k.h + k.l + k.c) / 3
                 for (t in lev.indices) {
                     if (!heatLev[t]) continue
@@ -409,8 +414,9 @@ class ChartView(ctx: Context) : View(ctx) {
         for (k in candles) { lo = min(lo, k.l); hi = max(hi, k.h) }
         val heatLo = lo * 0.9; val heatHi = hi * 1.1
         val R = heatRows
+        // scharfe waagerechte Balken wie bei CoinGlass: jedes Level eine Zeile, kein Weichzeichnen
         val g = FloatArray(n * R)
-        val rowUsd = DoubleArray(R)
+        val rowOpen = DoubleArray(R)
         for (L in all) {
             if (L.amt <= 0) continue
             val r = ((heatHi - L.price) / (heatHi - heatLo) * R).toInt()
@@ -418,108 +424,111 @@ class ChartView(ctx: Context) : View(ctx) {
             val e = if (L.end < 0) n - 1 else L.end
             val a = L.amt.toFloat()
             for (col in L.start..e) g[r * n + col] += a
-            if (L.end < 0) rowUsd[r] += L.amt
+            if (L.end < 0) rowOpen[r] += L.amt
         }
-        // Leuchten: senkrecht weich (3× [1 2 1]), waagerecht leicht
-        val tmp = FloatArray(n * R)
-        repeat(3) {
-            for (r in 0 until R) {
-                val b = r * n
-                for (col in 0 until n) {
-                    val up = if (r > 0) g[b - n + col] else 0f
-                    val dn = if (r < R - 1) g[b + n + col] else 0f
-                    tmp[b + col] = (up + 2 * g[b + col] + dn) / 4
-                }
-            }
-            System.arraycopy(tmp, 0, g, 0, g.size)
-        }
-        for (r in 0 until R) {
-            val b = r * n
-            for (col in 0 until n) {
-                val l = if (col > 0) g[b + col - 1] else g[b + col]
-                val rr = if (col < n - 1) g[b + col + 1] else g[b + col]
-                tmp[b + col] = (l + 2 * g[b + col] + rr) / 4
-            }
-        }
-        System.arraycopy(tmp, 0, g, 0, g.size)
-        // Bezugswert: oberes Perzentil (Stichprobe, damit es auf dem Tablet schnell bleibt)
-        val step = max(1, g.size / 40000)
+        val step = max(1, g.size / 60000)
         val smp = ArrayList<Float>()
         var ii = 0
         while (ii < g.size) { if (g[ii] > 0f) smp.add(g[ii]); ii += step }
         if (smp.isEmpty()) return null
         smp.sort()
-        val ref = max(1e-9f, smp[min(smp.size - 1, (smp.size * 0.995).toInt())])
+        val ref = max(1e-9f, smp[min(smp.size - 1, (smp.size * 0.997).toInt())])
         val px = IntArray(n * R)
         for (i in px.indices) {
             if (g[i] <= 0f) continue
-            val v = min(1.0, Math.pow((g[i] / ref).toDouble(), 0.55) * heatGain)
+            val v = min(1.0, Math.pow((g[i] / ref).toDouble(), 0.7) * heatGain)
             if (v >= heatMin) px[i] = heat(v, pal)
         }
         val bmp = Bitmap.createBitmap(n, R, Bitmap.Config.ARGB_8888)
         bmp.setPixels(px, 0, n, 0, 0, n, R)
-        // Profil der noch offenen Level (letzte Spalte) + stärkste Cluster über/unter dem Kurs
-        val prof = FloatArray(R) { r -> min(1.0, Math.pow((g[r * n + n - 1] / ref).toDouble(), 0.55) * heatGain).toFloat() }
+        // Profil (offene Liquidität je Zeile) + größte Liquidation über/unter dem Kurs
+        val maxRow = rowOpen.maxOrNull() ?: 0.0
+        val prof = FloatArray(R) { r -> if (maxRow > 0) (rowOpen[r] / maxRow).toFloat() else 0f }
         val last = candles[n - 1].c
-        val peaks = ArrayList<Cluster>()
-        for (r in 2 until R - 2) {
-            val v = prof[r]
-            if (v < 0.35f || v < prof[r - 1] || v < prof[r + 1] || v < prof[r - 2] || v < prof[r + 2]) continue
-            val price = heatHi - (r + 0.5) * (heatHi - heatLo) / R
-            var usd = 0.0
-            for (q in max(0, r - 3)..min(R - 1, r + 3)) usd += rowUsd[q]
-            peaks.add(Cluster(price, v, usd))
+        fun rowPrice(r: Int) = heatHi - (r + 0.5) * (heatHi - heatLo) / R
+        var bu = -1; var bd = -1; var vu = 0.0; var vd = 0.0
+        for (r in 0 until R) {
+            var s = 0.0
+            for (q in max(0, r - 2)..min(R - 1, r + 2)) s += rowOpen[q]
+            if (rowPrice(r) > last && s > vu) { vu = s; bu = r }
+            if (rowPrice(r) < last && s > vd) { vd = s; bd = r }
         }
-        val up = peaks.filter { it.price > last }.sortedByDescending { it.strength }.take(3)
-        val dn = peaks.filter { it.price < last }.sortedByDescending { it.strength }.take(3)
-        return HeatRes(bmp, heatLo, heatHi, prof, up + dn)
+        val cl = ArrayList<Cluster>()
+        if (bu >= 0) cl.add(Cluster(rowPrice(bu), 1f, vu))
+        if (bd >= 0) cl.add(Cluster(rowPrice(bd), 1f, vd))
+        return HeatRes(bmp, heatLo, heatHi, prof, cl, rowOpen)
     }
 
-    /** Farbschemen: erste Farbe = Hintergrund, letzte = heißester Punkt. */
+    /** Farbschemen: erste Farbe = Hintergrund, letzte = stärkste Liquidation. */
     fun heatStops(pal: Int): IntArray = when (pal) {
-        1 -> intArrayOf(0x1A0B2E, 0x3E1F6E, 0x2E5C8A, 0x1FA187, 0x7AD151, 0xFDE725)   // CoinGlass
+        1 -> intArrayOf(0x12020A, 0x4A0B12, 0xA3161A, 0xE8501A, 0xFFA21F, 0xFFF4C2)   // Glut
         2 -> intArrayOf(0x050A1F, 0x0B2A6B, 0x1450C8, 0x1F9BFF, 0x7FE0FF, 0xF2FFFF)   // Blau
-        3 -> intArrayOf(0x14041F, 0x4A0E6B, 0x9B1F9E, 0xE0408F, 0xFF8FB0, 0xFFF0F5)   // Lila
-        else -> intArrayOf(0x12020A, 0x4A0B12, 0xA3161A, 0xE8501A, 0xFFA21F, 0xFFF4C2) // Glut (orange-rot)
+        3 -> intArrayOf(0x0B1A12, 0x14532D, 0x16A34A, 0x84CC16, 0xFACC15, 0xFEF9C3)   // Grün-Gelb
+        else -> intArrayOf(0x1C0B33, 0x3B2070, 0x6E2A8C, 0xB8417A, 0xF47C6C, 0xFFF1A6) // CoinGlass
     }
 
     private fun heat(f: Double, pal: Int = heatPal): Int {
         val stops = heatStops(pal)
-        val pos = f.coerceIn(0.0, 1.0) * (stops.size - 1)
+        val pos = 1 + f.coerceIn(0.0, 1.0) * (stops.size - 2)
         val i = min(stops.size - 2, floor(pos).toInt())
         val c = mix(stops[i], stops[i + 1], pos - i)
-        val a = (0x70 + f * 0x8F).toInt().coerceIn(0, 0xFF)
-        return (a shl 24) or c
+        return (0xF0 shl 24) or c
     }
 
-    /** Profil am rechten Rand + Beschriftung der stärksten Cluster über und unter dem Kurs. */
+    /** Rechts: Profil + Summenkurve wie bei CoinGlass (oben Shorts rot, unten Longs grün) und Max-Liquidationen beschriftet. */
     private fun drawHeatSide(cv: Canvas) {
         val R = heatProf.size
-        if (R == 0) return
+        if (R == 0 || candles.isEmpty()) return
+        val last = candles.last().c
+        val ly = yOf(last)
+        fun yr(r: Int) = yOf(heatHi - r * (heatHi - heatLo) / R)
         if (heatSide) {
-            val pw = plotW * 0.16f
+            val pw = plotW * if (resources.configuration.screenWidthDp < 600) 0.22f else 0.17f
+            val x0 = plotW - pw
+            fillP.color = 0xCC12081F.toInt(); cv.drawRect(x0, 0f, plotW, priceH, fillP)
+            // Balken je Preis
             for (r in 0 until R) {
                 val v = heatProf[r]
-                if (v < heatMin) continue
-                val y1 = yOf(heatHi - r * (heatHi - heatLo) / R); val y2 = yOf(heatHi - (r + 1) * (heatHi - heatLo) / R)
+                if (v < 0.02f) continue
+                val y1 = yr(r); val y2 = yr(r + 1)
                 if (y2 < 0 || y1 > priceH) continue
-                fillP.color = heat(v.toDouble())
-                cv.drawRect(plotW - v * pw, y1, plotW, max(y2, y1 + 1f), fillP)
+                fillP.color = heat(min(1.0, Math.pow(v.toDouble(), 0.6) * heatGain))
+                cv.drawRect(x0, y1, x0 + v * pw * 0.85f, max(y2, y1 + 1.5f), fillP)
             }
+            // Summenkurven vom Kurs nach außen
+            val open = heatOpen
+            if (open.size == R) {
+                val pr = { r: Int -> heatHi - (r + 0.5) * (heatHi - heatLo) / R }
+                var sumU = 0.0; var sumD = 0.0
+                for (r in 0 until R) if (pr(r) > last) sumU += open[r] else sumD += open[r]
+                val mxS = max(sumU, sumD).coerceAtLeast(1.0)
+                val pu = Path(); val pd = Path()
+                var acc = 0.0
+                pu.moveTo(x0, ly)
+                for (r in R - 1 downTo 0) { if (pr(r) <= last) continue; acc += open[r]; pu.lineTo(x0 + (acc / mxS * pw).toFloat(), yr(r)) }
+                pu.lineTo(x0, yr(0)); pu.close()
+                acc = 0.0; pd.moveTo(x0, ly)
+                for (r in 0 until R) { if (pr(r) >= last) continue; acc += open[r]; pd.lineTo(x0 + (acc / mxS * pw).toFloat(), yr(r + 1)) }
+                pd.lineTo(x0, yr(R)); pd.close()
+                fillP.color = 0x44EF4444; cv.drawPath(pu, fillP)
+                fillP.color = 0x4422C55E; cv.drawPath(pd, fillP)
+                loupeRing.color = 0xFFF87171.toInt(); loupeRing.strokeWidth = dp(1.5f); cv.drawPath(pu, loupeRing)
+                loupeRing.color = 0xFF4ADE80.toInt(); cv.drawPath(pd, loupeRing)
+            }
+            dashP.color = 0x88FFFFFF.toInt(); path.reset(); path.moveTo(x0, ly); path.lineTo(plotW, ly); cv.drawPath(path, dashP)
         }
-        if (heatLabels) {
-            lblP.textAlign = Paint.Align.RIGHT
-            for (c in heatClusters) {
-                val y = yOf(c.price)
-                if (y < dp(10f) || y > priceH - dp(4f)) continue
-                val t = "🔥 " + Ui.price(c.price) + if (c.usd > 0) "  ≈ " + Ui.vol(c.usd) + " $" else ""
-                val tw = lblP.measureText(t)
-                fillP.color = 0xAA000000.toInt()
-                cv.drawRoundRect(plotW - tw - dp(10f), y - dp(9f), plotW - dp(2f), y + dp(4f), dp(4f), dp(4f), fillP)
-                lblP.color = heat(max(0.7, c.strength.toDouble())) or 0xFF000000.toInt()
-                cv.drawText(t, plotW - dp(6f), y + dp(1f), lblP)
-            }
+        if (heatLabels) for ((j, c) in heatClusters.withIndex()) {
+            val y = yOf(c.price)
+            if (y < dp(10f) || y > priceH - dp(6f)) continue
+            val short = c.price > last
+            val col = if (short) 0xFFEF4444.toInt() else 0xFF22C55E.toInt()
+            dashP.color = col; path.reset(); path.moveTo(0f, y); path.lineTo(plotW, y); cv.drawPath(path, dashP)
+            val t = (if (short) "Max. Short-Liq. " else "Max. Long-Liq. ") + Ui.vol(c.usd) + " $  ·  " + Ui.price(c.price)
             lblP.textAlign = Paint.Align.LEFT
+            val tw = lblP.measureText(t)
+            val bx = dp(8f) + j * 0f
+            fillP.color = col; cv.drawRoundRect(bx, y - dp(10f), bx + tw + dp(12f), y + dp(6f), dp(6f), dp(6f), fillP)
+            lblP.color = 0xFFFFFFFF.toInt(); cv.drawText(t, bx + dp(6f), y + dp(2f), lblP)
         }
     }
 
@@ -1423,9 +1432,9 @@ class ChartView(ctx: Context) : View(ctx) {
         if (liqOn && hb != null && hb.width == n) {
             if (heatBg) { fillP.color = (0xE6 shl 24) or heatStops(heatPal)[0]; cv.drawRect(0f, 0f, plotW, priceH, fillP) }
             val yT = yOf(heatHi); val yB = yOf(heatLo)
-            cv.drawBitmap(hb, Rect(i0, 0, i1 + 1, hb.height), RectF(xOfIdx(i0.toFloat()) - cw / 2, yT, xOfIdx(i1.toFloat()) + cw / 2, yB), bmpP)
+            cv.drawBitmap(hb, Rect(i0, 0, i1 + 1, hb.height), RectF(xOfIdx(i0.toFloat()) - cw / 2, yT, xOfIdx(i1.toFloat()) + cw / 2, yB), heatBmpP)
             val xe = xOfIdx((n - 1).toFloat()) + cw / 2
-            if (xe < plotW) cv.drawBitmap(hb, Rect(n - 1, 0, n, hb.height), RectF(xe, yT, plotW, yB), bmpP)
+            if (xe < plotW) cv.drawBitmap(hb, Rect(n - 1, 0, n, hb.height), RectF(xe, yT, plotW, yB), heatBmpP)
         }
 
         // Volumen

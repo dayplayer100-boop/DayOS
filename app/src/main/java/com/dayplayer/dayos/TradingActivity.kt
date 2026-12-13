@@ -412,14 +412,14 @@ class TradingActivity : Activity() {
     /** Heatmap verständlich einstellen: Voreinstellung, Farben, Feinjustierung – alles wirkt sofort. */
     private fun heatControls(box: LinearLayout) {
         Sheet.note(box, "Je heller ein Band leuchtet, desto mehr Positionen würden dort liquidiert. " +
-            "Der Kurs läuft solche Bänder oft an – erreicht er sie, verschwinden sie. 🔥 = stärkste Bänder über und unter dem Kurs. " +
+            "Der Kurs läuft solche Bänder oft an – erreicht er sie, verschwinden sie. Rot/grün beschriftet = größte Short- bzw. Long-Liquidation. " +
             "Geschätzt aus dem Open Interest (Binance Futures).")
         val presets = listOf(Triple("Nur starke", 30, 10), Triple("Ausgewogen", 10, 11), Triple("Alles", 2, 14))
         val cur = presets.indexOfFirst { it.second == prefs.getInt("hmin", 10) && it.third == prefs.getInt("hgain", 11) }
         Sheet.chips(box, presets.map { it.first }, cur) { i ->
             prefs.edit().putInt("hmin", presets[i].second).putInt("hgain", presets[i].third).apply(); applyHeat()
         }
-        val pals = listOf("Glut", "CoinGlass", "Blau", "Lila").mapIndexed { i, n -> n to chart.heatStops(i).map { it or 0xFF000000.toInt() }.toIntArray() }
+        val pals = listOf("CoinGlass", "Glut", "Blau", "Grün-Gelb").mapIndexed { i, n -> n to chart.heatStops(i).map { it or 0xFF000000.toInt() }.toIntArray() }
         val palRow = LinearLayout(this).apply { setPadding(0, dp(4), 0, dp(4)) }
         val palViews = ArrayList<LinearLayout>()
         fun markPal(sel: Int) = palViews.forEachIndexed { i, v -> v.background = Ui.bg(0x33000000, dpf(10f), if (i == sel) Ui.ACC else Ui.LINE, dp(2)) }
@@ -440,9 +440,14 @@ class TradingActivity : Activity() {
         Sheet.slider(box, "Leuchtkraft", prefs.getInt("hgain", 11), 30, { String.format(java.util.Locale.GERMANY, "%.1f×", max(5, it) / 10f) }) {
             prefs.edit().putInt("hgain", max(5, it)).apply(); applyHeat()
         }
-        Sheet.toggle(box, "Dunkler Hintergrund", "wie bei CoinGlass – Bänder leuchten stärker", prefs.getBoolean("hbg", true)) { prefs.edit().putBoolean("hbg", it).apply(); chart.heatBg = it }
-        Sheet.toggle(box, "Profil am rechten Rand", "offene Liquidität je Preis als Balken", prefs.getBoolean("hside", true)) { prefs.edit().putBoolean("hside", it).apply(); chart.heatSide = it }
-        Sheet.toggle(box, "🔥 Stärkste Bänder beschriften", "je 3 über und unter dem Kurs, mit Betrag", prefs.getBoolean("hlbl", true)) { prefs.edit().putBoolean("hlbl", it).apply(); chart.heatLabels = it }
+        Sheet.toggle(box, "Lila Hintergrund", "wie bei CoinGlass", prefs.getBoolean("hbg", true)) { prefs.edit().putBoolean("hbg", it).apply(); chart.heatBg = it }
+        Sheet.toggle(box, "Profil + Summenkurve rechts", "offene Liquidität je Preis, rot = Shorts oben, grün = Longs unten", prefs.getBoolean("hside", true)) { prefs.edit().putBoolean("hside", it).apply(); chart.heatSide = it }
+        Sheet.toggle(box, "Max. Liquidationen beschriften", "größte Short-Liq. über und Long-Liq. unter dem Kurs", prefs.getBoolean("hlbl", true)) { prefs.edit().putBoolean("hlbl", it).apply(); chart.heatLabels = it }
+        Sheet.note(box, "Zeitraum (wie bei CoinGlass: welche Positionen zählen)")
+        val wins = listOf(12, 24, 72, 168, 0)
+        Sheet.chips(box, listOf("12 Std", "24 Std", "3 T", "7 T", "Alles"), wins.indexOf(prefs.getInt("hwin", 24))) { i ->
+            prefs.edit().putInt("hwin", wins[i]).apply(); chart.heatWinH = wins[i]
+        }
         Sheet.note(box, "Hebel im Modell")
         val levKeys = listOf("hl10" to "10x", "hl25" to "25x", "hl50" to "50x", "hl100" to "100x")
         val levRow = LinearLayout(this)
@@ -725,6 +730,7 @@ class TradingActivity : Activity() {
 
     private fun applyHeat() {
         val lev = booleanArrayOf(prefs.getBoolean("hl10", true), prefs.getBoolean("hl25", true), prefs.getBoolean("hl50", true), prefs.getBoolean("hl100", true))
+        chart.heatWinH = prefs.getInt("hwin", 24)
         chart.heatBg = prefs.getBoolean("hbg", true); chart.heatSide = prefs.getBoolean("hside", true); chart.heatLabels = prefs.getBoolean("hlbl", true)
         chart.setHeat(prefs.getInt("hpal", 0), prefs.getInt("hmin", 10) / 100f, prefs.getInt("hgain", 11) / 10f, lev)
     }

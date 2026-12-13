@@ -189,7 +189,14 @@ object Scenes {
         }
         "chart" -> FrameLayout(c).apply {
             val (coin, ctf) = Feed.lastChart(c)
-            val ch = ChartView(c).apply { compact = true; showEma = Sys.prefs(c).getBoolean("saverChartEma", true); showVol = true }
+            val tp = c.getSharedPreferences("trading", Context.MODE_PRIVATE)
+            val ch = ChartView(c).apply {
+                compact = true; showEma = Sys.prefs(c).getBoolean("saverChartEma", true); showVol = true
+                // Zonen-Score und SK-Sequenzen immer mit anzeigen (Einstellungen wie im Chart)
+                zones = true; skCompact = true
+                setSk(tp.getInt("skLen", 10), tp.getFloat("skTgt", 0.618f).toDouble(), tp.getBoolean("skGood", true))
+                showSk = true
+            }
             if (Feed.candles.size > 2) ch.set(Feed.candles, ctf == "1T", true)
             addView(ch, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { setMargins(c.dp(20), c.dp(70), c.dp(20), c.dp(20)) })
             val t = Feed.ticks[coin]

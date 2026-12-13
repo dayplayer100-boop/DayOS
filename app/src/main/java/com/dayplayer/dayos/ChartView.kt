@@ -728,6 +728,8 @@ class ChartView(ctx: Context) : View(ctx) {
 
     var showSk = false
         set(v) { if (field == v) return; field = v; if (!v) sk = null; requestHeavy(); invalidate() }
+    /** SK-Sequenzen auch im kompakten Chart zeichnen (z. B. Bildschirmschoner). */
+    var skCompact = false
     var skLen = 10
     var skTgt = 0.618
     var skOnlyGood = true
@@ -1755,7 +1757,7 @@ class ChartView(ctx: Context) : View(ctx) {
         if (showLiqLive) drawLiqEvents(cv)
         if (showBook && !compact) drawWalls(cv)
         if (showSf && !compact) drawSf(cv, i0, i1)
-        if (showSk && !compact) drawSk(cv, i0, i1)
+        if (showSk && (!compact || skCompact)) drawSk(cv, i0, i1)
         if (liqOn && heatBmp != null && !compact) drawHeatSide(cv)
 
         // AIO Top/Bottom-Signale

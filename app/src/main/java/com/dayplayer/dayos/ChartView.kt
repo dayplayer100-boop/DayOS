@@ -429,6 +429,8 @@ class ChartView(ctx: Context) : View(ctx) {
     var heatSide = true
         set(v) { field = v; invalidate() }
     var heatLabels = true
+    var heatLeft = true
+        set(v) { field = v; invalidate() }
         set(v) { field = v; invalidate() }
 
     /** Open-Interest-Verlauf (Zeit, USD) für die Liq-Heatmap setzen. */
@@ -554,8 +556,9 @@ class ChartView(ctx: Context) : View(ctx) {
         fun yr(r: Int) = yOf(heatHi - r * (heatHi - heatLo) / R)
         if (heatSide) {
             val pw = plotW * if (resources.configuration.smallestScreenWidthDp < 600) 0.22f else 0.17f
-            val x0 = plotW - pw
-            fillP.color = 0xCC12081F.toInt(); cv.drawRect(x0, 0f, plotW, priceH, fillP)
+            // links (Standard), damit rechts das Volumenprofil vom Zonen-Score frei bleibt
+            val x0 = if (heatLeft) 0f else plotW - pw
+            fillP.color = 0xCC12081F.toInt(); cv.drawRect(x0, 0f, x0 + pw, priceH, fillP)
             // Balken je Preis
             for (r in 0 until R) {
                 val v = heatProf[r]
@@ -585,7 +588,7 @@ class ChartView(ctx: Context) : View(ctx) {
                 loupeRing.color = 0xFFF87171.toInt(); loupeRing.strokeWidth = dp(1.5f); cv.drawPath(pu, loupeRing)
                 loupeRing.color = 0xFF4ADE80.toInt(); cv.drawPath(pd, loupeRing)
             }
-            dashP.color = 0x88FFFFFF.toInt(); path.reset(); path.moveTo(x0, ly); path.lineTo(plotW, ly); cv.drawPath(path, dashP)
+            dashP.color = 0x88FFFFFF.toInt(); path.reset(); path.moveTo(x0, ly); path.lineTo(x0 + pw, ly); cv.drawPath(path, dashP)
         }
         if (heatLabels) for ((j, c) in heatClusters.withIndex()) {
             val y = yOf(c.price)
@@ -596,7 +599,7 @@ class ChartView(ctx: Context) : View(ctx) {
             val t = (if (short) "Max. Short-Liq. " else "Max. Long-Liq. ") + Ui.vol(c.usd) + " $  ·  " + Ui.price(c.price)
             lblP.textAlign = Paint.Align.LEFT
             val tw = lblP.measureText(t)
-            val bx = dp(8f) + j * 0f
+            val bx = if (heatSide && heatLeft) plotW * (if (resources.configuration.smallestScreenWidthDp < 600) 0.22f else 0.17f) + dp(8f) else dp(8f)
             fillP.color = col; cv.drawRoundRect(bx, y - dp(10f), bx + tw + dp(12f), y + dp(6f), dp(6f), dp(6f), fillP)
             lblP.color = 0xFFFFFFFF.toInt(); cv.drawText(t, bx + dp(6f), y + dp(2f), lblP)
         }

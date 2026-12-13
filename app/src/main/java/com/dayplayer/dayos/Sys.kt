@@ -281,7 +281,7 @@ object Alarms {
             p.edit().putString("dr_$c", Drawing.listToJson(list)).apply()
             for (d in hit) out.add("⏰ $c hat ${Ui.price(d.pts[0].second)} erreicht")
         }
-        if (out.isNotEmpty()) ring(ctx)
+        if (out.isNotEmpty()) { ring(ctx); for (m in out) speak(ctx, m.replace("⏰", "Alarm:")) }
         return out
     }
 
@@ -301,6 +301,32 @@ object Alarms {
         if (h.getBoolean("alarmVib", true)) try {
             @Suppress("DEPRECATION")
             (ctx.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator)?.vibrate(longArrayOf(0, 400, 200, 400), -1)
+        } catch (e: Exception) { }
+    }
+
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private var ttsReady = false
+
+    /** Sprachansage (deutsch), wenn in den Einstellungen an. Emojis und Sonderzeichen werden weggelassen. */
+    fun speak(ctx: Context, text: String) {
+        if (!Sys.prefs(ctx).getBoolean("alarmVoice", true)) return
+        val clean = text.replace(Regex("[^\\p{L}\\p{N} ,.:%+\\-/]"), " ").replace(Regex("\\s+"), " ").trim()
+        if (clean.isEmpty()) return
+        try {
+            val t = tts
+            if (t != null && ttsReady) { t.speak(clean, android.speech.tts.TextToSpeech.QUEUE_ADD, null, "dayos" + clean.hashCode()); return }
+            if (t == null) {
+                var created: android.speech.tts.TextToSpeech? = null
+                created = android.speech.tts.TextToSpeech(ctx.applicationContext) { st ->
+                    if (st == android.speech.tts.TextToSpeech.SUCCESS) {
+                        created?.language = java.util.Locale.GERMAN
+                        created?.setSpeechRate(1.0f)
+                        ttsReady = true
+                        created?.speak(clean, android.speech.tts.TextToSpeech.QUEUE_ADD, null, "dayos")
+                    }
+                }
+                tts = created
+            }
         } catch (e: Exception) { }
     }
 

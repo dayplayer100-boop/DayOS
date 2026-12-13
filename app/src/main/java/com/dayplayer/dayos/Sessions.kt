@@ -63,8 +63,8 @@ object Sessions {
         }
         val after = if (change > 0) ALL.filter { active(it, change) } else emptyList()
         val txt = StringBuilder()
-        if (weekend(now) && act.isEmpty()) txt.append("🛋 Wochenende · wenig Volumen")
-        else if (act.isEmpty()) txt.append("⏸ Zwischen den Sitzungen")
+        if (weekend(now) && act.isEmpty()) txt.append("🛋 Wochenende")
+        else if (act.isEmpty()) txt.append("⏸ Pause")
         else txt.append(act.joinToString(" + ") { it.icon + " " + it.name })
         if (change > 0) {
             val started = after.filter { a -> act.none { it.name == a.name } }

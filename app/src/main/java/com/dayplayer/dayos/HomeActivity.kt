@@ -64,15 +64,12 @@ class HomeActivity : Activity() {
 
     /** Eingebaute Kacheln: id → (Symbol, Name). Apps werden als "app:paket/klasse" gespeichert. */
     private val builtIn = linkedMapOf(
-        "chart" to ("📈" to "Einzel-Chart"),
-        "split" to ("◫" to "Geteilt"),
-        "multi" to ("▦" to "Multi-Chart"),
+        "charts" to ("📈" to "Charts"),
         "market" to ("🧭" to "Markt"),
         "morning" to ("☕" to "Morgen"),
         "journal" to ("📒" to "Journal"),
         "news" to ("📰" to "Termine & News"),
         "scanner" to ("🔍" to "Scanner"),
-        "console" to ("🎮" to "Konsole"),
         "youtube" to ("▶" to "YouTube")
     )
 
@@ -163,9 +160,17 @@ class HomeActivity : Activity() {
         btc = TextView(this).apply {
             textSize = 18f; setTextColor(Ui.ACC); text = "BTC …"
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(6), 0, dp(12))
+            setPadding(0, dp(4), 0, dp(4))
         }
-        root.addView(clock); root.addView(date); root.addView(btc)
+        val narrowP = resources.configuration.smallestScreenWidthDp < 600 && !land
+        val topRow = LinearLayout(this).apply { orientation = if (narrowP) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+        left.addView(clock); left.addView(date); left.addView(btc)
+        topRow.addView(left, if (narrowP) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.42f))
+        topRow.addView(buildMiniChart(), if (narrowP) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(170))
+            else LinearLayout.LayoutParams(0, dp(if (land) 175 else 190), 0.58f))
+        root.addView(topRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         buildDash(root)
 
         grid = GridLayout(this).apply { columnCount = if (land) 4 else 3 }
@@ -282,27 +287,73 @@ class HomeActivity : Activity() {
         if (click != null) setOnClickListener { click() }
     }
 
+    private var dashFngTv: TextView? = null
+    private var miniChart: ChartView? = null
+    private var miniInfo: TextView? = null
+    private var miniAt = 0L
+
+    /** BTC-Mini-Chart rechts neben der Uhr, Zeiteinheit oben wählbar. */
+    private fun buildMiniChart(): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = Ui.bg(Ui.CARD, dpf(16f), Ui.LINE, 2); setPadding(dp(8), dp(6), dp(8), dp(6))
+        }
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        miniInfo = TextView(this).apply { textSize = 13f; setTextColor(Ui.INK); typeface = Typeface.DEFAULT_BOLD; text = "BTC" }
+        head.addView(miniInfo, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val tfs = listOf("15m", "1h", "4h", "1T")
+        val chips = ArrayList<TextView>()
+        fun mark() { val cur = prefs.getString("homeTf", "1h"); chips.forEachIndexed { i, c -> val on = tfs[i] == cur
+            c.setTextColor(if (on) Ui.BG else Ui.INK); c.background = Ui.bg(if (on) Ui.ACC else 0, dpf(7f), if (on) Ui.ACC else Ui.LINE, 1) } }
+        for (t in tfs) {
+            val c = TextView(this).apply { text = t; textSize = 11.5f; gravity = Gravity.CENTER; setPadding(dp(7), dp(2), dp(7), dp(2))
+                setOnClickListener { prefs.edit().putString("homeTf", t).apply(); mark(); miniAt = 0L; loadMini() } }
+            chips.add(c); head.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(4) })
+        }
+        mark()
+        box.addView(head)
+        val ch = ChartView(this).apply { compact = true; showVol = false; showEma = true }
+        miniChart = ch
+        box.addView(ch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        return box
+    }
+
+    private fun loadMini() {
+        if (System.currentTimeMillis() - miniAt < 60_000) return
+        miniAt = System.currentTimeMillis()
+        val tf = prefs.getString("homeTf", "1h") ?: "1h"
+        io.execute {
+            val cs = try { Api.klinesEx("Binance", "BTC", tf, 120) } catch (e: Exception) { emptyList() }
+            main.post {
+                if (cs.size > 2) {
+                    miniChart?.set(cs, tf == "1T", true)
+                    val ch = (cs.last().c - cs.first().c) / cs.first().c * 100
+                    miniInfo?.text = "BTC · $tf   " + Ui.pct(ch) + " im Bild"
+                    miniInfo?.setTextColor(if (ch >= 0) Ui.UP else Ui.DN)
+                }
+            }
+        }
+    }
+
     private fun buildDash(root: LinearLayout) {
         val row = LinearLayout(this)
-        val hs = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) }
-        val w = dp(if (resources.configuration.smallestScreenWidthDp < 600) 170 else 200)
-        fun add(v: View) = row.addView(v, LinearLayout.LayoutParams(w, dp(96)).apply { marginEnd = dp(8) })
-        val c1 = dashCard("₿ BTC · 24 h") { openBuiltIn("chart") }
-        dashBtcTv = TextView(this).apply { textSize = 15f; setTextColor(Ui.INK); typeface = Typeface.DEFAULT_BOLD }
-        dashBtcLine = LineView(this)
-        c1.addView(dashBtcTv); c1.addView(dashBtcLine, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)); add(c1)
+        val small = resources.configuration.smallestScreenWidthDp < 600
+        fun add(v: View) = row.addView(v, LinearLayout.LayoutParams(0, dp(if (small) 74 else 80), 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
         val c2 = dashCard("🧭 Trend BTC") { openBuiltIn("chart") }
-        dashTrendTv = TextView(this).apply { textSize = 14f; setTextColor(Ui.INK) }; c2.addView(dashTrendTv); add(c2)
-        val c3 = dashCard("📅 Nächster Termin") { startActivity(Intent(this, NewsActivity::class.java)) }
-        dashEvTv = TextView(this).apply { textSize = 13f; setTextColor(Ui.INK); maxLines = 3 }; c3.addView(dashEvTv); add(c3)
+        dashTrendTv = TextView(this).apply { textSize = if (small) 11f else 12.5f; setTextColor(Ui.INK) }; c2.addView(dashTrendTv); add(c2)
+        val c6 = dashCard("😨 Angst & Gier") { openBuiltIn("market") }
+        dashFngTv = TextView(this).apply { textSize = if (small) 15f else 18f; setTextColor(Ui.INK); typeface = Typeface.DEFAULT_BOLD }; c6.addView(dashFngTv); add(c6)
+        val c3 = dashCard("📅 Termin") { startActivity(Intent(this, NewsActivity::class.java)) }
+        dashEvTv = TextView(this).apply { textSize = if (small) 11f else 12.5f; setTextColor(Ui.INK); maxLines = 3 }; c3.addView(dashEvTv); add(c3)
         val c4 = dashCard("📒 Journal") { startActivity(Intent(this, JournalActivity::class.java)) }
-        dashJnTv = TextView(this).apply { textSize = 13f; setTextColor(Ui.INK) }; c4.addView(dashJnTv); add(c4)
-        val c5 = dashCard("🌍 Sitzung", null)
-        dashSessTv = TextView(this).apply { textSize = 13f; setTextColor(Ui.INK); maxLines = 3 }; c5.addView(dashSessTv); add(c5)
-        root.addView(hs, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        dashJnTv = TextView(this).apply { textSize = if (small) 11f else 12.5f; setTextColor(Ui.INK) }; c4.addView(dashJnTv); add(c4)
+        if (!small || resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            val c5 = dashCard("🌍 Sitzung", null)
+            dashSessTv = TextView(this).apply { textSize = if (small) 11f else 12.5f; setTextColor(Ui.INK); maxLines = 3 }; c5.addView(dashSessTv); add(c5)
+        }
+        row.tag = "dashBox"
+        root.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
         dashRow = row
-        hs.visibility = if (prefs.getBoolean("dash", true)) View.VISIBLE else View.GONE
-        hs.tag = "dashBox"
+        row.visibility = if (prefs.getBoolean("dash", true)) View.VISIBLE else View.GONE
     }
 
     private fun updDash() {
@@ -322,11 +373,13 @@ class HomeActivity : Activity() {
             (if (m >= 1440) "in ${m / 1440} T ${m % 1440 / 60} h" else if (m >= 60) "in ${m / 60} h ${m % 60} Min" else "in $m Min") + "\n" + ev.title
         }
         if (News.evAt == 0L) { News.evAt = 1L; io.execute { try { News.loadEvents() } catch (e: Exception) { News.evAt = 0L } } }
-        // langsam: Kurs-Verlauf und Trend (alle 5 Minuten)
+        loadMini()
+        // langsam: Trend und Angst & Gier (alle 5 Minuten)
         if (now - dashAt < 300_000) return
         dashAt = now
         io.execute {
-            val k = try { Api.klines("BTC", "1h", 24) } catch (e: Exception) { emptyList() }
+            val k = emptyList<Candle>()
+            val fng = try { Market.fng() } catch (e: Exception) { null }
             val tr = ArrayList<Pair<String, Int>>()
             for (t in listOf("15m", "1h", "4h", "1T", "1W")) try {
                 val cs = Api.klinesEx("Binance", "BTC", t, 120).map { it.c }.toDoubleArray()
@@ -334,6 +387,7 @@ class HomeActivity : Activity() {
                 tr.add(t to if (e20[n] > e50[n] && cs[n] > e50[n]) 1 else if (e20[n] < e50[n] && cs[n] < e50[n]) -1 else 0)
             } catch (e: Exception) { }
             main.post {
+                fng?.let { f -> dashFngTv?.text = "${f.value}\n${f.label}"; dashFngTv?.setTextColor(Market.fngColor(f.value)) }
                 if (k.size > 2) {
                     dashBtcLine?.values = k.map { it.c }
                     dashBtcLine?.color = if (k.last().c >= k.first().c) Ui.UP else Ui.DN
@@ -366,6 +420,12 @@ class HomeActivity : Activity() {
             if ("split" !in l) l.add(minOf(1, l.size), "split")
             prefs.edit().putBoolean("seenSplit", true).putString("tiles", l.joinToString("|")).apply()
         }
+        if (!prefs.getBoolean("seenCharts", false)) {
+            val pos = l.indexOfFirst { it == "chart" || it == "split" || it == "multi" }.let { if (it < 0) 0 else it }
+            l.removeAll { it == "chart" || it == "split" || it == "multi" || it == "console" }
+            if ("charts" !in l) l.add(minOf(pos, l.size), "charts")
+            prefs.edit().putBoolean("seenCharts", true).putString("tiles", l.joinToString("|")).apply()
+        }
         if (!prefs.getBoolean("seenScan", false)) {
             if ("scanner" !in l) l.add(minOf(3, l.size), "scanner")
             prefs.edit().putBoolean("seenScan", true).putString("tiles", l.joinToString("|")).apply()
@@ -393,13 +453,13 @@ class HomeActivity : Activity() {
         grid.removeAllViews()
         marketTile = null
         val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val h = dp(prefs.getInt("tileH", if (land) 88 else 104))
+        val h = dp(prefs.getInt("tileH2", if (land) 62 else 72))
         val cols = prefs.getInt("cols", 0)
-        grid.columnCount = if (cols > 0) cols else if (land) 4 else 3
+        grid.columnCount = if (cols > 0) cols else if (land) 6 else 4
         val ids = tileIds()
         for (id in ids + listOf("+")) {
             val t = TextView(this).apply {
-                textSize = 17f
+                textSize = 13.5f
                 gravity = Gravity.CENTER
                 setTextColor(Ui.INK)
                 background = Ui.bg(Ui.CARD, dpf(14f), Ui.LINE)
@@ -424,7 +484,7 @@ class HomeActivity : Activity() {
                     t.text = name
                     t.maxLines = 2
                     val ic: Drawable = ai.loadIcon(packageManager)
-                    ic.setBounds(0, 0, dp(40), dp(40))
+                    ic.setBounds(0, 0, dp(26), dp(26))
                     t.setCompoundDrawables(null, ic, null, null)
                     t.compoundDrawablePadding = dp(4)
                     t.setOnClickListener { launch(cn) }
@@ -454,8 +514,25 @@ class HomeActivity : Activity() {
             .show()
     }
 
+    /** Kachel „Charts“: Einzel-Chart, Geteilt oder Multi-Chart wählen. */
+    private fun pickChart() {
+        Sheet.open(this, "📈 Charts", side = false, widthDp = 420) { p, d ->
+            for ((ic, name, act) in listOf(
+                Triple("📈", "Einzel-Chart\nein Coin, alle Werkzeuge") { startActivity(Intent(this, TradingActivity::class.java)) },
+                Triple("◫", "Geteilt\nzwei Ansichten nebeneinander") { startActivity(Intent(this, SplitActivity::class.java)) },
+                Triple("▦", "Multi-Chart\nvier Zeiteinheiten auf einen Blick") { startActivity(Intent(this, MultiChartActivity::class.java)) })) {
+                p.addView(TextView(this).apply {
+                    text = "$ic   $name"; textSize = 16f; setTextColor(Ui.INK); setPadding(dp(16), dp(14), dp(16), dp(14))
+                    background = Ui.bg(0x33000000, dpf(12f), Ui.LINE)
+                    setOnClickListener { d.dismiss(); act() }
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+            }
+        }
+    }
+
     private fun openBuiltIn(id: String) {
         when (id) {
+            "charts" -> pickChart()
             "chart" -> startActivity(Intent(this, TradingActivity::class.java))
             "split" -> startActivity(Intent(this, SplitActivity::class.java))
             "multi" -> startActivity(Intent(this, MultiChartActivity::class.java))

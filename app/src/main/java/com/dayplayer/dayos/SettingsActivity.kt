@@ -442,7 +442,7 @@ class SettingsActivity : Activity() {
 
         val k = card("Kacheln")
         stepper(k, "Spalten", "0 = automatisch", "cols", 0, 0, 6, { if (it == 0) "auto" else "$it" })
-        stepper(k, "Kachelhöhe", null, "tileH", 88, 60, 140, { "$it" })
+        stepper(k, "Kachelhöhe", null, "tileH2", 62, 44, 140, { "$it" })
         row(k, "Apps hinzufügen / entfernen", "Startbildschirm: Kachel ＋ Apps · lange tippen = verschieben, entfernen", null)
         button(k, "Kacheln auf Standard zurücksetzen") {
             confirm("Kacheln zurücksetzen?", "Alle hinzugefügten Apps verschwinden vom Startbildschirm (sie bleiben installiert).", "Zurücksetzen") {
@@ -781,6 +781,7 @@ class SettingsActivity : Activity() {
         Sheet.chips(s, Alarms.TONE_NAMES, prefs.getInt("alarmTone", 0)) { i -> prefs.edit().putInt("alarmTone", i).apply(); Alarms.ring(this) }
         slider(s, "Lautstärke", prefs.getInt("alarmVol", 90), 100, { "$it %" }) { prefs.edit().putInt("alarmVol", it).apply() }
         toggle(s, "Vibration", null, "alarmVib", true)
+        toggle(s, "🗣 Sprachansage", "liest Alarme und Signale auf Deutsch vor", "alarmVoice", true)
         button(s, "▶ Alarm testen", true) { Alarms.ring(this) }
         Sheet.note(s, "Alarme werden geprüft, solange DayOS läuft und der Bildschirm an ist (beim Laden bleibt er an).")
     }

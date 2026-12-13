@@ -113,12 +113,61 @@ class MarketActivity : Activity() {
         c3.addView(ScrollView(this).apply { addView(fundBox) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         cols.addView(c3, lp())
 
-        if (land) root.addView(cols, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        else root.addView(ScrollView(this).apply { addView(cols) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        // Verlauf: Open Interest und Funding für BTC und ETH
+        val hist = LinearLayout(this).apply { orientation = if (land) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL }
+        val hOi = card("Open Interest · letzte ~20 Tage (Binance Futures)")
+        val hFu = card("Funding je 8 h · letzte 30 Tage (in %)")
+        for (c in listOf("BTC", "ETH")) {
+            for ((box, map, lbl) in listOf(Triple(hOi, oiLines, oiLbl), Triple(hFu, fuLines, fuLbl))) {
+                val t = label(11f, Ui.MUT).apply { text = "$c …" }
+                lbl[c] = t; box.addView(t)
+                val lv = LineView(this).apply { color = if (c == "BTC") 0xFFF7931A.toInt() else 0xFF8B9CFF.toInt() }
+                map[c] = lv; box.addView(lv, LinearLayout.LayoutParams(MATCH_PARENT, dp(if (land) 44 else 60)))
+            }
+        }
+        hist.addView(hOi, lp()); hist.addView(hFu, lp())
+        if (land) {
+            root.addView(cols, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            root.addView(hist, LinearLayout.LayoutParams(MATCH_PARENT, dp(150)))
+        } else {
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(cols); addView(hist) }
+            root.addView(ScrollView(this).apply { addView(col) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
         setContentView(withTopBar(root))
     }
 
+    private val oiLines = HashMap<String, LineView>()
+    private val fuLines = HashMap<String, LineView>()
+    private val oiLbl = HashMap<String, TextView>()
+    private val fuLbl = HashMap<String, TextView>()
+
+    private fun loadHist() {
+        io.execute {
+            for (c in listOf("BTC", "ETH")) {
+                val oi = try { Api.openInterest(c, "1h") } catch (e: Exception) { emptyList() }
+                val fu = try {
+                    val a = org.json.JSONArray(Net.get("https://fapi.binance.com/fapi/v1/fundingRate?symbol=${c}USDT&limit=90"))
+                    (0 until a.length()).map { a.getJSONObject(it).getDouble("fundingRate") * 100 }
+                } catch (e: Exception) { emptyList() }
+                main.post {
+                    if (oi.size > 2) {
+                        oiLines[c]?.values = oi.map { it.second }
+                        val ch = (oi.last().second - oi.first().second) / oi.first().second * 100
+                        oiLbl[c]?.text = "$c  ${Ui.vol(oi.last().second)} $   " + String.format(java.util.Locale.GERMANY, "%+.1f %%", ch)
+                    }
+                    if (fu.size > 2) {
+                        fuLines[c]?.values = fu
+                        fuLbl[c]?.text = "$c  jetzt " + String.format(java.util.Locale.GERMANY, "%+.4f %%  ·  Ø %+.4f %%", fu.last(), fu.average())
+                    }
+                }
+            }
+        }
+    }
+
+    private var histAt = 0L
+
     private fun load() {
+        if (System.currentTimeMillis() - histAt > 600_000) { histAt = System.currentTimeMillis(); loadHist() }
         if (busy) return
         busy = true
         val cs = coins

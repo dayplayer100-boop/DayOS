@@ -149,28 +149,31 @@ class TradingActivity : Activity() {
         head.addView(exBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(6) })
         head.addView(priceTv); head.addView(chgTv)
         head.addView(TextView(this), LinearLayout.LayoutParams(0, 1, 1f))
-        head.addView(chip("☰", false) { toggleWatch() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
-        head.addView(chip("▶ Replay", false) { if (replayOn) stopReplay() else startReplay() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
-        head.addView(chip("🧪", false) { openBacktest() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
-        head.addView(chip("🔍", false) { startActivity(android.content.Intent(this, ScannerActivity::class.java)) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
-        head.addView(chip("🧩", false) { pickTemplates() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
-        head.addView(chip("★", false) { toggleFav() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
-        head.addView(chip("✎", false) { toggleTools() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
-        head.addView(chip("🎨", false) { pickLook() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
-        head.addView(chip("✓ Check", false) { openCheck() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
-        head.addView(chip("ƒx Indikatoren", false) { pickIndicators() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
-        magBtn = chip("🧲", prefs.getBoolean("magnet", true)) {
-            chart.magnet = !chart.magnet; prefs.edit().putBoolean("magnet", chart.magnet).apply(); styleChip(magBtn, chart.magnet)
-            Toast.makeText(this, if (chart.magnet) "Magnet an: Punkte rasten an Open/High/Low/Close ein" else "Magnet aus", Toast.LENGTH_SHORT).show()
-        }
-        head.addView(magBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
+        // Kopfzeile ohne Seitwärts-Scrollen: nur das Wichtigste, Rest unter „⋯ Mehr“
+        val lp = { LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) } }
+        head.addView(chip("ƒx", false) { pickIndicators() }, lp())
+        head.addView(chip("✓", false) { openCheck() }, lp())
+        head.addView(chip("★", false) { toggleFav() }, lp())
+        magBtn = chip("🧲", prefs.getBoolean("magnet", true)) { toggleMagnet() }
+        head.addView(magBtn, lp())
+        head.addView(chip("⋯ Mehr", false) { openMore() }, lp())
         head.addView(chip("⛶", false) { setFull(true) })
-        headBox.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(head) })
-        statsTv = label(11f, Ui.MUT).apply { setPadding(dp(4), dp(2), 0, dp(2)) }
-        if (narrow) { statsTv.textSize = 10f; if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) statsTv.visibility = android.view.View.GONE }
-        headBox.addView(statsTv)
-        tfRow = LinearLayout(this)
-        headBox.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tfRow) })
+        val portraitPhone = narrow && resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        if (portraitPhone) headBox.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(head) })
+        else headBox.addView(head)
+        // zweite Zeile: 24h-Werte links, Zeitrahmen-Ampel rechts
+        val statsRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        statsTv = label(if (narrow) 10f else 11f, Ui.MUT).apply { setPadding(dp(4), dp(2), 0, dp(2)); maxLines = 1 }
+        statsRow.addView(statsTv, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        ampelTv = label(if (narrow) 10.5f else 12f, Ui.INK, true).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(2), dp(8), dp(2)); background = Ui.bg(0x33000000, dpf(8f), Ui.LINE)
+            setOnLongClickListener { Toast.makeText(this@TradingActivity, "Trend je Zeiteinheit: EMA 20 über/unter EMA 50 und Kurs über/unter EMA 50", Toast.LENGTH_LONG).show(); true }
+        }
+        statsRow.addView(ampelTv)
+        headBox.addView(statsRow)
+        tfRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        if (portraitPhone) headBox.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tfRow) })
+        else headBox.addView(tfRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         panel.addView(headBox)
         buildTf()
 
@@ -323,6 +326,33 @@ class TradingActivity : Activity() {
         window.decorView.systemUiVisibility = if (on) (android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
             or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE) else
             (android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+    }
+
+    private fun toggleMagnet() {
+        chart.magnet = !chart.magnet; prefs.edit().putBoolean("magnet", chart.magnet).apply(); styleChip(magBtn, chart.magnet)
+        Toast.makeText(this, if (chart.magnet) "Magnet an: Punkte rasten an Open/High/Low/Close ein" else "Magnet aus", Toast.LENGTH_SHORT).show()
+    }
+
+    /** Alle weiteren Funktionen als Kachel-Raster – nichts muss mehr seitlich gescrollt werden. */
+    private fun openMore() {
+        Sheet.open(this, "Mehr", side = false, widthDp = 460) { p, d ->
+            val items = listOf(
+                Triple("☰", "Watchlist") { toggleWatch() }, Triple("▶", if (replayOn) "Replay beenden" else "Replay") { if (replayOn) stopReplay() else startReplay() },
+                Triple("🧪", "Backtest") { openBacktest() }, Triple("🔍", "Scanner") { startActivity(android.content.Intent(this, ScannerActivity::class.java)) },
+                Triple("🧩", "Vorlagen") { pickTemplates() }, Triple("🎨", "Design") { pickLook() },
+                Triple("✎", "Werkzeuge ein/aus") { toggleTools() }, Triple("📒", "Journal") { startActivity(android.content.Intent(this, JournalActivity::class.java)) },
+                Triple("📰", "Termine & News") { startActivity(android.content.Intent(this, NewsActivity::class.java)) }
+            )
+            for (row in items.chunked(3)) {
+                val r = LinearLayout(this)
+                for ((ic, name, act) in row) r.addView(label(14f, Ui.INK, true).apply {
+                    text = "$ic\n$name"; gravity = Gravity.CENTER; setPadding(dp(6), dp(12), dp(6), dp(12))
+                    background = Ui.bg(0x33000000, dpf(12f), Ui.LINE)
+                    setOnClickListener { d.dismiss(); act() }
+                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
+                p.addView(r)
+            }
+        }
     }
 
     /** Werkzeugleiste links ein- oder ausblenden (getrennt gemerkt für Vollbild und normal). */
@@ -494,6 +524,7 @@ class TradingActivity : Activity() {
         }
         Sheet.toggle(box, "Lila Hintergrund", "wie bei CoinGlass", prefs.getBoolean("hbg", true)) { prefs.edit().putBoolean("hbg", it).apply(); chart.heatBg = it }
         Sheet.toggle(box, "Profil + Summenkurve rechts", "offene Liquidität je Preis, rot = Shorts oben, grün = Longs unten", prefs.getBoolean("hside", true)) { prefs.edit().putBoolean("hside", it).apply(); chart.heatSide = it }
+        Sheet.toggle(box, "Profil links anzeigen", "aus = rechts (rechts liegt sonst das Volumenprofil vom Zonen-Score)", prefs.getBoolean("hleft", true)) { prefs.edit().putBoolean("hleft", it).apply(); chart.heatLeft = it }
         Sheet.toggle(box, "Max. Liquidationen beschriften", "größte Short-Liq. über und Long-Liq. unter dem Kurs", prefs.getBoolean("hlbl", true)) { prefs.edit().putBoolean("hlbl", it).apply(); chart.heatLabels = it }
         Sheet.note(box, "Zeitraum (wie bei CoinGlass: welche Positionen zählen)")
         val wins = listOf(12, 24, 72, 168, 0)
@@ -610,6 +641,7 @@ class TradingActivity : Activity() {
         if (!on || !notified.add(key)) return
         Alarms.ring(this)
         Toast.makeText(this, "🔔 $sel: $text", Toast.LENGTH_LONG).show()
+        Alarms.speak(this, "$sel. " + text.substringBefore(" · Einstieg"))
     }
 
     private fun checkBigLiq(l: List<Live.LiqEvent>) {
@@ -947,13 +979,9 @@ class TradingActivity : Activity() {
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
         }
         sessTv = label(if (narrow) 11f else 13f, Ui.INK).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(4), dp(10), dp(4)) }
+        tfRow.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f))
         tfRow.addView(sessTv, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(8) })
         updSession()
-        ampelTv = label(if (narrow) 11f else 13f, Ui.INK, true).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(4), dp(10), dp(4)); background = Ui.bg(0x33000000, dpf(8f), Ui.LINE)
-            setOnLongClickListener { Toast.makeText(this@TradingActivity, "Trend je Zeiteinheit: EMA 20 über/unter EMA 50 und Kurs über/unter EMA 50", Toast.LENGTH_LONG).show(); true }
-        }
-        tfRow.addView(ampelTv, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(8) })
         updAmpel()
     }
 
@@ -1056,6 +1084,7 @@ class TradingActivity : Activity() {
         if (c == sel) chart.invalidate()
         for (d in hit) {
             Toast.makeText(this, "⏰ $c hat ${Ui.price(d.pts[0].second)} erreicht", Toast.LENGTH_LONG).show()
+            Alarms.speak(this, "Alarm: $c hat ${Ui.price(d.pts[0].second)} erreicht")
         }
         try {
             val tg = ToneGenerator(AudioManager.STREAM_ALARM, 100)
@@ -1197,6 +1226,7 @@ class TradingActivity : Activity() {
     private fun applyHeat() {
         val lev = booleanArrayOf(prefs.getBoolean("hl10", true), prefs.getBoolean("hl25", true), prefs.getBoolean("hl50", true), prefs.getBoolean("hl100", true))
         chart.heatWinH = prefs.getInt("hwin", 24)
+        chart.heatLeft = prefs.getBoolean("hleft", true)
         chart.heatBg = prefs.getBoolean("hbg", true); chart.heatSide = prefs.getBoolean("hside", true); chart.heatLabels = prefs.getBoolean("hlbl", true)
         chart.setHeat(prefs.getInt("hpal", 0), prefs.getInt("hmin", 10) / 100f, prefs.getInt("hgain", 11) / 10f, lev)
     }

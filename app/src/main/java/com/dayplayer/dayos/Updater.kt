@@ -131,7 +131,7 @@ class App : Application() {
             try { checkSaver() } catch (e: Exception) { }
             try {
                 News.tick(this@App) { msg ->
-                    resumed?.let { act -> Alarms.ring(act); android.widget.Toast.makeText(act, msg, android.widget.Toast.LENGTH_LONG).show() }
+                    resumed?.let { act -> Alarms.ring(act); android.widget.Toast.makeText(act, msg, android.widget.Toast.LENGTH_LONG).show(); Alarms.speak(act, msg) }
                 }
             } catch (e: Exception) { }
             // Abend/Nacht auch in Chart, Einstellungen usw. pünktlich umschalten

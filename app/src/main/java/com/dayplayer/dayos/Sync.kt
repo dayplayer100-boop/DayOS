@@ -11,11 +11,12 @@ import java.util.concurrent.Executors
 
 /**
  * Geräte-Sync: Einstellungen an einem Gerät ändern → alle anderen übernehmen sie.
- * Alle Geräte mit demselben Sync-Code teilen sich einen Speicher bei jsonblob.com.
+ * Alle Geräte mit demselben Sync-Code teilen sich einen Speicher in der Firebase Realtime Database.
  * Der Neueste gewinnt. Zeichnungen und Alarme werden mitsynchronisiert; nur Kacheln, Drehung und Journal bleiben lokal.
  */
 object Sync {
-    private const val API = "https://jsonblob.com/api/jsonBlob"
+    private const val DB = "https://dayos-cd6f8-default-rtdb.europe-west1.firebasedatabase.app"
+    private fun url(code: String) = "$DB/dayos/$code.json"
     val STORES = listOf("home", "trading", "split")
 
     /** Bleibt pro Gerät: Kachel-Anordnung, Größen, Drehung, zuletzt offener Chart, Journal, interne Merker. */
@@ -123,9 +124,9 @@ object Sync {
     fun create(c: Context, done: (String?) -> Unit) {
         io.execute {
             val code = try {
+                val id = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 8)
                 val snap = snapshot(c)
-                val h = http("POST", API, snap.toString())
-                val id = (h.second ?: throw RuntimeException("kein Code erhalten")).trimEnd('/').substringAfterLast('/')
+                http("PUT", url(id), snap.toString())
                 sp(c).edit().putString("code", id).putLong("applied", snap.getLong("ts")).putInt("hash", hash(snap)).apply()
                 ok(c); id
             } catch (e: Exception) { fail(c, e); null }
@@ -138,7 +139,9 @@ object Sync {
         val id = code.trim().trimEnd('/').substringAfterLast('/')
         io.execute {
             val n = try {
-                val o = JSONObject(http("GET", "$API/$id", null).first)
+                val body = http("GET", url(id), null).first
+                if (body.isBlank() || body.trim() == "null") throw RuntimeException("Code nicht gefunden")
+                val o = JSONObject(body)
                 val cnt = apply(c, o.getJSONObject("data"))
                 sp(c).edit().putString("code", id).putLong("applied", o.optLong("ts")).apply()
                 remember(c); ok(c); cnt
@@ -157,7 +160,7 @@ object Sync {
                 val snap = snapshot(c)
                 if (!force && hash(snap) == sp(c).getInt("hash", 0)) true else {
                     lastPush = System.currentTimeMillis()
-                    http("PUT", "$API/$id", snap.toString())
+                    http("PUT", url(id), snap.toString())
                     sp(c).edit().putLong("applied", snap.getLong("ts")).putInt("hash", hash(snap)).apply()
                     ok(c); true
                 }
@@ -171,14 +174,17 @@ object Sync {
         val id = code(c); if (id.isEmpty()) return
         io.execute {
             try {
-                val o = JSONObject(http("GET", "$API/$id", null).first)
-                val ts = o.optLong("ts")
-                val p = sp(c)
-                if (ts > p.getLong("applied", 0L) && o.optString("dev") != dev(c)) {
-                    apply(c, o.getJSONObject("data"))
-                    p.edit().putLong("applied", ts).apply()
-                    remember(c)
-                    main.post { changed() }
+                val body = http("GET", url(id), null).first
+                if (body.isNotBlank() && body.trim() != "null") {
+                    val o = JSONObject(body)
+                    val ts = o.optLong("ts")
+                    val p = sp(c)
+                    if (ts > p.getLong("applied", 0L) && o.optString("dev") != dev(c)) {
+                        apply(c, o.getJSONObject("data"))
+                        p.edit().putLong("applied", ts).apply()
+                        remember(c)
+                        main.post { changed() }
+                    }
                 }
                 ok(c)
             } catch (e: Exception) { fail(c, e) }

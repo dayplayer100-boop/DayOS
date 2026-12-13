@@ -210,7 +210,20 @@ class XActivity : Activity() {
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
             setBackgroundColor(Ui.BG)
-            webViewClient = object : android.webkit.WebViewClient() {}
+            setup(this)
+            webChromeClient = object : android.webkit.WebChromeClient() {
+                override fun onCreateWindow(v: android.webkit.WebView, dialog: Boolean, user: Boolean, msg: android.os.Message): Boolean {
+                    val child = android.webkit.WebView(this@XActivity); setup(child)
+                    val dlg = android.app.Dialog(this@XActivity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+                    child.webChromeClient = object : android.webkit.WebChromeClient() {
+                        override fun onCloseWindow(w: android.webkit.WebView) { dlg.dismiss() }
+                    }
+                    dlg.setContentView(child); dlg.setOnDismissListener { child.destroy(); android.webkit.CookieManager.getInstance().flush(); load() }
+                    dlg.show()
+                    (msg.obj as android.webkit.WebView.WebViewTransport).webView = child; msg.sendToTarget()
+                    return true
+                }
+            }
         }
         android.webkit.CookieManager.getInstance().setAcceptCookie(true)
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
@@ -221,6 +234,22 @@ class XActivity : Activity() {
 
     override fun onResume() { super.onResume(); Ui.immersive(this) }
     override fun onPause() { super.onPause(); android.webkit.CookieManager.getInstance().flush() }
+
+    /** Google blockiert Logins in "eingebetteten" Browsern → normale Chrome-Kennung, Pop-ups erlaubt. */
+    private fun setup(w: android.webkit.WebView) {
+        w.settings.apply {
+            javaScriptEnabled = true; domStorageEnabled = true
+            javaScriptCanOpenWindowsAutomatically = true; setSupportMultipleWindows(true)
+            userAgentString = userAgentString.replace("; wv", "").replace(Regex("Version/[\\d.]+ "), "")
+        }
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
+        w.webViewClient = object : android.webkit.WebViewClient() {
+            override fun shouldOverrideUrlLoading(v: android.webkit.WebView, r: android.webkit.WebResourceRequest): Boolean {
+                val u = r.url.toString()
+                return if (u.startsWith("http")) false else { try { startActivity(Intent(Intent.ACTION_VIEW, r.url)) } catch (_: Exception) {}; true }
+            }
+        }
+    }
 
     private fun accounts(g: String): List<String> {
         val p = Sys.prefs(this)

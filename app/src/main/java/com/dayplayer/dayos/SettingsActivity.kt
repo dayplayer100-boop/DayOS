@@ -813,6 +813,55 @@ class SettingsActivity : Activity() {
 
     private fun backup() {
         title("Sicherung", "Alle Einstellungen, Kacheln, Favoriten und Zeichnungen in einer Datei")
+        // ---- Geräte-Sync ----
+        val sy = card("🔄 Geräte-Sync")
+        Sheet.note(sy, "Alle Geräte mit demselben Sync-Code haben dieselben Einstellungen. Was du an einem Gerät änderst, " +
+            "übernehmen die anderen innerhalb einer Minute. Kacheln, Drehung, Zeichnungen und Journal bleiben pro Gerät.")
+        val code = Sync.code(this)
+        if (code.isEmpty()) {
+            button(sy, "➕ Neue Sync-Gruppe erstellen (dieses Gerät ist die Vorlage)", true) {
+                Sync.create(this) { newCode ->
+                    if (newCode == null) Toast.makeText(this, "✗ Sync fehlgeschlagen: " + Sync.lastErr(this), Toast.LENGTH_LONG).show()
+                    else { Toast.makeText(this, "✓ Sync-Code: $newCode", Toast.LENGTH_LONG).show(); show("backup") }
+                }
+            }
+            button(sy, "🔑 Sync-Code eingeben …") {
+                val inp = android.widget.EditText(this).apply {
+                    hint = "Sync-Code"; setTextColor(Ui.INK); setHintTextColor(Ui.MUT)
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                }
+                android.app.AlertDialog.Builder(this, R.style.DayDialog)
+                    .setTitle("Sync-Code eingeben").setView(inp)
+                    .setPositiveButton("Verbinden") { _, _ ->
+                        val t = inp.text.toString().trim()
+                        if (t.isNotEmpty()) Sync.join(this, t) { n ->
+                            if (n < 0) Toast.makeText(this, "✗ Code ungültig oder offline: " + Sync.lastErr(this), Toast.LENGTH_LONG).show()
+                            else { Toast.makeText(this, "✓ Verbunden – $n Einstellungen übernommen", Toast.LENGTH_LONG).show()
+                                setResult(RES_RECREATE); result = RES_RECREATE; recreate() }
+                        }
+                    }
+                    .setNegativeButton("Abbrechen", null).show()
+            }
+        } else {
+            row(sy, "Sync-Code", code, null) {
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("DayOS Sync-Code", code))
+                Toast.makeText(this, "Code kopiert", Toast.LENGTH_SHORT).show()
+            }
+            val ok = Sync.lastOk(this); val err = Sync.lastErr(this)
+            row(sy, "Status", when {
+                err.isNotEmpty() -> "✗ $err"
+                ok > 0 -> "✓ zuletzt " + java.text.SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY).format(java.util.Date(ok))
+                else -> "wartet …"
+            }, null)
+            button(sy, "⬆ Dieses Gerät an alle senden", true) {
+                Sync.push(this, true) { r -> Toast.makeText(this, if (r) "✓ An alle gesendet" else "✗ " + Sync.lastErr(this), Toast.LENGTH_LONG).show(); show("backup") }
+            }
+            button(sy, "Sync auf diesem Gerät beenden") {
+                confirm("Sync beenden?", "Dieses Gerät behält seine Einstellungen, bekommt aber keine Änderungen mehr.", "Beenden") { Sync.leave(this); show("backup") }
+            }
+        }
+
         val c = card("Speichern")
         row(c, "Speicherort", "Tablet › Download › DayOS-Sicherung-….json", null)
         val last = prefs.getString("lastBackup", null)

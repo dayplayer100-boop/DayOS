@@ -58,7 +58,7 @@ class MultiChartActivity : Activity() {
         root.addView(head)
         buildCoins()
 
-        val showZones = prefs.getBoolean("zones", false)
+        val showZones = prefs.getBoolean("zones", true)
         for (r in 0 until 2) {
             val row = LinearLayout(this)
             for (c in 0 until 2) {

@@ -643,7 +643,7 @@ class ChartView(ctx: Context) : View(ctx) {
     /** Design aus den Einstellungen laden (gilt für alle Charts in DayOS). */
     fun loadLook() {
         val p = context.getSharedPreferences("trading", Context.MODE_PRIVATE)
-        theme = p.getInt("chTheme", 0); candleStyle = p.getInt("chStyle", 0)
+        theme = p.getInt("chTheme", 1); candleStyle = p.getInt("chStyle", 0)
         showWatermark = p.getBoolean("chWm", true); showCountdown = p.getBoolean("chCd", true)
         showGrid = p.getBoolean("chGrid", true); showOhlc = p.getBoolean("chOhlc", true)
         showSession = false;   // Sitzung steht jetzt oben in der Leiste neben den Zeiteinheiten
@@ -656,6 +656,9 @@ class ChartView(ctx: Context) : View(ctx) {
             else -> { bgTop = 0xFF0B111B.toInt(); bgBot = 0xFF020306.toInt(); upC = 0xFF26D9A3.toInt(); dnC = 0xFFFF4D6D.toInt(); gridP.color = 0x14FFFFFF }
         }
         gridP.pathEffect = if (theme == 3) null else DashPathEffect(floatArrayOf(dp(2f), dp(5f)), 0f)
+        // Liq-Heatmap-Look überall gleich (Farben, Schwelle, Leuchtkraft, Hebel)
+        heatPal = p.getInt("hpal", 1); heatMin = p.getInt("hmin", 15) / 100f; heatGain = p.getInt("hgain", 15) / 10f
+        heatLev = booleanArrayOf(p.getBoolean("hl10", true), p.getBoolean("hl25", true), p.getBoolean("hl50", true), p.getBoolean("hl100", true))
         bgShaderH = -1f
         invalidate()
     }

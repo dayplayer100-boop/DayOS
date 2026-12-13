@@ -266,6 +266,22 @@ class HomeActivity : Activity() {
         registerReceiver(screenRx, IntentFilter(Intent.ACTION_SCREEN_OFF))
         buildTiles()
         showCrash()
+        syncFromIntent(intent)
+    }
+
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i)
+        syncFromIntent(i)
+    }
+
+    /** Sync-Code per Startbefehl (z. B. adb … --es syncCode X): Gruppe beitreten. */
+    private fun syncFromIntent(i: Intent?) {
+        val code = i?.getStringExtra("syncCode")?.trim()
+        if (code.isNullOrEmpty() || code == Sync.code(this)) return
+        Sync.join(this, code) { n ->
+            Toast.makeText(this, if (n >= 0) "🔄 Sync verbunden – $n Einstellungen übernommen" else "Sync fehlgeschlagen: " + Sync.lastErr(this), Toast.LENGTH_LONG).show()
+            if (n >= 0) recreate()
+        }
     }
 
     // ---------- Systemmodus (Geräte-Besitzer) ----------

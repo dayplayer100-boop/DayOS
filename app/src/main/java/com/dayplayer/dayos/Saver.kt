@@ -50,8 +50,7 @@ object Feed {
         busy = true
         val app = ctx.applicationContext
         val hp = Sys.prefs(app)
-        val coin = hp.getString("saverCoin", "BTC") ?: "BTC"
-        val tf = hp.getString("saverTf", "1h") ?: "1h"
+        val (coin, tf) = lastChart(app)
         io.execute {
             try {
                 if (stale("ticks", 10_000)) try {
@@ -91,6 +90,14 @@ object Feed {
     }
 
     fun invalidateFuel() { at.remove("fuel") }
+
+    /** Zuletzt geöffneter Chart (Coin + Zeiteinheit) – zeigt der Bildschirmschoner. */
+    fun lastChart(ctx: Context): Pair<String, String> {
+        val tp = ctx.getSharedPreferences("trading", Context.MODE_PRIVATE)
+        val coin = tp.getString("sel", null)?.takeIf { it.isNotBlank() } ?: "BTC"
+        val tf = tp.getString("tf", null)?.takeIf { it.isNotBlank() } ?: "1h"
+        return coin to tf
+    }
 }
 
 /** Szenen für Bildschirmschoner und Morgen-Ansicht. */
@@ -99,7 +106,7 @@ object Scenes {
         "clock" to "🕐  Uhr groß", "btc" to "₿  Kurs groß + 24h", "coins" to "📋  Favoriten-Kurse",
         "chart" to "📈  Chart", "weather" to "🌤  Wetter", "morning" to "☕  Morgen-Übersicht", "market" to "🧭  Angst & Gier"
     )
-    val DEFAULT = listOf("clock", "btc", "weather", "coins")
+    val DEFAULT = listOf("chart")
 
     /** Vom Bildschirmschoner gesetzt: Schriftgröße und Textfarbe (Morgen-Ansicht: 1,0 / weiß). */
     var scale = 1f
@@ -181,12 +188,12 @@ object Scenes {
             addView(grid)
         }
         "chart" -> FrameLayout(c).apply {
-            val coin = Sys.prefs(c).getString("saverCoin", "BTC") ?: "BTC"
-            val ch = ChartView(c).apply { compact = true; showEma = Sys.prefs(c).getBoolean("saverChartEma", true); showVol = false }
-            if (Feed.candles.size > 2) ch.set(Feed.candles, false, true)
+            val (coin, ctf) = Feed.lastChart(c)
+            val ch = ChartView(c).apply { compact = true; showEma = Sys.prefs(c).getBoolean("saverChartEma", true); showVol = true }
+            if (Feed.candles.size > 2) ch.set(Feed.candles, ctf == "1T", true)
             addView(ch, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { setMargins(c.dp(20), c.dp(70), c.dp(20), c.dp(20)) })
             val t = Feed.ticks[coin]
-            addView(tv(c, 34f, Ui.INK, true, "$coin  " + (t?.let { Ui.price(it.first) + "   " + Ui.pct(it.second) } ?: "")).apply {
+            addView(tv(c, 34f, Ui.INK, true, "$coin · $ctf  " + (t?.let { Ui.price(it.first) + "   " + Ui.pct(it.second) } ?: "")).apply {
                 setTextColor(if ((t?.second ?: 0.0) >= 0) Ui.UP else Ui.DN); setPadding(c.dp(24), c.dp(16), 0, 0)
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }

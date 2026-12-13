@@ -1,0 +1,204 @@
+package com.dayplayer.dayos
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+
+/**
+ * Geräte-Sync: Einstellungen an einem Gerät ändern → alle anderen übernehmen sie.
+ * Alle Geräte mit demselben Sync-Code teilen sich einen Speicher bei jsonblob.com.
+ * Der Neueste gewinnt. Gerätebezogenes (Kacheln, Drehung, Zeichnungen, Journal …) bleibt lokal.
+ */
+object Sync {
+    private const val API = "https://jsonblob.com/api/jsonBlob"
+    val STORES = listOf("home", "trading", "split")
+
+    /** Bleibt pro Gerät: Kachel-Anordnung, Größen, Drehung, zuletzt offener Chart, Zeichnungen, Journal, interne Merker. */
+    private val LOCAL = setOf(
+        "tiles", "cols", "tileH2", "clockSize", "rotMode", "lockView", "stayOn", "eveBright", "eveOn",
+        "lastBackup", "askedVer", "sel", "tf", "journal"
+    )
+    private fun local(k: String) = k in LOCAL || k.startsWith("dr_") || k.startsWith("seen") || k.startsWith("mig")
+
+    private val io = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var applying = false
+    @Volatile private var lastPull = 0L
+    private val listeners = ArrayList<SharedPreferences.OnSharedPreferenceChangeListener>()
+    private lateinit var app: Context
+
+    private fun sp(c: Context) = c.getSharedPreferences("sync", Context.MODE_PRIVATE)
+    fun code(c: Context): String = sp(c).getString("code", "") ?: ""
+    fun lastOk(c: Context): Long = sp(c).getLong("ok", 0L)
+    fun lastErr(c: Context): String = sp(c).getString("err", "") ?: ""
+    private fun dev(c: Context): String {
+        val p = sp(c)
+        return p.getString("dev", null) ?: java.util.UUID.randomUUID().toString().also { p.edit().putString("dev", it).apply() }
+    }
+
+    /** Beim App-Start: Änderungen beobachten. */
+    fun init(c: Context) {
+        app = c.applicationContext
+        for (st in STORES) {
+            val l = SharedPreferences.OnSharedPreferenceChangeListener { _, k ->
+                if (applying || k == null || local(k) || code(app).isEmpty()) return@OnSharedPreferenceChangeListener
+                main.removeCallbacks(pushLater); main.postDelayed(pushLater, 4000)
+            }
+            listeners.add(l)   // festhalten, sonst räumt Android den Beobachter weg
+            app.getSharedPreferences(st, Context.MODE_PRIVATE).registerOnSharedPreferenceChangeListener(l)
+        }
+    }
+
+    @Volatile private var lastPush = 0L
+    private val pushLater = object : Runnable {
+        override fun run() {
+            // höchstens alle 15 s hochladen
+            val wait = 15_000 - (System.currentTimeMillis() - lastPush)
+            if (wait > 0) { main.removeCallbacks(this); main.postDelayed(this, wait); return }
+            push(app) {}
+        }
+    }
+
+    /** Fingerabdruck der übertragbaren Einstellungen (gleich = nichts hochzuladen). */
+    private fun hash(snap: JSONObject): Int = snap.getJSONObject("data").toString().hashCode()
+    private fun remember(c: Context) = sp(c).edit().putInt("hash", hash(snapshot(c))).apply()
+
+    /** Regelmäßig aufrufen (z. B. alle 10 s) – holt höchstens jede Minute. */
+    fun tick(c: Context, changed: () -> Unit) {
+        if (code(c).isEmpty() || System.currentTimeMillis() - lastPull < 60_000) return
+        lastPull = System.currentTimeMillis()
+        pull(c, changed)
+    }
+
+    private fun snapshot(c: Context): JSONObject {
+        val data = JSONObject()
+        for (st in STORES) {
+            val so = JSONObject()
+            for ((k, v) in c.getSharedPreferences(st, Context.MODE_PRIVATE).all) {
+                if (local(k)) continue
+                val t = when (v) { is Boolean -> "b"; is Int -> "i"; is Long -> "l"; is Float -> "f"; is String -> "s"; else -> continue }
+                if (v is String && v.length > 20_000) continue
+                so.put(k, JSONObject().put("t", t).put("v", v))
+            }
+            data.put(st, so)
+        }
+        return JSONObject().put("ts", System.currentTimeMillis()).put("dev", dev(c)).put("data", data)
+    }
+
+    private fun apply(c: Context, data: JSONObject): Int {
+        var n = 0
+        applying = true
+        try {
+            for (st in STORES) {
+                val so = data.optJSONObject(st) ?: continue
+                val e = c.getSharedPreferences(st, Context.MODE_PRIVATE).edit()
+                for (k in so.keys()) {
+                    if (local(k)) continue
+                    val j = so.getJSONObject(k)
+                    when (j.getString("t")) {
+                        "b" -> e.putBoolean(k, j.getBoolean("v"))
+                        "i" -> e.putInt(k, j.getInt("v"))
+                        "l" -> e.putLong(k, j.getLong("v"))
+                        "f" -> e.putFloat(k, j.getDouble("v").toFloat())
+                        "s" -> e.putString(k, j.getString("v"))
+                    }
+                    n++
+                }
+                e.commit()
+            }
+        } finally { applying = false }
+        Ui.ACC = c.getSharedPreferences("home", Context.MODE_PRIVATE).getInt("accent", Ui.ACC)
+        return n
+    }
+
+    private fun ok(c: Context) = sp(c).edit().putLong("ok", System.currentTimeMillis()).putString("err", "").apply()
+    private fun fail(c: Context, e: Exception) = sp(c).edit().putString("err", e.message ?: "Fehler").apply()
+
+    /** Neue Sync-Gruppe mit den Einstellungen dieses Geräts anlegen. done(code oder null). */
+    fun create(c: Context, done: (String?) -> Unit) {
+        io.execute {
+            val code = try {
+                val snap = snapshot(c)
+                val h = http("POST", API, snap.toString())
+                val id = (h.second ?: throw RuntimeException("kein Code erhalten")).trimEnd('/').substringAfterLast('/')
+                sp(c).edit().putString("code", id).putLong("applied", snap.getLong("ts")).putInt("hash", hash(snap)).apply()
+                ok(c); id
+            } catch (e: Exception) { fail(c, e); null }
+            main.post { done(code) }
+        }
+    }
+
+    /** Vorhandener Gruppe beitreten: deren Einstellungen übernehmen. done(Anzahl Werte oder -1). */
+    fun join(c: Context, code: String, done: (Int) -> Unit) {
+        val id = code.trim().trimEnd('/').substringAfterLast('/')
+        io.execute {
+            val n = try {
+                val o = JSONObject(http("GET", "$API/$id", null).first)
+                val cnt = apply(c, o.getJSONObject("data"))
+                sp(c).edit().putString("code", id).putLong("applied", o.optLong("ts")).apply()
+                remember(c); ok(c); cnt
+            } catch (e: Exception) { fail(c, e); -1 }
+            main.post { done(n) }
+        }
+    }
+
+    fun leave(c: Context) { sp(c).edit().remove("code").remove("applied").apply() }
+
+    /** Eigene Einstellungen hochladen. */
+    fun push(c: Context, force: Boolean = false, done: (Boolean) -> Unit) {
+        val id = code(c); if (id.isEmpty()) { done(false); return }
+        io.execute {
+            val r = try {
+                val snap = snapshot(c)
+                if (!force && hash(snap) == sp(c).getInt("hash", 0)) true else {
+                    lastPush = System.currentTimeMillis()
+                    http("PUT", "$API/$id", snap.toString())
+                    sp(c).edit().putLong("applied", snap.getLong("ts")).putInt("hash", hash(snap)).apply()
+                    ok(c); true
+                }
+            } catch (e: Exception) { fail(c, e); false }
+            main.post { done(r) }
+        }
+    }
+
+    /** Neuere Einstellungen von einem anderen Gerät holen. changed() nur, wenn etwas übernommen wurde. */
+    fun pull(c: Context, changed: () -> Unit) {
+        val id = code(c); if (id.isEmpty()) return
+        io.execute {
+            try {
+                val o = JSONObject(http("GET", "$API/$id", null).first)
+                val ts = o.optLong("ts")
+                val p = sp(c)
+                if (ts > p.getLong("applied", 0L) && o.optString("dev") != dev(c)) {
+                    apply(c, o.getJSONObject("data"))
+                    p.edit().putLong("applied", ts).apply()
+                    remember(c)
+                    main.post { changed() }
+                }
+                ok(c)
+            } catch (e: Exception) { fail(c, e) }
+        }
+    }
+
+    /** Einfacher HTTP-Aufruf: (Antwort, Location-Header). */
+    private fun http(method: String, url: String, body: String?): Pair<String, String?> {
+        val con = URL(url).openConnection() as HttpURLConnection
+        con.requestMethod = method
+        con.connectTimeout = 10_000; con.readTimeout = 10_000
+        con.setRequestProperty("Content-Type", "application/json")
+        con.setRequestProperty("Accept", "application/json")
+        con.setRequestProperty("User-Agent", "DayOS")
+        try {
+            if (body != null) { con.doOutput = true; con.outputStream.use { it.write(body.toByteArray()) } }
+            val rc = con.responseCode
+            if (rc !in 200..299) throw RuntimeException("Server antwortet $rc")
+            val txt = con.inputStream.bufferedReader().use { it.readText() }
+            return txt to (con.getHeaderField("Location") ?: con.getHeaderField("X-jsonblob"))
+        } finally { con.disconnect() }
+    }
+}

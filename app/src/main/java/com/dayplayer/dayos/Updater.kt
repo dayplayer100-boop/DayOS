@@ -144,6 +144,13 @@ class App : Application() {
                     resumed?.let { act -> Alarms.ring(act); android.widget.Toast.makeText(act, msg, android.widget.Toast.LENGTH_LONG).show(); Alarms.speak(act, msg) }
                 }
             } catch (e: Exception) { }
+            // Geräte-Sync: neuere Einstellungen von einem anderen Gerät übernehmen
+            try {
+                Sync.tick(this@App) {
+                    val a = resumed
+                    if (a is HomeActivity && System.currentTimeMillis() - lastTouch > 20_000) a.recreate()
+                }
+            } catch (e: Exception) { }
             // Abend/Nacht auch in Chart, Einstellungen usw. pünktlich umschalten
             try { resumed?.let { Sys.applyEvening(it) } } catch (e: Exception) { }
             idleH.postDelayed(this, 10_000)
@@ -177,6 +184,15 @@ class App : Application() {
             override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
             override fun onActivityDestroyed(a: android.app.Activity) {}
         })
+        // Einmalig: neue Standards (Zonen-Score, SK geprüft, Liq-Heatmap Glut 15 % / 1,5×, OLED-Schwarz, Schoner = Chart)
+        val hp = getSharedPreferences("home", MODE_PRIVATE)
+        if (!hp.getBoolean("mig1229", false)) {
+            getSharedPreferences("trading", MODE_PRIVATE).edit()
+                .putBoolean("zones", true).putBoolean("sk", true).putBoolean("skGood", true).putBoolean("liq", true)
+                .putInt("hpal", 1).putInt("hmin", 15).putInt("hgain", 15).putInt("chTheme", 1).apply()
+            hp.edit().putString("saverScenes", "chart").putBoolean("mig1229", true).apply()
+        }
+        Sync.init(this)
         idleH.postDelayed(idle, 10_000)
         Ui.ACC = getSharedPreferences("home", MODE_PRIVATE).getInt("accent", Ui.ACC)
         val prev = Thread.getDefaultUncaughtExceptionHandler()

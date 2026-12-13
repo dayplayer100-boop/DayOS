@@ -215,15 +215,15 @@ class TradingActivity : Activity() {
         chart.showRsi = prefs.getBoolean("rsi", false)
         chart.showQqe = prefs.getBoolean("qqe", false)
         chart.showLor = prefs.getBoolean("lor", false)
-        chart.zones = prefs.getBoolean("zones", false)
-        chart.liqOn = prefs.getBoolean("liq", false)
+        chart.zones = prefs.getBoolean("zones", true)
+        chart.liqOn = prefs.getBoolean("liq", true)
         chart.showLux = prefs.getBoolean("lux", false)
         chart.showAio = prefs.getBoolean("aio", false)
         chart.showBook = prefs.getBoolean("book", false)
         chart.showWalls = prefs.getBoolean("walls", true)
         chart.showSf = prefs.getBoolean("sf", false)
         chart.setSk(prefs.getInt("skLen", 10), prefs.getFloat("skTgt", 0.618f).toDouble(), prefs.getBoolean("skGood", true))
-        chart.showSk = prefs.getBoolean("sk", false)
+        chart.showSk = prefs.getBoolean("sk", true)
         chart.showPlan = prefs.getBoolean("plan", false)
         chart.planCrv = prefs.getFloat("crv", 3f).toDouble(); chart.planTp1 = prefs.getBoolean("tp1", false)
         chart.loupeOn = prefs.getBoolean("loupe", true); chart.loupeZoom = prefs.getFloat("loupeZ", 2.4f)
@@ -505,7 +505,7 @@ class TradingActivity : Activity() {
             "Der Kurs läuft solche Bänder oft an – erreicht er sie, verschwinden sie. Rot/grün beschriftet = größte Short- bzw. Long-Liquidation. " +
             "Geschätzt aus dem Open Interest (Binance Futures).")
         val presets = listOf(Triple("Nur starke", 30, 10), Triple("Ausgewogen", 10, 11), Triple("Alles", 2, 14))
-        val cur = presets.indexOfFirst { it.second == prefs.getInt("hmin", 10) && it.third == prefs.getInt("hgain", 11) }
+        val cur = presets.indexOfFirst { it.second == prefs.getInt("hmin", 15) && it.third == prefs.getInt("hgain", 15) }
         Sheet.chips(box, presets.map { it.first }, cur) { i ->
             prefs.edit().putInt("hmin", presets[i].second).putInt("hgain", presets[i].third).apply(); applyHeat()
         }
@@ -524,10 +524,10 @@ class TradingActivity : Activity() {
             palViews.add(v)
             palRow.addView(v, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(5) })
         }
-        markPal(prefs.getInt("hpal", 0))
+        markPal(prefs.getInt("hpal", 1))
         box.addView(palRow)
-        Sheet.slider(box, "Sichtbar ab", prefs.getInt("hmin", 10), 50, { "$it %" }) { prefs.edit().putInt("hmin", it).apply(); applyHeat() }
-        Sheet.slider(box, "Leuchtkraft", prefs.getInt("hgain", 11), 30, { String.format(java.util.Locale.GERMANY, "%.1f×", max(5, it) / 10f) }) {
+        Sheet.slider(box, "Sichtbar ab", prefs.getInt("hmin", 15), 50, { "$it %" }) { prefs.edit().putInt("hmin", it).apply(); applyHeat() }
+        Sheet.slider(box, "Leuchtkraft", prefs.getInt("hgain", 15), 30, { String.format(java.util.Locale.GERMANY, "%.1f×", max(5, it) / 10f) }) {
             prefs.edit().putInt("hgain", max(5, it)).apply(); applyHeat()
         }
         Sheet.toggle(box, "Lila Hintergrund", "wie bei CoinGlass", prefs.getBoolean("hbg", true)) { prefs.edit().putBoolean("hbg", it).apply(); chart.heatBg = it }
@@ -1236,7 +1236,7 @@ class TradingActivity : Activity() {
         chart.heatWinH = prefs.getInt("hwin", 24)
         chart.heatLeft = prefs.getBoolean("hleft", true)
         chart.heatBg = prefs.getBoolean("hbg", true); chart.heatSide = prefs.getBoolean("hside", true); chart.heatLabels = prefs.getBoolean("hlbl", true)
-        chart.setHeat(prefs.getInt("hpal", 0), prefs.getInt("hmin", 10) / 100f, prefs.getInt("hgain", 11) / 10f, lev)
+        chart.setHeat(prefs.getInt("hpal", 1), prefs.getInt("hmin", 15) / 100f, prefs.getInt("hgain", 15) / 10f, lev)
     }
 
     /** Zusatzdaten für AIO laden und berechnen (bei Wechsel sofort, sonst jede Minute). */

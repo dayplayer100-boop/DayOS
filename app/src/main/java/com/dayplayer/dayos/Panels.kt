@@ -58,7 +58,7 @@ class ChartPanel(private val act: Activity, private val key: String) : LinearLay
         setPadding(act.dp(6), act.dp(4), act.dp(6), act.dp(4))
         chart.compact = true
         chart.showEma = prefs.getBoolean("ema", true)
-        chart.liqOn = prefs.getBoolean("${key}_liq", false)
+        chart.liqOn = prefs.getBoolean("${key}_liq", true)
         chart.drawings = Drawing.listFromJson(prefs.getString("dr_$coin", null))
         addView(HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false; addView(bar) })
         addView(chart, LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = act.dp(4) })

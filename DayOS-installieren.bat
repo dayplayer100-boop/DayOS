@@ -25,7 +25,7 @@ set "ADB=%SDK%\platform-tools\adb.exe"
 
 rem --- Bauen ---
 echo [1/6] Baue DayOS ...
-call gradlew.bat assembleDebug --no-daemon >> "%LOG%" 2>&1
+call gradlew.bat assembleTabletDebug --no-daemon >> "%LOG%" 2>&1
 if errorlevel 1 (echo FEHLER: Build fehlgeschlagen >> "%LOG%" & echo Build fehlgeschlagen - siehe install-log.txt & goto :ende)
 echo BUILD OK >> "%LOG%"
 
@@ -34,12 +34,12 @@ echo [2/6] Warte auf Tablet (USB-Kabel dran, Tablet entsperrt) ...
 echo Warte auf Tablet >> "%LOG%"
 "%ADB%" wait-for-device
 echo [3/6] Installiere DayOS ...
-"%ADB%" install -r -d -t "app\build\outputs\apk\debug\app-debug.apk" >> "%LOG%" 2>&1
+"%ADB%" install -r -d -t "app\build\outputs\apk\tablet\debug\app-tablet-debug.apk" >> "%LOG%" 2>&1
 if errorlevel 1 (
   echo Neuer Signatur-Schluessel: alte Version wird einmalig ersetzt ... >> "%LOG%"
   echo Neuer Schluessel - alte DayOS-Version wird einmalig ersetzt ...
   "%ADB%" uninstall com.dayplayer.dayos >> "%LOG%" 2>&1
-  "%ADB%" install -r -d -t "app\build\outputs\apk\debug\app-debug.apk" >> "%LOG%" 2>&1
+  "%ADB%" install -r -d -t "app\build\outputs\apk\tablet\debug\app-tablet-debug.apk" >> "%LOG%" 2>&1
 )
 if errorlevel 1 (echo FEHLER: Installation fehlgeschlagen >> "%LOG%" & goto :ende)
 "%ADB%" shell appops set com.dayplayer.dayos REQUEST_INSTALL_PACKAGES allow >> "%LOG%" 2>&1

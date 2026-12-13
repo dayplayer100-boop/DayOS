@@ -28,6 +28,22 @@ android {
         versionName = "1.$run"
     }
 
+    // Zwei Ausgaben: Tablet (Startbildschirm/System) und Handy (normale App neben deinen anderen Apps)
+    flavorDimensions += "device"
+    productFlavors {
+        create("tablet") {
+            dimension = "device"
+            resValue("string", "app_name", "DayOS")
+            resValue("string", "apk_name", "DayOS.apk")
+        }
+        create("phone") {
+            dimension = "device"
+            applicationIdSuffix = ".phone"
+            resValue("string", "app_name", "DayOS Trading")
+            resValue("string", "apk_name", "DayOS-Handy.apk")
+        }
+    }
+
     signingConfigs {
         create("dayos") {
             if (ksFile.exists() && ksPass != null) {

@@ -52,6 +52,9 @@ object Sys {
         return best
     }
 
+    /** Nachtmodus des Startbildschirms gerade aktiv (dann kein Bildschirmschoner). */
+    @Volatile var nightNow = false
+
     // ---------- Akku-Schutz ----------
 
     /** Tablet zu warm? (Akku ab Grenze, CPU ab Grenze + 15 °C) */

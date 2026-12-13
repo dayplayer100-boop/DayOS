@@ -304,22 +304,25 @@ class ChartView(ctx: Context) : View(ctx) {
     private val heavyRun = Runnable { runHeavy() }
     private fun requestHeavy() { removeCallbacks(heavyRun); postDelayed(heavyRun, 140) }
 
-    private class HeatRes(val bmp: Bitmap, val lo: Double, val hi: Double)
+    class Cluster(val price: Double, val strength: Float, val usd: Double)
+    private class HeatRes(val bmp: Bitmap, val lo: Double, val hi: Double, val prof: FloatArray, val clusters: List<Cluster>)
 
     private fun runHeavy() {
         calcZones()
         val gen = ++heavyGen
         val cs = candles; val oi = oiPts
         val wLor = showLor; val wLux = showLux; val wLiq = liqOn
+        val wSk = showSk; val sLen = skLen; val sTgt = skTgt; val sGood = skOnlyGood
         val pal = heatPal; val mnV = heatMin; val gain = heatGain; val lev = heatLev.copyOf()
         bg.execute {
             val l = if (wLor && cs.size > 60) try { Ind.lorentzian(cs) } catch (e: Exception) { null } else null
             val x = if (wLux && cs.size > 20) try { Lux.compute(cs) } catch (e: Exception) { null } else null
+            val skr = if (wSk) try { Sk.compute(cs, sLen, 0.4, sTgt, sGood) } catch (e: Exception) { null } else null
             val h = if (wLiq) try { buildLiq(cs, oi, lev, pal, mnV, gain) } catch (e: Exception) { null } else null
             post {
                 if (gen != heavyGen) return@post
-                lor = l; lux = x
-                if (h != null) { heatBmp = h.bmp; heatLo = h.lo; heatHi = h.hi } else heatBmp = null
+                lor = l; lux = x; sk = skr
+                if (h != null) { heatBmp = h.bmp; heatLo = h.lo; heatHi = h.hi; heatProf = h.prof; heatClusters = h.clusters } else heatBmp = null
                 invalidate()
             }
         }
@@ -347,7 +350,15 @@ class ChartView(ctx: Context) : View(ctx) {
     private var heatBmp: Bitmap? = null
     private var heatLo = 0.0
     private var heatHi = 1.0
-    private val heatRows = 220
+    private val heatRows = 360
+    private var heatProf = FloatArray(0)
+    private var heatClusters: List<Cluster> = emptyList()
+    var heatBg = true
+        set(v) { field = v; invalidate() }
+    var heatSide = true
+        set(v) { field = v; invalidate() }
+    var heatLabels = true
+        set(v) { field = v; invalidate() }
 
     /** Open-Interest-Verlauf (Zeit, USD) für die Liq-Heatmap setzen. */
     fun setOi(l: List<Pair<Long, Double>>) { oiPts = l; requestHeavy() }
@@ -379,11 +390,12 @@ class ChartView(ctx: Context) : View(ctx) {
             }
             val d = dOi[i]
             if (d > 0) {
+                val tp = (k.h + k.l + k.c) / 3
                 for (t in lev.indices) {
                     if (!heatLev[t]) continue
                     val a = d * 0.5 * w[t]
-                    val lo = LiqLevel(k.c * (1 - 1 / lev[t] + 0.004), a, i, -1, true)
-                    val sh = LiqLevel(k.c * (1 + 1 / lev[t] - 0.004), a, i, -1, false)
+                    val lo = LiqLevel(tp * (1 - 1 / lev[t] + 0.004), a, i, -1, true)
+                    val sh = LiqLevel(tp * (1 + 1 / lev[t] - 0.004), a, i, -1, false)
                     act.add(lo); act.add(sh); all.add(lo); all.add(sh)
                 }
             } else if (d < 0 && act.isNotEmpty()) {
@@ -395,9 +407,10 @@ class ChartView(ctx: Context) : View(ctx) {
         if (all.isEmpty()) return null
         var lo = Double.MAX_VALUE; var hi = -Double.MAX_VALUE
         for (k in candles) { lo = min(lo, k.l); hi = max(hi, k.h) }
-        val heatLo = lo * 0.86; val heatHi = hi * 1.14
+        val heatLo = lo * 0.9; val heatHi = hi * 1.1
         val R = heatRows
         val g = FloatArray(n * R)
+        val rowUsd = DoubleArray(R)
         for (L in all) {
             if (L.amt <= 0) continue
             val r = ((heatHi - L.price) / (heatHi - heatLo) * R).toInt()
@@ -405,43 +418,109 @@ class ChartView(ctx: Context) : View(ctx) {
             val e = if (L.end < 0) n - 1 else L.end
             val a = L.amt.toFloat()
             for (col in L.start..e) g[r * n + col] += a
+            if (L.end < 0) rowUsd[r] += L.amt
         }
-        // senkrecht weichzeichnen (2× [1 2 1])
+        // Leuchten: senkrecht weich (3× [1 2 1]), waagerecht leicht
         val tmp = FloatArray(n * R)
-        repeat(2) {
-            for (r in 0 until R) for (col in 0 until n) {
-                val up = if (r > 0) g[(r - 1) * n + col] else 0f
-                val dn = if (r < R - 1) g[(r + 1) * n + col] else 0f
-                tmp[r * n + col] = (up + 2 * g[r * n + col] + dn) / 4
+        repeat(3) {
+            for (r in 0 until R) {
+                val b = r * n
+                for (col in 0 until n) {
+                    val up = if (r > 0) g[b - n + col] else 0f
+                    val dn = if (r < R - 1) g[b + n + col] else 0f
+                    tmp[b + col] = (up + 2 * g[b + col] + dn) / 4
+                }
             }
             System.arraycopy(tmp, 0, g, 0, g.size)
         }
-        val nz = g.filter { it > 0f }.sorted()
-        if (nz.isEmpty()) return null
-        val ref = nz[min(nz.size - 1, (nz.size * 0.985).toInt())]
+        for (r in 0 until R) {
+            val b = r * n
+            for (col in 0 until n) {
+                val l = if (col > 0) g[b + col - 1] else g[b + col]
+                val rr = if (col < n - 1) g[b + col + 1] else g[b + col]
+                tmp[b + col] = (l + 2 * g[b + col] + rr) / 4
+            }
+        }
+        System.arraycopy(tmp, 0, g, 0, g.size)
+        // Bezugswert: oberes Perzentil (Stichprobe, damit es auf dem Tablet schnell bleibt)
+        val step = max(1, g.size / 40000)
+        val smp = ArrayList<Float>()
+        var ii = 0
+        while (ii < g.size) { if (g[ii] > 0f) smp.add(g[ii]); ii += step }
+        if (smp.isEmpty()) return null
+        smp.sort()
+        val ref = max(1e-9f, smp[min(smp.size - 1, (smp.size * 0.995).toInt())])
         val px = IntArray(n * R)
         for (i in px.indices) {
-            val v = min(1f, g[i] / ref * heatGain)
-            px[i] = if (v < heatMin) 0 else heat(v.toDouble(), pal)
+            if (g[i] <= 0f) continue
+            val v = min(1.0, Math.pow((g[i] / ref).toDouble(), 0.55) * heatGain)
+            if (v >= heatMin) px[i] = heat(v, pal)
         }
         val bmp = Bitmap.createBitmap(n, R, Bitmap.Config.ARGB_8888)
         bmp.setPixels(px, 0, n, 0, 0, n, R)
-        return HeatRes(bmp, heatLo, heatHi)
+        // Profil der noch offenen Level (letzte Spalte) + stärkste Cluster über/unter dem Kurs
+        val prof = FloatArray(R) { r -> min(1.0, Math.pow((g[r * n + n - 1] / ref).toDouble(), 0.55) * heatGain).toFloat() }
+        val last = candles[n - 1].c
+        val peaks = ArrayList<Cluster>()
+        for (r in 2 until R - 2) {
+            val v = prof[r]
+            if (v < 0.35f || v < prof[r - 1] || v < prof[r + 1] || v < prof[r - 2] || v < prof[r + 2]) continue
+            val price = heatHi - (r + 0.5) * (heatHi - heatLo) / R
+            var usd = 0.0
+            for (q in max(0, r - 3)..min(R - 1, r + 3)) usd += rowUsd[q]
+            peaks.add(Cluster(price, v, usd))
+        }
+        val up = peaks.filter { it.price > last }.sortedByDescending { it.strength }.take(3)
+        val dn = peaks.filter { it.price < last }.sortedByDescending { it.strength }.take(3)
+        return HeatRes(bmp, heatLo, heatHi, prof, up + dn)
+    }
+
+    /** Farbschemen: erste Farbe = Hintergrund, letzte = heißester Punkt. */
+    fun heatStops(pal: Int): IntArray = when (pal) {
+        1 -> intArrayOf(0x1A0B2E, 0x3E1F6E, 0x2E5C8A, 0x1FA187, 0x7AD151, 0xFDE725)   // CoinGlass
+        2 -> intArrayOf(0x050A1F, 0x0B2A6B, 0x1450C8, 0x1F9BFF, 0x7FE0FF, 0xF2FFFF)   // Blau
+        3 -> intArrayOf(0x14041F, 0x4A0E6B, 0x9B1F9E, 0xE0408F, 0xFF8FB0, 0xFFF0F5)   // Lila
+        else -> intArrayOf(0x12020A, 0x4A0B12, 0xA3161A, 0xE8501A, 0xFFA21F, 0xFFF4C2) // Glut (orange-rot)
     }
 
     private fun heat(f: Double, pal: Int = heatPal): Int {
-        // dunkelblau → violett → türkis → grün → gelb (Farbverlauf wie bei CoinGlass)
-        val stops = when (pal) {
-            1 -> intArrayOf(0x000004, 0x57106E, 0xBC3754, 0xF98E09, 0xFCFFA4)     // Feuer
-            2 -> intArrayOf(0x08306B, 0x2171B5, 0x6BAED6, 0xC6DBEF, 0xFFFFFF)     // Eis
-            3 -> intArrayOf(0x00441B, 0x238B45, 0x74C476, 0xD9F0A3, 0xFFFF66)     // Grün-Gelb
-            else -> intArrayOf(0x1B1464, 0x5B2C83, 0x21918C, 0x5EC962, 0xFDE725)  // CoinGlass
-        }
-        val pos = f * (stops.size - 1)
+        val stops = heatStops(pal)
+        val pos = f.coerceIn(0.0, 1.0) * (stops.size - 1)
         val i = min(stops.size - 2, floor(pos).toInt())
         val c = mix(stops[i], stops[i + 1], pos - i)
-        val a = (0x40 + f * 0xB0).toInt().coerceAtMost(0xF0)
+        val a = (0x70 + f * 0x8F).toInt().coerceIn(0, 0xFF)
         return (a shl 24) or c
+    }
+
+    /** Profil am rechten Rand + Beschriftung der stärksten Cluster über und unter dem Kurs. */
+    private fun drawHeatSide(cv: Canvas) {
+        val R = heatProf.size
+        if (R == 0) return
+        if (heatSide) {
+            val pw = plotW * 0.16f
+            for (r in 0 until R) {
+                val v = heatProf[r]
+                if (v < heatMin) continue
+                val y1 = yOf(heatHi - r * (heatHi - heatLo) / R); val y2 = yOf(heatHi - (r + 1) * (heatHi - heatLo) / R)
+                if (y2 < 0 || y1 > priceH) continue
+                fillP.color = heat(v.toDouble())
+                cv.drawRect(plotW - v * pw, y1, plotW, max(y2, y1 + 1f), fillP)
+            }
+        }
+        if (heatLabels) {
+            lblP.textAlign = Paint.Align.RIGHT
+            for (c in heatClusters) {
+                val y = yOf(c.price)
+                if (y < dp(10f) || y > priceH - dp(4f)) continue
+                val t = "🔥 " + Ui.price(c.price) + if (c.usd > 0) "  ≈ " + Ui.vol(c.usd) + " $" else ""
+                val tw = lblP.measureText(t)
+                fillP.color = 0xAA000000.toInt()
+                cv.drawRoundRect(plotW - tw - dp(10f), y - dp(9f), plotW - dp(2f), y + dp(4f), dp(4f), dp(4f), fillP)
+                lblP.color = heat(max(0.7, c.strength.toDouble())) or 0xFF000000.toInt()
+                cv.drawText(t, plotW - dp(6f), y + dp(1f), lblP)
+            }
+            lblP.textAlign = Paint.Align.LEFT
+        }
     }
 
     private fun mix(a: Int, b: Int, t: Double): Int {
@@ -450,6 +529,133 @@ class ChartView(ctx: Context) : View(ctx) {
         val bl = ((a and 255) + ((b and 255) - (a and 255)) * t).toInt()
         return (r shl 16) or (g shl 8) or bl
     }
+
+    // ---------- SK-System + Trade-Plan (aus dem AIO) ----------
+
+    var showSk = false
+        set(v) { if (field == v) return; field = v; if (!v) sk = null; requestHeavy(); invalidate() }
+    var skLen = 10
+    var skTgt = 0.618
+    var skOnlyGood = true
+    private var sk: Sk.Res? = null
+    fun setSk(len: Int, tgt: Double, onlyGood: Boolean) { skLen = len; skTgt = tgt; skOnlyGood = onlyGood; requestHeavy() }
+
+    var showPlan = false
+        set(v) { field = v; invalidate() }
+    var planCrv = 3.0
+    var planTp1 = false
+    var planMinScore = 3
+    var showStars = true
+
+    private fun stars(sc: Int) = if (sc >= 4) "★★★" else if (sc == 3) "★★☆" else "★☆☆"
+
+    private fun atrLast(): Double {
+        val n = candles.size
+        if (n < 2) return 0.0
+        var a = candles[0].h - candles[0].l
+        for (i in 1 until n) {
+            val k = candles[i]; val pc = candles[i - 1].c
+            val tr = max(k.h - k.l, max(abs(k.h - pc), abs(k.l - pc)))
+            a = (a * 13 + tr) / 14
+        }
+        return a
+    }
+
+    private fun drawSk(cv: Canvas, i0: Int, i1: Int) {
+        val r = sk ?: return
+        val n = candles.size
+        val green = 0xFF22C55E.toInt(); val red = 0xFFEF4444.toInt(); val gray = 0xFF64748B.toInt()
+        fun x(i: Int) = xOfIdx(i.toFloat())
+        fun tag(t: String, xx: Float, yy: Float, col: Int) {
+            lblP.textAlign = Paint.Align.CENTER
+            val tw = lblP.measureText(t) + dp(8f)
+            fillP.color = col; cv.drawRoundRect(xx - tw / 2, yy - dp(9f), xx + tw / 2, yy + dp(4f), dp(4f), dp(4f), fillP)
+            lblP.color = 0xFFFFFFFF.toInt(); cv.drawText(t, xx, yy + dp(1f), lblP)
+            lblP.textAlign = Paint.Align.LEFT
+        }
+        // wartende Sequenzen: 0→A + GKL-Zone 50–66,7
+        for (a in listOfNotNull(r.armedL, r.armedS)) {
+            val x0 = x(a.i0); val xA = x(a.iA)
+            val col = if (a.long) green else red
+            emaP.color = (0xAA shl 24) or (col and 0xFFFFFF); emaP.strokeWidth = dp(1.5f)
+            cv.drawLine(x0, yOf(a.p0), xA, yOf(a.pA), emaP)
+            val d = a.pA - a.p0
+            val g50 = a.pA - 0.5 * d; val g667 = a.pA - 0.667 * d
+            zoneP.color = (0x33 shl 24) or (col and 0xFFFFFF)
+            cv.drawRect(max(0f, xA), yOf(max(g50, g667)), plotW, yOf(min(g50, g667)), zoneP)
+            zoneTxt.color = col; zoneTxt.textAlign = Paint.Align.LEFT
+            val ok = a.cvdOk && a.impOk
+            cv.drawText((if (a.long) "SK Long wartet" else "SK Short wartet") + " · GKL 50 " + Ui.price(g50) +
+                " · CVD " + (if (a.cvdOk) "✓" else "✗") + (if (!a.impOk) " · zu langsam" else "") + (if (ok) "" else " (unbestätigt)"),
+                max(0f, xA) + dp(4f), yOf(g50) - dp(3f), zoneTxt)
+            tag("0", x0, yOf(a.p0) + if (a.long) dp(14f) else -dp(4f), gray)
+            tag("A", xA, yOf(a.pA) + if (a.long) -dp(4f) else dp(14f), col)
+        }
+        // ausgelöste Trades
+        for (t in r.trades) {
+            val end = if (t.iEnd < 0) n - 1 else t.iEnd
+            if (end < i0 - 2 || t.iTrig > i1 + 2) continue
+            val col = if (!t.ok) gray else if (t.long) green else red
+            val xs = x(t.iTrig); val xe = if (t.iEnd < 0) plotW else x(end)
+            dashP.color = (0xCC shl 24) or (red and 0xFFFFFF); path.reset(); path.moveTo(xs, yOf(t.sl)); path.lineTo(xe, yOf(t.sl)); cv.drawPath(path, dashP)
+            dashP.color = (0xCC shl 24) or (green and 0xFFFFFF); path.reset(); path.moveTo(xs, yOf(t.tp)); path.lineTo(xe, yOf(t.tp)); cv.drawPath(path, dashP)
+            dashP.color = 0xAAFFFFFF.toInt(); path.reset(); path.moveTo(xs, yOf(t.entry)); path.lineTo(xe, yOf(t.entry)); cv.drawPath(path, dashP)
+            val k = candles[t.iTrig]
+            tag("SK", xs, if (t.long) yOf(k.l) + dp(16f) else yOf(k.h) - dp(8f), col)
+            if (t.iEnd >= 0) tag(if (t.result == 1) "✓" else if (t.result == -1) "✗" else "⏱", xe, yOf(if (t.result == 1) t.tp else t.sl) - dp(6f),
+                if (t.result == 1) green else if (t.result == -1) red else gray)
+            else {
+                zoneTxt.color = col; zoneTxt.textAlign = Paint.Align.RIGHT
+                cv.drawText("SK ${if (t.long) "LONG" else "SHORT"} läuft · Ziel ${Ui.price(t.tp)} · SL ${Ui.price(t.sl)}", plotW - dp(4f), yOf(t.tp) - dp(3f), zoneTxt)
+                zoneTxt.textAlign = Paint.Align.LEFT
+            }
+        }
+    }
+
+    /** Trade-Plan an der nächsten starken Zone (★★☆ oder besser): Einstieg, SL, BE, TP1, Ziel. */
+    private fun drawPlan(cv: Canvas, hvn: List<Double>) {
+        val n = candles.size
+        if (obs.isEmpty() || n < 30) return
+        val last = candles[n - 1].c
+        val atr = atrLast()
+        var best: Ob? = null; var bestD = Double.MAX_VALUE; var bestSc = 0
+        for (o in obs) {
+            val sc = score(o.lo, o.hi, hvn, n - 1)
+            if (sc < planMinScore) continue
+            val d = if (o.bull && o.hi < last) last - o.hi else if (!o.bull && o.lo > last) o.lo - last else continue
+            if (d < bestD) { bestD = d; best = o; bestSc = sc }
+        }
+        val o = best ?: return
+        val long = o.bull
+        val entry = if (long) o.hi else o.lo
+        val sl = if (long) o.lo - 0.25 * atr else o.hi + 0.25 * atr
+        val risk = abs(entry - sl)
+        if (risk <= 0) return
+        val dir = if (long) 1 else -1
+        val be = entry + dir * risk * planCrv / 3
+        val tp1 = entry + dir * risk * planCrv * 2 / 3
+        val tp2 = entry + dir * risk * planCrv
+        val x0 = xOfIdx((n - 1).toFloat()) + cw
+        val x1 = min(plotW - dp(4f), x0 + max(dp(90f), cw * 15))
+        if (x1 - x0 < dp(30f)) return
+        fillP.color = 0x26EF4444; cv.drawRect(x0, yOf(max(entry, sl)), x1, yOf(min(entry, sl)), fillP)
+        fillP.color = 0x2622C55E; cv.drawRect(x0, yOf(max(entry, tp2)), x1, yOf(min(entry, tp2)), fillP)
+        fun ln(p: Double, col: Int, t: String) {
+            val y = yOf(p)
+            dashP.color = col; path.reset(); path.moveTo(x0, y); path.lineTo(x1, y); cv.drawPath(path, dashP)
+            zoneTxt.color = col or 0xFF000000.toInt(); zoneTxt.textAlign = Paint.Align.LEFT
+            val tw = zoneTxt.measureText(t)
+            fillP.color = 0xCC0B0F17.toInt(); cv.drawRect(x0 + dp(2f), y - dp(11f), x0 + dp(6f) + tw, y + dp(2f), fillP)
+            cv.drawText(t, x0 + dp(4f), y - dp(1f), zoneTxt)
+        }
+        ln(entry, 0xFFE8EEF4.toInt(), "${if (long) "LONG" else "SHORT"}-Plan ${stars(bestSc)} 1:${fmtCrv(planCrv)} · Einstieg ${Ui.price(entry)}")
+        ln(sl, 0xFFEF4444.toInt(), "SL ${Ui.price(sl)} (Zone + ¼ ATR)")
+        ln(be, 0xFF38BDF8.toInt(), "BE ab ${Ui.price(be)} → SL auf Einstieg")
+        if (planTp1) ln(tp1, 0xFF86EFAC.toInt(), "TP1 ${Ui.price(tp1)} · 50 % raus")
+        ln(tp2, 0xFF22C55E.toInt(), (if (planTp1) "TP2 " else "Ziel ") + Ui.price(tp2) + " · ${fmtCrv(planCrv)}R")
+    }
+
+    private fun fmtCrv(c: Double) = if (c == c.toLong().toDouble()) c.toLong().toString() else String.format(Locale.GERMANY, "%.1f", c)
 
     // ---------- Zonen-Score ----------
 
@@ -620,6 +826,25 @@ class ChartView(ctx: Context) : View(ctx) {
             }
             return true
         }
+        // 1b) Zeichenwerkzeug aktiv: Finger aufsetzen, mit Lupe genau hinziehen, loslassen = Punkt setzen
+        if (tool != null && candles.size >= 2) {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> if (e.x < plotW && e.y < priceH) {
+                    toolTouch = true; loupe = PointF(e.x, e.y); invalidate(); return true
+                }
+                MotionEvent.ACTION_MOVE -> if (toolTouch && e.pointerCount == 1) {
+                    loupe = PointF(e.x.coerceIn(0f, plotW - 1f), e.y.coerceIn(0f, priceH - 1f)); invalidate(); return true
+                }
+                MotionEvent.ACTION_UP -> if (toolTouch) {
+                    toolTouch = false
+                    val p = loupe; loupe = null
+                    if (p != null) addPoint(p.x, p.y)
+                    invalidate(); return true
+                }
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> if (toolTouch) { toolTouch = false; loupe = null; invalidate() }
+            }
+            if (toolTouch) return true
+        }
         // 2) Zeichnung verschieben / Ankerpunkt ziehen (wie TradingView)
         if (tool == null && candles.size >= 2) {
             when (e.actionMasked) {
@@ -647,10 +872,10 @@ class ChartView(ctx: Context) : View(ctx) {
                         selected?.let { sd -> val now = sd.pts.toList(); sd.pts.clear(); sd.pts.addAll(editOrig); snapshot(); sd.pts.clear(); sd.pts.addAll(now) }
                         val c = MotionEvent.obtain(e); c.action = MotionEvent.ACTION_CANCEL; gest.onTouchEvent(c); c.recycle()
                     }
-                    if (editDrag) { applyEdit(e.x, e.y); invalidate(); return true }
+                    if (editDrag) { applyEdit(e.x, e.y); loupe = PointF(e.x, e.y); invalidate(); return true }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (editDrag) {
-                    editDrag = false; editMode = -1
+                    editDrag = false; editMode = -1; loupe = null
                     onDrawingsChanged?.invoke(); invalidate()
                     return true
                 }
@@ -773,6 +998,8 @@ class ChartView(ctx: Context) : View(ctx) {
         redoStack.clear()
         onHistory?.invoke(true, false)
     }
+
+    fun selectedDrawing(): Drawing? = selected
 
     fun canUndo() = pending.isNotEmpty() || undoStack.isNotEmpty()
 
@@ -978,11 +1205,54 @@ class ChartView(ctx: Context) : View(ctx) {
     private val dfDay = SimpleDateFormat("dd.MM", Locale.GERMANY)
     private val dfFull = SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY)
 
+    // Lupe beim Zeichnen: zeigt die Stelle unter dem Finger vergrößert in der gegenüberliegenden Ecke
+    private var loupe: PointF? = null
+    private var inLoupe = false
+    private var toolTouch = false
+    var loupeOn = true
+    var loupeZoom = 2.4f
+    private val loupeRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val loupePath = Path()
+
     override fun onDraw(cv: Canvas) {
+        drawAll(cv)
+        val lp = loupe ?: return
+        if (!loupeOn || candles.size < 2) return
+        val r = dp(64f); val z = loupeZoom
+        val cx = if (lp.x < plotW / 2f) plotW - r - dp(12f) else r + dp(12f)
+        val cy = r + dp(40f)
+        loupePath.reset(); loupePath.addCircle(cx, cy, r, Path.Direction.CW)
+        cv.save(); cv.clipPath(loupePath)
+        cv.drawColor(Ui.BG)
+        cv.translate(cx, cy); cv.scale(z, z); cv.translate(-lp.x, -lp.y)
+        inLoupe = true
+        try { drawAll(cv) } finally { inLoupe = false }
+        cv.restore()
+        // Fadenkreuz + eingerasteter Punkt (Magnet)
+        val idx = idxAtX(lp.x)
+        val editing = selected?.type
+        val price = if (tool == "alarm" || editing == "alarm") priceOfY(lp.y) else snapPrice(idx, lp.y)
+        val sx = if (magnet) cx + (xOfIdx(idx.toFloat()) - lp.x) * z else cx
+        val sy = cy + (yOf(price) - lp.y) * z
+        loupeRing.color = 0x88FFFFFF.toInt(); loupeRing.strokeWidth = dp(1f)
+        cv.drawLine(cx - r, cy, cx + r, cy, loupeRing); cv.drawLine(cx, cy - r, cx, cy + r, loupeRing)
+        fillP.color = Ui.ACC; cv.drawCircle(sx.coerceIn(cx - r, cx + r), sy.coerceIn(cy - r, cy + r), dp(4f), fillP)
+        loupeRing.color = Ui.ACC; loupeRing.strokeWidth = dp(2.5f)
+        cv.drawCircle(cx, cy, r, loupeRing)
+        val t = Ui.price(price) + if (magnet) "  🧲" else ""
+        lblP.textAlign = Paint.Align.CENTER
+        val tw = lblP.measureText(t)
+        fillP.color = 0xE60B0F17.toInt()
+        cv.drawRoundRect(cx - tw / 2 - dp(6f), cy + r + dp(4f), cx + tw / 2 + dp(6f), cy + r + dp(20f), dp(5f), dp(5f), fillP)
+        lblP.color = Ui.INK; cv.drawText(t, cx, cy + r + dp(16f), lblP)
+        lblP.textAlign = Paint.Align.LEFT
+    }
+
+    private fun drawAll(cv: Canvas) {
         val W = width.toFloat()
         val H = height.toFloat()
         val n = candles.size
-        tbRects.clear()
+        if (!inLoupe) tbRects.clear()
         if (n < 2) {
             cv.drawText("Lade Chart …", dp(10f), dp(24f), txtP)
             return
@@ -1036,12 +1306,14 @@ class ChartView(ctx: Context) : View(ctx) {
         cv.save()
         cv.clipRect(0f, 0f, plotW, mainH)
 
-        // Liq-Heatmap als weiches Bild hinter allem
+        // Liq-Heatmap wie bei CoinGlass: dunkler Grund, leuchtende Bänder, nach rechts bis zum Rand verlängert
         val hb = heatBmp
         if (liqOn && hb != null && hb.width == n) {
-            val src = Rect(i0, 0, i1 + 1, hb.height)
-            val dst = RectF(xOfIdx(i0.toFloat()) - cw / 2, yOf(heatHi), xOfIdx(i1.toFloat()) + cw / 2, yOf(heatLo))
-            cv.drawBitmap(hb, src, dst, bmpP)
+            if (heatBg) { fillP.color = (0xE6 shl 24) or heatStops(heatPal)[0]; cv.drawRect(0f, 0f, plotW, priceH, fillP) }
+            val yT = yOf(heatHi); val yB = yOf(heatLo)
+            cv.drawBitmap(hb, Rect(i0, 0, i1 + 1, hb.height), RectF(xOfIdx(i0.toFloat()) - cw / 2, yT, xOfIdx(i1.toFloat()) + cw / 2, yB), bmpP)
+            val xe = xOfIdx((n - 1).toFloat()) + cw / 2
+            if (xe < plotW) cv.drawBitmap(hb, Rect(n - 1, 0, n, hb.height), RectF(xe, yT, plotW, yB), bmpP)
         }
 
         // Volumen
@@ -1119,6 +1391,8 @@ class ChartView(ctx: Context) : View(ctx) {
         }
 
         if (showLiqLive) drawLiqEvents(cv)
+        if (showSk && !compact) drawSk(cv, i0, i1)
+        if (liqOn && heatBmp != null && !compact) drawHeatSide(cv)
 
         // AIO Top/Bottom-Signale
         if (aioOk) aio?.let { a ->
@@ -1185,6 +1459,7 @@ class ChartView(ctx: Context) : View(ctx) {
                 if (heatBmp == null) leg(if (oiPts.size < 2) "(lädt Daten …)" else "(rechnet …)", Ui.ACC)
             }
             if (showBook) leg("▮ Orderbuch live", 0xFF2EC4B6.toInt())
+            sk?.let { if (showSk) leg("SK ${it.wins}✓ ${it.losses}✗" + if (it.wins + it.losses > 0) " (${it.wins * 100 / (it.wins + it.losses)} %)" else "", 0xFF22C55E.toInt()) }
             if (showLiqLive) { leg("● Long liq.", 0xFFEF4444.toInt()); leg("● Short liq.", 0xFF22C55E.toInt()) }
         }
         if (aioOk && showDash && !compact) drawDash(cv)
@@ -1192,12 +1467,12 @@ class ChartView(ctx: Context) : View(ctx) {
             val name = mapOf("line" to "Trendlinie", "hline" to "Horizontale", "rect" to "Box", "fib" to "Fibonacci",
                 "ext" to "Fib-Extension", "channel" to "Kanal", "abc" to "0-A-B-C", "long" to "Long-Position",
                 "short" to "Short-Position", "alarm" to "Alarm")[it] ?: it
-            val hint = if (need(it) == 1) "$name: Stelle antippen" else "$name: Punkt ${pending.size + 1} von ${need(it)} antippen"
+            val hint = (if (need(it) == 1) "$name" else "$name: Punkt ${pending.size + 1} von ${need(it)}") + " – Finger aufsetzen, mit Lupe hinziehen, loslassen"
             infoP.color = Ui.ACC; cv.drawText(hint + if (magnet) "  (Magnet an)" else "", dp(6f), dp(32f), infoP); infoP.color = Ui.INK
         }
 
         // Mini-Werkzeugleiste der ausgewählten Zeichnung
-        if (selected != null && !compact) {
+        if (selected != null && !compact && !inLoupe) {
             val btns = listOf("🎨" to "color", "⚙" to "set", "⧉" to "copy", "🗑" to "del", "✕" to "x")
             val bwid = dp(40f); val bh = dp(34f)
             var x = plotW / 2 - btns.size * bwid / 2
@@ -1387,8 +1662,9 @@ class ChartView(ctx: Context) : View(ctx) {
             zoneP.color = (alpha shl 24) or base
             cv.drawRect(x0, y1, plotW, y2, zoneP)
             zoneTxt.color = (0xFF shl 24) or base; zoneTxt.textAlign = Paint.Align.LEFT
-            cv.drawText((if (o.bull) "OB ▲ " else "OB ▼ ") + "Score $sc/5", x0 + context.dpf(3f), y1 + zoneTxt.textSize, zoneTxt)
+            cv.drawText((if (o.bull) "OB ▲ " else "OB ▼ ") + (if (showStars) stars(sc) + " " else "") + "($sc/5)", x0 + context.dpf(3f), y1 + zoneTxt.textSize, zoneTxt)
         }
+        if (showPlan && !compact && !inLoupe) drawPlan(cv, hvn)
 
         // Liquidations-Level
         for (l in liqs) {

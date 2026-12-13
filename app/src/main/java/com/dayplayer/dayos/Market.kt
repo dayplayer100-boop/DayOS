@@ -172,7 +172,52 @@ object Api {
         }
     }
 
-    val exchanges = listOf("Binance", "OKX", "Bybit", "BingX")
+    val exchanges = listOf("Binance", "OKX", "Bybit", "BingX", "Kraken", "Kraken Futures", "CME")
+    fun exLabel(ex: String) = when (ex) {
+        "Kraken Futures" -> "Kraken Futures (Prop)"
+        "CME" -> "CME-Futures (FundedNext)"
+        else -> ex
+    }
+
+    /** CME-Kontrakte, wie bei FundedNext Futures handelbar (Micros MES/MNQ … haben denselben Kurs). */
+    val cme = linkedMapOf(
+        "ES" to "S&P 500 · ES / MES", "NQ" to "Nasdaq 100 · NQ / MNQ", "YM" to "Dow Jones · YM / MYM",
+        "RTY" to "Russell 2000 · RTY / M2K", "GC" to "Gold · GC / MGC", "SI" to "Silber · SI / SIL",
+        "CL" to "Rohöl WTI · CL / MCL", "NG" to "Erdgas · NG", "6E" to "Euro · 6E / M6E", "ZB" to "US-Anleihe 30J · ZB")
+    fun isCme(ex: String) = ex == "CME"
+
+    private fun krakenCoin(c: String) = when (c) { "BTC" -> "XBT"; "DOGE" -> "XDG"; else -> c }
+
+    private fun yahoo(sym: String, tf: String, small: Boolean): List<Candle> {
+        val (iv, range) = when (tf) {
+            "1m" -> "1m" to (if (small) "1d" else "5d")
+            "5m" -> "5m" to (if (small) "1d" else "5d")
+            "15m" -> "15m" to (if (small) "1d" else "1mo")
+            "1h", "4h" -> "60m" to (if (small) "5d" else if (tf == "4h") "6mo" else "3mo")
+            "1T" -> "1d" to (if (small) "1mo" else "5y")
+            else -> "1wk" to (if (small) "3mo" else "10y")
+        }
+        val r = JSONObject(Net.get("https://query1.finance.yahoo.com/v8/finance/chart/$sym=F?interval=$iv&range=$range"))
+            .getJSONObject("chart").getJSONArray("result").getJSONObject(0)
+        val ts = r.getJSONArray("timestamp")
+        val q = r.getJSONObject("indicators").getJSONArray("quote").getJSONObject(0)
+        val o = q.getJSONArray("open"); val h = q.getJSONArray("high"); val l = q.getJSONArray("low"); val c = q.getJSONArray("close"); val v = q.getJSONArray("volume")
+        val out = ArrayList<Candle>()
+        for (i in 0 until ts.length()) {
+            if (c.isNull(i) || o.isNull(i) || h.isNull(i) || l.isNull(i)) continue
+            out.add(Candle(ts.getLong(i) * 1000, o.getDouble(i), h.getDouble(i), l.getDouble(i), c.getDouble(i), if (v.isNull(i)) 0.0 else v.getDouble(i) * c.getDouble(i)))
+        }
+        if (tf != "4h") return out
+        // 4h aus 1h zusammensetzen
+        val agg = ArrayList<Candle>()
+        for (k in out) {
+            val b = k.t / 14_400_000L * 14_400_000L
+            val last = agg.lastOrNull()
+            if (last != null && last.t == b) agg[agg.size - 1] = Candle(b, last.o, max(last.h, k.h), min(last.l, k.l), k.c, last.v + k.v)
+            else agg.add(Candle(b, k.o, k.h, k.l, k.c, k.v))
+        }
+        return agg
+    }
 
     /** Kerzen von der gewählten Börse (Spot, gegen USDT), immer alt → neu sortiert. tf = DayOS-Zeitrahmen (1m … 1W). */
     fun klinesEx(ex: String, coin: String, tf: String, limit: Int): List<Candle> {
@@ -202,6 +247,28 @@ object Api {
                     Candle(k.getLong(0), k.getDouble(1), k.getDouble(2), k.getDouble(3), k.getDouble(4), if (k.length() > 7) k.getDouble(7) else k.getDouble(5) * k.getDouble(4))
                 }
             }
+            "Kraken" -> {
+                val iv = mapOf("1m" to 1, "5m" to 5, "15m" to 15, "1h" to 60, "4h" to 240, "1T" to 1440, "1W" to 10080)[tf] ?: 15
+                val res = JSONObject(Net.get("https://api.kraken.com/0/public/OHLC?pair=${krakenCoin(coin)}USD&interval=$iv")).getJSONObject("result")
+                val key = res.keys().asSequence().first { it != "last" }
+                val a = res.getJSONArray(key)
+                (0 until a.length()).map {
+                    val k = a.getJSONArray(it)
+                    Candle(k.getLong(0) * 1000, k.getString(1).toDouble(), k.getString(2).toDouble(), k.getString(3).toDouble(), k.getString(4).toDouble(), k.getString(6).toDouble() * k.getString(4).toDouble())
+                }.takeLast(limit)
+            }
+            "Kraken Futures" -> {
+                val res = mapOf("1m" to "1m", "5m" to "5m", "15m" to "15m", "1h" to "1h", "4h" to "4h", "1T" to "1d", "1W" to "1w")[tf] ?: "15m"
+                val sec = mapOf("1m" to 60L, "5m" to 300L, "15m" to 900L, "1h" to 3600L, "4h" to 14400L, "1T" to 86400L, "1W" to 604800L)[tf] ?: 900L
+                val from = System.currentTimeMillis() / 1000 - sec * min(limit, 2000)
+                val a = JSONObject(Net.get("https://futures.kraken.com/api/charts/v1/trade/PF_${krakenCoin(coin)}USD/$res?from=$from")).getJSONArray("candles")
+                (0 until a.length()).map {
+                    val k = a.getJSONObject(it)
+                    val c = k.getString("close").toDouble()
+                    Candle(k.getLong("time"), k.getString("open").toDouble(), k.getString("high").toDouble(), k.getString("low").toDouble(), c, k.optString("volume", "0").toDouble() * c)
+                }
+            }
+            "CME" -> yahoo(coin, tf, limit <= 3).takeLast(limit)
             else -> klines(coin, tfs[tf] ?: "15m", limit)
         }
         return out.sortedBy { it.t }

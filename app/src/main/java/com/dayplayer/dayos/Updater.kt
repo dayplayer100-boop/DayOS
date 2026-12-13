@@ -35,7 +35,7 @@ object Updater {
 
     /** APK herunterladen, Fortschritt 0–100. Folgt Weiterleitungen von GitHub. */
     fun download(ctx: Context, progress: (Int) -> Unit): File {
-        var url = URL(BASE + "DayOS.apk")
+        var url = URL(BASE + ctx.getString(R.string.apk_name))
         var c: HttpURLConnection
         var hops = 0
         while (true) {
@@ -101,8 +101,65 @@ class UpdateReceiver : BroadcastReceiver() {
 
 /** Fängt Abstürze ab und speichert sie, damit sie beim nächsten Start angezeigt werden. */
 class App : Application() {
+    companion object {
+        @Volatile var lastTouch = System.currentTimeMillis()
+        @Volatile var saverOpen = false
+        var resumed: android.app.Activity? = null
+        fun touched() { lastTouch = System.currentTimeMillis() }
+
+        /** Darf der Bildschirmschoner jetzt laufen (Zeitfenster + Wochentage)? */
+        fun saverAllowed(p: android.content.SharedPreferences): Boolean {
+            val c = java.util.Calendar.getInstance()
+            val days = p.getString("saverDays", "1111111") ?: "1111111"
+            val di = (c.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7       // Mo = 0 … So = 6
+            if (days.getOrNull(di) == '0') return false
+            if (p.getBoolean("saverAlways", true)) return true
+            val h = c.get(java.util.Calendar.HOUR_OF_DAY)
+            val f = p.getInt("saverFrom", 8); val t = p.getInt("saverTo", 22)
+            return if (f <= t) h in f until t else h >= f || h < t
+        }
+    }
+
+    /** Merkt jede Berührung, damit der Bildschirmschoner weiß, wie lange niemand getippt hat. */
+    private class TouchSpy(val d: android.view.Window.Callback) : android.view.Window.Callback by d {
+        override fun dispatchTouchEvent(e: android.view.MotionEvent?): Boolean { touched(); return d.dispatchTouchEvent(e) }
+    }
+
+    private val idleH = android.os.Handler(android.os.Looper.getMainLooper())
+    private val idle = object : Runnable {
+        override fun run() {
+            try { checkSaver() } catch (e: Exception) { }
+            idleH.postDelayed(this, 10_000)
+        }
+    }
+
+    private fun checkSaver() {
+        val p = getSharedPreferences("home", MODE_PRIVATE)
+        if (!p.getBoolean("saverOn", resources.getBoolean(R.bool.is_tablet)) || saverOpen || Sys.nightNow) return
+        val a = resumed ?: return
+        if (a is ScreensaverActivity) return
+        if (System.currentTimeMillis() - lastTouch < p.getInt("saverMin", 5) * 60_000L) return
+        if (!saverAllowed(p)) return
+        saverOpen = true
+        a.startActivity(android.content.Intent(a, ScreensaverActivity::class.java))
+    }
+
     override fun onCreate() {
         super.onCreate()
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityResumed(a: android.app.Activity) {
+                resumed = a; touched()
+                val cb = a.window.callback
+                if (cb != null && cb !is TouchSpy) a.window.callback = TouchSpy(cb)
+            }
+            override fun onActivityPaused(a: android.app.Activity) { if (resumed === a) resumed = null }
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
+            override fun onActivityStarted(a: android.app.Activity) {}
+            override fun onActivityStopped(a: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+            override fun onActivityDestroyed(a: android.app.Activity) {}
+        })
+        idleH.postDelayed(idle, 10_000)
         Ui.ACC = getSharedPreferences("home", MODE_PRIVATE).getInt("accent", Ui.ACC)
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->

@@ -74,6 +74,7 @@ object Net {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 8000
         c.readTimeout = 8000
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11) DayOS")
         try {
             if (c.responseCode != 200) throw RuntimeException("HTTP " + c.responseCode)
             return c.inputStream.bufferedReader().use { it.readText() }

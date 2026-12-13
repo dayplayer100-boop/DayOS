@@ -55,7 +55,7 @@ class HomeActivity : Activity() {
     private var lockLoaded = 0L
     private val screenRx = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: android.content.Context, i: Intent) {
-            if (i.action == Intent.ACTION_SCREEN_OFF && prefs.getBoolean("lockView", true)) showLock(true)
+            if (i.action == Intent.ACTION_SCREEN_OFF && prefs.getBoolean("lockView", resources.getBoolean(R.bool.is_tablet))) showLock(true)
         }
     }
     private var updChip: TextView? = null
@@ -68,6 +68,7 @@ class HomeActivity : Activity() {
         "split" to ("◫" to "Geteilt"),
         "multi" to ("▦" to "Multi-Chart"),
         "market" to ("🧭" to "Markt"),
+        "morning" to ("☕" to "Morgen"),
         "console" to ("🎮" to "Konsole"),
         "youtube" to ("▶" to "YouTube")
     )
@@ -210,7 +211,8 @@ class HomeActivity : Activity() {
         lockView = lock
         frame.addView(lock, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(frame)
-        if (android.os.Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true)
+        // Nur auf dem Tablet über dem Sperrbildschirm – auf dem Handy bleibt die Sperre unangetastet
+        if (android.os.Build.VERSION.SDK_INT >= 27 && resources.getBoolean(R.bool.is_tablet)) setShowWhenLocked(true)
         registerReceiver(screenRx, IntentFilter(Intent.ACTION_SCREEN_OFF))
         buildTiles()
         showCrash()
@@ -265,6 +267,10 @@ class HomeActivity : Activity() {
         if (!prefs.getBoolean("seenSplit", false)) {
             if ("split" !in l) l.add(minOf(1, l.size), "split")
             prefs.edit().putBoolean("seenSplit", true).putString("tiles", l.joinToString("|")).apply()
+        }
+        if (!prefs.getBoolean("seenMorning", false)) {
+            if ("morning" !in l) l.add(0, "morning")
+            prefs.edit().putBoolean("seenMorning", true).putString("tiles", l.joinToString("|")).apply()
         }
         return l
     }
@@ -348,6 +354,7 @@ class HomeActivity : Activity() {
             "split" -> startActivity(Intent(this, SplitActivity::class.java))
             "multi" -> startActivity(Intent(this, MultiChartActivity::class.java))
             "market" -> startActivity(Intent(this, MarketActivity::class.java))
+            "morning" -> startActivity(Intent(this, MorningActivity::class.java))
             "console" -> startConsole()
             "youtube" -> {
                 val i = packageManager.getLaunchIntentForPackage("com.google.android.youtube")
@@ -409,7 +416,7 @@ class HomeActivity : Activity() {
     // ---------- Nachtmodus ----------
 
     private fun nightWanted(): Boolean {
-        if (!prefs.getBoolean("night", true)) return false
+        if (!prefs.getBoolean("night", resources.getBoolean(R.bool.is_tablet))) return false
         if (System.currentTimeMillis() < wakeUntil) return false
         val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val from = prefs.getInt("nightFrom", 22); val to = prefs.getInt("nightTo", 6)
@@ -425,6 +432,7 @@ class HomeActivity : Activity() {
 
     private fun setNight(on: Boolean) {
         isNight = on
+        Sys.nightNow = on
         nightView.visibility = if (on) View.VISIBLE else View.GONE
         nightBtc.visibility = if (prefs.getBoolean("nightPrice", true)) View.VISIBLE else View.GONE
         val lp = window.attributes
@@ -436,7 +444,7 @@ class HomeActivity : Activity() {
     private fun checkPower() {
         val st = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val plugged = (st?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
-        if (plugged && prefs.getBoolean("stayOn", true)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (plugged && prefs.getBoolean("stayOn", resources.getBoolean(R.bool.is_tablet))) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
@@ -657,5 +665,5 @@ class HomeActivity : Activity() {
     }
 
     @Deprecated("Startbildschirm: Zurück macht nichts")
-    override fun onBackPressed() { /* bleibt auf dem Startbildschirm */ }
+    override fun onBackPressed() { if (!resources.getBoolean(R.bool.is_tablet)) moveTaskToBack(true) /* Tablet: bleibt auf dem Startbildschirm */ }
 }

@@ -48,7 +48,7 @@ object Sheet {
         build(content, d)
         d.window?.let { w ->
             w.setBackgroundDrawable(ColorDrawable(0))
-            w.setLayout(a.dp(widthDp), if (side) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT)
+            w.setLayout(a.dp(minOf(widthDp, a.resources.configuration.screenWidthDp - 12)), if (side) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT)
             w.setGravity(if (side) Gravity.END else Gravity.CENTER)
             w.setDimAmount(0.08f)
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)

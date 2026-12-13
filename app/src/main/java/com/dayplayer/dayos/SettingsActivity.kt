@@ -48,6 +48,7 @@ class SettingsActivity : Activity() {
     private lateinit var page: LinearLayout
     private lateinit var nav: LinearLayout
     private var current = "overview"
+    private var narrow = false
     private val ticker = ArrayList<() -> Unit>()
     private var result = RESULT_OK
 
@@ -57,6 +58,8 @@ class SettingsActivity : Activity() {
         "evening" to "🌆  Abendmodus",
         "night" to "🌙  Nachtmodus",
         "home" to "🏠  Startbildschirm",
+        "saver" to "🖼  Bildschirmschoner",
+        "daily" to "☕  Morgen & Wetter",
         "trading" to "📈  Trading",
         "alarms" to "⏰  Alarme",
         "guard" to "🔋  Akku-Schutz",
@@ -73,20 +76,26 @@ class SettingsActivity : Activity() {
         super.onCreate(b)
         prefs = Sys.prefs(this)
         current = b?.getString("sec") ?: "overview"
-        val body = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        narrow = resources.configuration.screenWidthDp < 600
+        val body = LinearLayout(this).apply { orientation = if (narrow) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
         nav = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(10), dp(6), dp(10))
+            orientation = if (narrow) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            setPadding(dp(10), dp(if (narrow) 6 else 10), dp(6), dp(if (narrow) 6 else 10))
         }
-        body.addView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(nav) },
-            LinearLayout.LayoutParams(dp(210), ViewGroup.LayoutParams.MATCH_PARENT))
-        body.addView(View(this).apply { setBackgroundColor(Ui.LINE) }, LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT))
+        if (narrow) body.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(nav) })
+        else {
+            body.addView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(nav) },
+                LinearLayout.LayoutParams(dp(210), ViewGroup.LayoutParams.MATCH_PARENT))
+            body.addView(View(this).apply { setBackgroundColor(Ui.LINE) }, LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT))
+        }
         page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(10), dp(18), dp(24))
         }
         body.addView(ScrollView(this).apply { addView(page) },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            if (narrow) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        if (narrow) page.setPadding(dp(12), dp(8), dp(12), dp(24))
         setContentView(withTopBar(body))
         show(current)
     }
@@ -97,9 +106,10 @@ class SettingsActivity : Activity() {
         super.onResume()
         Ui.immersive(this)
         main.post(tick)
+        preview?.start()
     }
 
-    override fun onPause() { super.onPause(); main.removeCallbacks(tick) }
+    override fun onPause() { super.onPause(); main.removeCallbacks(tick); preview?.stop() }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -124,7 +134,8 @@ class SettingsActivity : Activity() {
                 background = Ui.bg(if (sel) Ui.ACC else 0, dpf(10f))
                 setPadding(dp(14), dp(12), dp(10), dp(12))
                 setOnClickListener { show(id) }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
+            }, if (narrow) LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(4) }
+               else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
         }
     }
 
@@ -132,6 +143,7 @@ class SettingsActivity : Activity() {
         current = id
         buildNav()
         ticker.clear()
+        preview?.stop(); preview = null
         page.removeAllViews()
         when (id) {
             "overview" -> overview()
@@ -139,6 +151,8 @@ class SettingsActivity : Activity() {
             "evening" -> evening()
             "night" -> night()
             "home" -> home()
+            "saver" -> saver()
+            "daily" -> daily()
             "trading" -> trading()
             "alarms" -> alarms()
             "guard" -> guard()
@@ -345,8 +359,8 @@ class SettingsActivity : Activity() {
             if (Sys.eveningActive(this)) prefs.edit().putInt("eveBright", it).apply()
             else prefs.edit().putInt("dayBright", it).apply()
         }
-        toggle(c, "Bildschirm an beim Laden", "Dauer-Monitor: geht nicht aus, solange das Kabel steckt", "stayOn", true)
-        toggle(c, "Sperrbildschirm-Ansicht", "Große Uhr, BTC-Preis und Mini-Chart beim Ausschalten", "lockView", true)
+        toggle(c, "Bildschirm an beim Laden", "Dauer-Monitor: geht nicht aus, solange das Kabel steckt", "stayOn", resources.getBoolean(R.bool.is_tablet))
+        toggle(c, "Sperrbildschirm-Ansicht", "Große Uhr, BTC-Preis und Mini-Chart beim Ausschalten", "lockView", resources.getBoolean(R.bool.is_tablet))
         if (!Sys.canWrite(this)) row(c, "⚠ Helligkeit nur für DayOS", "System-Helligkeit erlauben (einmalig)", null) {
             startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:$packageName")))
         }
@@ -395,7 +409,7 @@ class SettingsActivity : Activity() {
     private fun night() {
         title("Nachtmodus", "Schwarzer Bildschirm mit gedimmter Uhr – wie ein Wecker")
         val c = card("Zeitplan")
-        toggle(c, "Nachtmodus", "Tippen auf den schwarzen Bildschirm weckt 60 s", "night", true)
+        toggle(c, "Nachtmodus", "Tippen auf den schwarzen Bildschirm weckt 60 s", "night", resources.getBoolean(R.bool.is_tablet))
         stepper(c, "Beginnt um", null, "nightFrom", 22, 0, 23, ::hour)
         stepper(c, "Endet um", null, "nightTo", 6, 0, 23, ::hour)
         val l = card("Anzeige")
@@ -503,6 +517,154 @@ class SettingsActivity : Activity() {
         }
     }
 
+    // ---------- Bildschirmschoner ----------
+
+    private var preview: SaverView? = null
+
+    private fun saver() {
+        title("Bildschirmschoner", "Startet, wenn eine Weile niemand das Tablet berührt – Antippen beendet ihn")
+        val pv = card("Vorschau (live)")
+        val frame = android.widget.FrameLayout(this).apply { clipChildren = true; background = Ui.bg(0xFF000000.toInt(), dpf(12f)) }
+        val sw = resources.displayMetrics.widthPixels; val sh = resources.displayMetrics.heightPixels
+        val big = maxOf(sw, sh); val small = minOf(sw, sh)
+        val scale = 0.42f
+        val sv = SaverView(this, true)
+        frame.addView(sv, android.widget.FrameLayout.LayoutParams(big, small))
+        sv.pivotX = 0f; sv.pivotY = 0f; sv.scaleX = scale; sv.scaleY = scale
+        pv.addView(frame, LinearLayout.LayoutParams((big * scale).toInt(), (small * scale).toInt()).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(4); bottomMargin = dp(8) })
+        preview?.stop(); preview = sv; sv.start()
+        val re = { sv.restart() }
+        button(pv, "▶ Vollbild-Vorschau (antippen = Ende)", true) { startActivity(Intent(this, ScreensaverActivity::class.java)) }
+
+        val c = card("Wann")
+        toggle(c, "Bildschirmschoner", null, "saverOn", resources.getBoolean(R.bool.is_tablet))
+        Sheet.note(c, "Startet nach … ohne Berührung")
+        val mins = listOf(1, 2, 5, 10, 15, 30, 60)
+        Sheet.chips(c, mins.map { "$it Min" }, mins.indexOf(prefs.getInt("saverMin", 5))) { i -> prefs.edit().putInt("saverMin", mins[i]).apply() }
+        toggle(c, "Rund um die Uhr", "aus = nur im Zeitfenster unten", "saverAlways", true)
+        stepper(c, "Von", null, "saverFrom", 8, 0, 23, ::hour)
+        stepper(c, "Bis", null, "saverTo", 22, 0, 23, ::hour)
+        Sheet.note(c, "An diesen Tagen")
+        val dayRow = LinearLayout(this).apply { setPadding(0, dp(2), 0, dp(8)) }
+        val names = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+        for (i in 0 until 7) {
+            val v = TextView(this).apply { text = names[i]; textSize = 14f; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)) }
+            fun st() {
+                val on = (prefs.getString("saverDays", "1111111") ?: "1111111").getOrNull(i) != '0'
+                v.setTextColor(if (on) Ui.BG else Ui.INK); v.background = Ui.bg(if (on) Ui.ACC else Ui.BG, dpf(10f), if (on) Ui.ACC else Ui.LINE, 2)
+            }
+            st()
+            v.setOnClickListener {
+                val d = (prefs.getString("saverDays", "1111111") ?: "1111111").padEnd(7, '1').toCharArray()
+                d[i] = if (d[i] == '0') '1' else '0'
+                prefs.edit().putString("saverDays", String(d)).apply(); st()
+            }
+            dayRow.addView(v, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
+        }
+        c.addView(dayRow)
+        Sheet.note(c, "Läuft nicht, solange der Nachtmodus aktiv ist.")
+
+        val s = card("Was zu sehen ist (Reihenfolge mit ▲▼)")
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        s.addView(list)
+        fun order(): MutableList<String> {
+            val on = (prefs.getString("saverScenes", null)?.split(",")?.filter { Scenes.ALL.containsKey(it) } ?: Scenes.DEFAULT).toMutableList()
+            return (on + Scenes.ALL.keys.filter { it !in on }).toMutableList()
+        }
+        fun enabled() = prefs.getString("saverScenes", null)?.split(",")?.filter { Scenes.ALL.containsKey(it) } ?: Scenes.DEFAULT
+        fun save(all: List<String>, on: Set<String>) { prefs.edit().putString("saverScenes", all.filter { it in on }.joinToString(",")).apply(); re() }
+        fun fill() {
+            list.removeAllViews()
+            val all = order(); val on = enabled().toMutableSet()
+            for ((i, id) in all.withIndex()) {
+                val r = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6), 0, dp(6)) }
+                val tg = Toggle(this, id in on)
+                tg.setOnClickListener { tg.on = !tg.on; if (tg.on) on.add(id) else on.remove(id); save(all, on) }
+                r.addView(tg)
+                r.addView(TextView(this).apply { text = Scenes.ALL[id]; textSize = 16f; setTextColor(Ui.INK); setPadding(dp(12), 0, 0, 0) },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                fun mv(t: String, d: Int) = TextView(this).apply {
+                    text = t; textSize = 15f; setTextColor(Ui.INK); gravity = Gravity.CENTER
+                    background = Ui.bg(Ui.BG, dpf(8f), Ui.LINE, 2)
+                    setOnClickListener {
+                        val j = i + d
+                        if (j in all.indices) { java.util.Collections.swap(all, i, j); save(all, on); fill() }
+                    }
+                }
+                r.addView(mv("▲", -1), LinearLayout.LayoutParams(dp(40), dp(34)).apply { marginEnd = dp(6) })
+                r.addView(mv("▼", 1), LinearLayout.LayoutParams(dp(40), dp(34)))
+                list.addView(r)
+            }
+        }
+        fill()
+        Sheet.note(s, "Wechseln alle …")
+        val durs = listOf(10, 30, 60, 120, 300, 900)
+        Sheet.chips(s, listOf("10 s", "30 s", "1 Min", "2 Min", "5 Min", "15 Min"), durs.indexOf(prefs.getInt("saverDur", 30))) { i -> prefs.edit().putInt("saverDur", durs[i]).apply(); re() }
+        Sheet.note(s, "Kurs-/Chart-Szene zeigt")
+        val favs = Feed.favs(this).take(6)
+        Sheet.chips(s, favs, favs.indexOf(prefs.getString("saverCoin", "BTC"))) { i -> prefs.edit().putString("saverCoin", favs[i]).apply(); re() }
+        val tfs = listOf("15m", "1h", "4h", "1T")
+        Sheet.chips(s, tfs, tfs.indexOf(prefs.getString("saverTf", "1h"))) { i -> prefs.edit().putString("saverTf", tfs[i]).apply(); re() }
+
+        val l = card("Aussehen")
+        Sheet.note(l, "Übergang")
+        Sheet.chips(l, listOf("Überblenden", "Schieben", "Zoomen", "Keiner"), prefs.getInt("saverAnim", 0)) { i -> prefs.edit().putInt("saverAnim", i).apply(); re() }
+        Sheet.note(l, "Hintergrund")
+        Sheet.chips(l, listOf("Schwarz", "Nachtblau", "Verlauf", "Akzent"), prefs.getInt("saverBg", 0)) { i -> prefs.edit().putInt("saverBg", i).apply(); re() }
+        toggle(l, "Kleine Uhr in der Ecke", "bei allen Szenen außer Uhr", "saverCorner", true) { re() }
+        toggle(l, "Sekunden bei der großen Uhr", null, "saverSec", false) { re() }
+        toggle(l, "Langsam wandern", "Einbrenn-Schutz: Inhalt verschiebt sich jede Minute", "saverMove", true)
+        slider(l, "Helligkeit im Schoner", prefs.getInt("saverBright", 0), 100, { if (it == 0) "unverändert" else "$it %" }) { prefs.edit().putInt("saverBright", it).apply() }
+    }
+
+    // ---------- Morgen & Wetter ----------
+
+    private fun daily() {
+        title("Morgen & Wetter", "Für die Kachel ☕ Morgen und den Bildschirmschoner")
+        val c = card("Ort")
+        var locTv: TextView? = null
+        locTv = row(c, "Ort  ›", Place.name(this) + String.format(Locale.GERMANY, "  (%.3f, %.3f)", Place.lat(this), Place.lon(this)), null) {
+            val ed = android.widget.EditText(this).apply { hint = "z. B. Essen oder 45149"; setTextColor(Ui.INK); setHintTextColor(Ui.MUT) }
+            AlertDialog.Builder(this, R.style.DayDialog).setTitle("Ort suchen").setView(ed)
+                .setPositiveButton("Suchen") { _, _ ->
+                    val q = ed.text.toString().trim()
+                    if (q.isEmpty()) return@setPositiveButton
+                    io.execute {
+                        val r = try { Wx.search(q) } catch (e: Exception) { emptyList() }
+                        main.post {
+                            if (r.isEmpty()) { Toast.makeText(this, "Nichts gefunden", Toast.LENGTH_SHORT).show(); return@post }
+                            AlertDialog.Builder(this, R.style.DayDialog).setTitle("Ort wählen")
+                                .setItems(r.map { it.first }.toTypedArray()) { _, i ->
+                                    prefs.edit().putString("locName", r[i].first.substringBefore(",")).putFloat("lat", r[i].second.toFloat()).putFloat("lon", r[i].third.toFloat()).apply()
+                                    Feed.wx = null; Feed.invalidateFuel()
+                                    locTv?.text = r[i].first
+                                }.show()
+                        }
+                    }
+                }.setNegativeButton("Abbrechen", null).show()
+        }
+        val f = card("Spritpreise (Tankerkönig)")
+        Sheet.note(f, "Sorte")
+        Sheet.chips(f, Fuel.TYPES.map { it.second }, Fuel.TYPES.indexOfFirst { it.first == prefs.getString("fuelType", "e5") }) { i ->
+            prefs.edit().putString("fuelType", Fuel.TYPES[i].first).apply(); Feed.invalidateFuel()
+        }
+        Sheet.note(f, "Umkreis")
+        val rads = listOf(2, 5, 10, 15, 25)
+        Sheet.chips(f, rads.map { "$it km" }, rads.indexOf(prefs.getInt("fuelRad", 5))) { i -> prefs.edit().putInt("fuelRad", rads[i]).apply(); Feed.invalidateFuel() }
+        val key = prefs.getString("fuelKey", "") ?: ""
+        var keyTv: TextView? = null
+        keyTv = row(f, "API-Schlüssel  ›", if (key.isBlank()) "fehlt – antippen zum Eintragen" else "✓ eingetragen (…${key.takeLast(4)})", null) {
+            val ed = android.widget.EditText(this).apply { setText(prefs.getString("fuelKey", "")); hint = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"; setTextColor(Ui.INK); setHintTextColor(Ui.MUT); textSize = 14f }
+            AlertDialog.Builder(this, R.style.DayDialog).setTitle("Tankerkönig-API-Schlüssel").setView(ed)
+                .setPositiveButton("Speichern") { _, _ ->
+                    val k = ed.text.toString().trim()
+                    prefs.edit().putString("fuelKey", k).apply(); Feed.invalidateFuel()
+                    keyTv?.text = if (k.isBlank()) "fehlt" else "✓ eingetragen (…${k.takeLast(4)})"
+                }.setNegativeButton("Abbrechen", null).show()
+        }
+        Sheet.note(f, "Kostenlos: auf creativecommons.tankerkoenig.de registrieren, Schlüssel kommt per E-Mail. Daten: MTS-K (Bundeskartellamt).")
+    }
+
     // ---------- Trading ----------
 
     private fun tprefs() = getSharedPreferences("trading", MODE_PRIVATE)
@@ -527,6 +689,12 @@ class SettingsActivity : Activity() {
         pick("Coin", "startCoin", favs) { "$it/USDT" }
         pick("Börse", "startEx", Api.exchanges) { it }
         pick("Zeiteinheit", "startTf", listOf("1m", "5m", "15m", "1h", "4h", "1T", "1W")) { it }
+
+        val z = card("Zeichnen")
+        Sheet.toggle(z, "Lupe beim Zeichnen", "vergrößerte Ecke zeigt die Stelle unter dem Finger", tp.getBoolean("loupe", true)) { tp.edit().putBoolean("loupe", it).apply() }
+        Sheet.note(z, "Vergrößerung")
+        val zs = listOf(2f, 2.4f, 3f, 4f)
+        Sheet.chips(z, listOf("2×", "2,4×", "3×", "4×"), zs.indexOf(tp.getFloat("loupeZ", 2.4f))) { i -> tp.edit().putFloat("loupeZ", zs[i]).apply() }
 
         val r = card("Aktualisierung")
         val opts = listOf(1000 to "1 s", 3000 to "3 s", 10000 to "10 s", 30000 to "30 s")

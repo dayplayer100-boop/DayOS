@@ -32,8 +32,9 @@ jobs:
           DAYOS_KEY_PASS: ${{ secrets.DAYOS_KEY_PASS }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk DayOS.apk
+          ./gradlew assembleTabletDebug assemblePhoneDebug --no-daemon
+          cp app/build/outputs/apk/tablet/debug/app-tablet-debug.apk DayOS.apk
+          cp app/build/outputs/apk/phone/debug/app-phone-debug.apk DayOS-Handy.apk
           echo $((1000 + GITHUB_RUN_NUMBER)) > version.txt
 
       - name: Release veroeffentlichen
@@ -44,4 +45,5 @@ jobs:
           make_latest: true
           files: |
             DayOS.apk
+            DayOS-Handy.apk
             version.txt

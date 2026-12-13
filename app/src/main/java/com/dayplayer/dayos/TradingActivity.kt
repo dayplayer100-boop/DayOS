@@ -145,6 +145,7 @@ class TradingActivity : Activity() {
         head.addView(exBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(6) })
         head.addView(priceTv); head.addView(chgTv)
         head.addView(TextView(this), LinearLayout.LayoutParams(0, 1, 1f))
+        head.addView(chip("★", false) { toggleFav() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
         head.addView(chip("✎", false) { toggleTools() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
         head.addView(chip("🎨", false) { pickLook() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
         head.addView(chip("✓ Check", false) { openCheck() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
@@ -211,7 +212,7 @@ class TradingActivity : Activity() {
         chart.showLiqLive = prefs.getBoolean("liqlive", false)
         applyHeat()
         chart.onDrawingsChanged = { saveDrawings() }
-        chart.onToolDone = { for ((_, v) in toolBtns) styleChip(v, false) }
+        chart.onToolDone = { for ((_, v) in toolBtns) styleChip(v, false); refreshFav() }
         val frame = android.widget.FrameLayout(this)
         frame.addView(chart)
         // Vollbild: schwebende Leiste mit Werkzeugen ein/aus, Indikatoren, Design, Check und Vollbild beenden
@@ -226,11 +227,21 @@ class TradingActivity : Activity() {
         }, LinearLayout.LayoutParams(dp(40), dp(40)))
         fb("⛶", "Vollbild beenden") { setFull(false) }
         fb("✎", "Werkzeugleiste ein/aus") { toggleTools() }
+        fb("★", "Favoriten-Leiste ein/aus") { toggleFav() }
         fb("ƒx", "Indikatoren") { pickIndicators() }
         fb("🎨", "Chart-Design") { pickLook() }
         fb("✓", "Pre-Trade-Check") { openCheck() }
         frame.addView(fsBar, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
             gravity = Gravity.CENTER_VERTICAL or Gravity.START; setMargins(dp(4), 0, 0, 0)
+        })
+        // ★ Favoriten-Leiste unten im Chart
+        favRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(3), dp(2), dp(3)) }
+        favBox = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; addView(favRow)
+            background = Ui.bg(Sheet.GLASS, dpf(12f), Ui.LINE)
+        }
+        frame.addView(favBox, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; setMargins(dp(90), 0, dp(90), dp(24))
         })
         // ↶ Zurück / ↷ Wiederholen – erscheint, sobald es etwas rückgängig zu machen gibt
         val hist = LinearLayout(this).apply { visibility = android.view.View.GONE }
@@ -253,6 +264,7 @@ class TradingActivity : Activity() {
         body.addView(frame, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         panel.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(4) })
         loadDrawings()
+        refreshFav()
 
         // Favoriten-Liste wird nur noch intern für Preise und Alarme genutzt (Auswahl über den Coin-Knopf)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -319,7 +331,8 @@ class TradingActivity : Activity() {
 
     /** Indikatoren als halbdurchsichtige Leiste rechts: jeder Schalter wirkt sofort, Chart bleibt sichtbar. */
     private fun pickIndicators() {
-        Sheet.open(this, "Indikatoren") { p, _ ->
+        Sheet.open(this, "Indikatoren") { p, d ->
+            d.setOnDismissListener { refreshFav() }
             fun t(key: String, name: String, sub: String?, def: Boolean = false, apply: (Boolean) -> Unit) =
                 Sheet.toggle(p, name, sub, prefs.getBoolean(key, def)) { on -> prefs.edit().putBoolean(key, on).apply(); apply(on) }
             Sheet.section(p, "Trend")
@@ -471,7 +484,89 @@ class TradingActivity : Activity() {
         val on = key.isNotEmpty() && chart.tool != key
         chart.tool = if (on) key else null
         for ((k, v) in toolBtns) styleChip(v, on && k == key)
+        refreshFav()
     }
+
+    // ---------- Favoriten-Leiste (Schnellauswahl für Indikatoren und Werkzeuge) ----------
+
+    private val indDefs = listOf(
+        Triple("ema", "EMA", "EMA 20 / 50"), Triple("vwap", "VWAP", "VWAP-Bänder"), Triple("lor", "ML", "Lorentzian ML"),
+        Triple("rsi", "RSI", "RSI 14"), Triple("qqe", "QQE", "QQE-Signale"), Triple("vol", "Vol", "Volumen"),
+        Triple("zones", "Zonen", "Zonen-Score"), Triple("lux", "Lux", "LuxAlgo-Stil"), Triple("aio", "AIO", "AIO + Wellenanker"),
+        Triple("sk", "SK", "SK-Sequenzen GKL 50"), Triple("plan", "Plan", "Trade-Plan"), Triple("liq", "🔥 Heat", "Liq-Heatmap"),
+        Triple("book", "Book", "Orderbuch-Heatmap"), Triple("liqlive", "● Liq", "Liquidationen live")
+    )
+    private fun indDef(k: String) = k == "ema" || k == "vol"
+    private lateinit var favRow: LinearLayout
+    private lateinit var favBox: android.view.View
+
+    private fun applyInd(k: String, on: Boolean) {
+        when (k) {
+            "ema" -> chart.showEma = on; "vwap" -> chart.showVwap = on; "lor" -> chart.showLor = on
+            "rsi" -> chart.showRsi = on; "qqe" -> chart.showQqe = on; "vol" -> chart.showVol = on
+            "zones" -> chart.zones = on; "lux" -> chart.showLux = on
+            "aio" -> { chart.showAio = on; aioKey = ""; if (on) loadAio() }
+            "sk" -> chart.showSk = on
+            "plan" -> { chart.showPlan = on; if (on && !chart.zones) { chart.zones = true; prefs.edit().putBoolean("zones", true).apply() } }
+            "liq" -> { chart.liqOn = on; if (on) { oiKey = ""; loadOi() } }
+            "book" -> { chart.showBook = on; liveBook = 0L; loadLive() }
+            "liqlive" -> { chart.showLiqLive = on; liveLiq = 0L; loadLive() }
+        }
+    }
+
+    private fun favs(): List<String> = (prefs.getString("favs", null) ?: "ema,liq,sk,liqlive,fib,hline,long,short").split(",").filter { it.isNotBlank() }
+
+    private fun refreshFav() {
+        if (!::favRow.isInitialized) return
+        favRow.removeAllViews()
+        for (k in favs()) {
+            val ind = indDefs.firstOrNull { it.first == k }
+            val tl = toolDefs.firstOrNull { it.first == k && k.isNotEmpty() }
+            if (ind == null && tl == null) continue
+            val on = if (ind != null) prefs.getBoolean(k, indDef(k)) else chart.tool == k
+            val v = label(12.5f, if (on) Ui.BG else Ui.INK, true).apply {
+                text = ind?.second ?: tl!!.second; gravity = Gravity.CENTER
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                background = Ui.bg(if (on) Ui.ACC else 0x33000000, dpf(9f), if (on) Ui.ACC else Ui.LINE)
+                setOnClickListener {
+                    if (ind != null) { val n = !prefs.getBoolean(k, indDef(k)); prefs.edit().putBoolean(k, n).apply(); applyInd(k, n) }
+                    else toggleTool(k)
+                    refreshFav()
+                }
+                setOnLongClickListener { Toast.makeText(this@TradingActivity, ind?.third ?: tl!!.third, Toast.LENGTH_SHORT).show(); true }
+            }
+            favRow.addView(v, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(4) })
+        }
+        favRow.addView(label(14f, Ui.MUT, true).apply { text = "⚙"; setPadding(dp(8), dp(4), dp(6), dp(4)); setOnClickListener { editFavs() } })
+        favRow.addView(label(14f, Ui.MUT, true).apply { text = "✕"; setPadding(dp(6), dp(4), dp(8), dp(4)); setOnClickListener { toggleFav() } })
+        favBox.visibility = if (prefs.getBoolean("favBar", true)) android.view.View.VISIBLE else android.view.View.GONE
+    }
+
+    /** Favoriten-Leiste schnell ein-/ausblenden (★ oben oder im Vollbild). */
+    private fun toggleFav() {
+        prefs.edit().putBoolean("favBar", !prefs.getBoolean("favBar", true)).apply()
+        refreshFav()
+    }
+
+    private fun editFavs() {
+        val cur = favs().toMutableSet()
+        val d = Sheet.open(this, "Favoriten-Leiste") { p, _ ->
+            Sheet.note(p, "Ausgewählte Indikatoren und Werkzeuge erscheinen unten im Chart als Schnellauswahl. Lange tippen auf ein Symbol zeigt den Namen.")
+            Sheet.section(p, "Indikatoren (an/aus mit einem Tipp)")
+            for ((k, _, n) in indDefs) Sheet.toggle(p, n, null, k in cur) { on -> if (on) cur.add(k) else cur.remove(k); saveFavs(cur) }
+            Sheet.section(p, "Zeichenwerkzeuge")
+            for ((k, s, n) in toolDefs) if (k.isNotEmpty()) Sheet.toggle(p, "$s   $n", null, k in cur) { on -> if (on) cur.add(k) else cur.remove(k); saveFavs(cur) }
+        }
+        d.setOnDismissListener { refreshFav() }
+    }
+
+    private fun saveFavs(cur: Set<String>) {
+        val order = indDefs.map { it.first } + toolDefs.map { it.first }
+        prefs.edit().putString("favs", order.filter { it in cur }.joinToString(",")).apply()
+        refreshFav()
+    }
+
+
 
     private fun confirmClear() {
         AlertDialog.Builder(this, R.style.DayDialog)

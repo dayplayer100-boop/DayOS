@@ -16,7 +16,21 @@ import java.util.concurrent.Executors
  */
 object Sync {
     private const val DB = "https://dayos-cd6f8-default-rtdb.europe-west1.firebasedatabase.app"
-    private fun url(code: String) = "$DB/dayos/$code.json"
+    private fun url(code: String) = "$DB/dayos/$code/shared.json"
+
+    /** Dieses Gerät in der Gruppe anmelden, damit das PC-Terminal es sieht. */
+    fun heartbeat(c: Context) {
+        val id = code(c); if (id.isEmpty()) return
+        io.execute {
+            try {
+                val info = JSONObject()
+                    .put("model", android.os.Build.MODEL)
+                    .put("version", Updater.currentName(c))
+                    .put("lastSeen", System.currentTimeMillis())
+                http("PATCH", "$DB/dayos/$id/devices/${dev(c)}.json", info.toString())
+            } catch (e: Exception) { }
+        }
+    }
     val STORES = listOf("home", "trading", "split")
 
     /** Bleibt pro Gerät: Kachel-Anordnung, Größen, Drehung, zuletzt offener Chart, Journal, interne Merker. */
@@ -71,7 +85,9 @@ object Sync {
 
     /** Regelmäßig aufrufen (z. B. alle 10 s) – holt höchstens jede Minute. */
     fun tick(c: Context, changed: () -> Unit) {
-        if (code(c).isEmpty() || System.currentTimeMillis() - lastPull < 60_000) return
+        if (code(c).isEmpty()) return
+        heartbeat(c)
+        if (System.currentTimeMillis() - lastPull < 60_000) return
         lastPull = System.currentTimeMillis()
         pull(c, changed)
     }
@@ -194,7 +210,8 @@ object Sync {
     /** Einfacher HTTP-Aufruf: (Antwort, Location-Header). */
     private fun http(method: String, url: String, body: String?): Pair<String, String?> {
         val con = URL(url).openConnection() as HttpURLConnection
-        con.requestMethod = method
+        if (method == "PATCH") { con.requestMethod = "POST"; con.setRequestProperty("X-HTTP-Method-Override", "PATCH") }
+        else con.requestMethod = method
         con.connectTimeout = 10_000; con.readTimeout = 10_000
         con.setRequestProperty("Content-Type", "application/json")
         con.setRequestProperty("Accept", "application/json")

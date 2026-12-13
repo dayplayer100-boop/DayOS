@@ -90,7 +90,7 @@ class HomeActivity : Activity() {
             checkAlarms()
             heatGuard(); burnIn()
             try { updDash() } catch (e: Exception) { }
-            if (prefs.getBoolean("autoUpd", true) && System.currentTimeMillis() - lastUpdCheck > 3600_000L) checkUpdate(false)
+            if (prefs.getBoolean("autoUpd", true) && System.currentTimeMillis() - lastUpdCheck > 600_000L) checkUpdate(false)
             main.postDelayed(this, 15_000)
         }
     }
@@ -266,7 +266,36 @@ class HomeActivity : Activity() {
         registerReceiver(screenRx, IntentFilter(Intent.ACTION_SCREEN_OFF))
         buildTiles()
         showCrash()
+        maybeAskSync()
         syncFromIntent(intent)
+    }
+
+    /** Einmalig (z. B. direkt nach einem Update): Geräte-Sync anbieten, wenn noch nicht eingerichtet. */
+    private fun maybeAskSync() {
+        if (Sync.code(this).isNotEmpty() || prefs.getBoolean("migSyncAsk", false)) return
+        prefs.edit().putBoolean("migSyncAsk", true).apply()
+        AlertDialog.Builder(this, R.style.DayDialog)
+            .setTitle("🔄 Geräte verbinden?")
+            .setMessage("Damit alle deine Geräte dieselben Einstellungen, Zeichnungen und Alarme haben.\n\nAuf dem ERSTEN Gerät eine Gruppe erstellen, auf den anderen den angezeigten Code eingeben.")
+            .setPositiveButton("Gruppe erstellen") { _, _ ->
+                Sync.create(this) { code ->
+                    if (code == null) Toast.makeText(this, "Sync fehlgeschlagen: ${Sync.lastErr(this)}", Toast.LENGTH_LONG).show()
+                    else AlertDialog.Builder(this, R.style.DayDialog).setTitle("Sync-Code")
+                        .setMessage("Gib diesen Code auf deinen anderen Geräten ein:\n\n$code")
+                        .setPositiveButton("OK", null).show()
+                }
+            }
+            .setNeutralButton("Code eingeben") { _, _ ->
+                val inp = android.widget.EditText(this).apply { hint = "Sync-Code"; setTextColor(Ui.INK); setHintTextColor(Ui.MUT) }
+                AlertDialog.Builder(this, R.style.DayDialog).setTitle("Sync-Code eingeben").setView(inp)
+                    .setPositiveButton("Verbinden") { _, _ ->
+                        val t = inp.text.toString().trim()
+                        if (t.isNotEmpty()) Sync.join(this, t) { n ->
+                            Toast.makeText(this, if (n >= 0) "✓ Verbunden" else "✗ ${Sync.lastErr(this)}", Toast.LENGTH_LONG).show()
+                        }
+                    }.setNegativeButton("Abbrechen", null).show()
+            }
+            .setNegativeButton("Später", null).show()
     }
 
     override fun onNewIntent(i: Intent) {

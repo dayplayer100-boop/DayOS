@@ -12,18 +12,18 @@ import java.util.concurrent.Executors
 /**
  * Geräte-Sync: Einstellungen an einem Gerät ändern → alle anderen übernehmen sie.
  * Alle Geräte mit demselben Sync-Code teilen sich einen Speicher bei jsonblob.com.
- * Der Neueste gewinnt. Gerätebezogenes (Kacheln, Drehung, Zeichnungen, Journal …) bleibt lokal.
+ * Der Neueste gewinnt. Zeichnungen und Alarme werden mitsynchronisiert; nur Kacheln, Drehung und Journal bleiben lokal.
  */
 object Sync {
     private const val API = "https://jsonblob.com/api/jsonBlob"
     val STORES = listOf("home", "trading", "split")
 
-    /** Bleibt pro Gerät: Kachel-Anordnung, Größen, Drehung, zuletzt offener Chart, Zeichnungen, Journal, interne Merker. */
+    /** Bleibt pro Gerät: Kachel-Anordnung, Größen, Drehung, zuletzt offener Chart, Journal, interne Merker. */
     private val LOCAL = setOf(
         "tiles", "cols", "tileH2", "clockSize", "rotMode", "lockView", "stayOn", "eveBright", "eveOn",
         "lastBackup", "askedVer", "sel", "tf", "journal"
     )
-    private fun local(k: String) = k in LOCAL || k.startsWith("dr_") || k.startsWith("seen") || k.startsWith("mig")
+    private fun local(k: String) = k in LOCAL || k.startsWith("seen") || k.startsWith("mig")
 
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())

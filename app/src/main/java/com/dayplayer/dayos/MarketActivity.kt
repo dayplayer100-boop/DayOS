@@ -114,7 +114,7 @@ class MarketActivity : Activity() {
         cols.addView(c3, lp())
 
         // Rohstoffe & Indizes (CME-Futures, ca. 10 Min verzögert) – Tippen öffnet den Chart
-        val c4 = card("Rohstoffe & Indizes · CME, ~10 Min verzögert")
+        val c4 = card("Rohstoffe & Indizes · CME (~10 Min verzögert)")
         for ((sym, name) in listOf("GC" to "Gold", "SI" to "Silber", "CL" to "Öl WTI", "ES" to "S&P 500", "NQ" to "Nasdaq 100")) {
             val r = LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5))
@@ -125,6 +125,19 @@ class MarketActivity : Activity() {
             val cv = label(13f, Ui.MUT, true).apply { setPadding(dp(8), 0, 0, 0) }
             r.addView(pv); r.addView(cv)
             cmeViews[sym] = pv to cv
+            c4.addView(r)
+        }
+        c4.addView(label(12f, Ui.ACC, true).apply { text = "24/7 handelbar (Binance TradFi-Perps, live)"; setPadding(0, dp(10), 0, dp(2)) })
+        for ((sym, name) in listOf("XAU" to "Gold 24/7", "XAG" to "Silber 24/7", "CL" to "Öl WTI 24/7", "SPY" to "S&P 500 24/7", "QQQ" to "Nasdaq 100 24/7")) {
+            val r = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5))
+                setOnClickListener { startActivity(android.content.Intent(this@MarketActivity, TradingActivity::class.java).putExtra("coin", sym).putExtra("ex", "TradFi")) }
+            }
+            r.addView(label(14f, Ui.INK, true).apply { text = name }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            val pv = label(14f, Ui.INK).apply { text = "…" }
+            val cv = label(13f, Ui.MUT, true).apply { setPadding(dp(8), 0, 0, 0) }
+            r.addView(pv); r.addView(cv)
+            perpViews[sym] = pv to cv
             c4.addView(r)
         }
         cols.addView(c4, lp())
@@ -181,12 +194,21 @@ class MarketActivity : Activity() {
     }
 
     private val cmeViews = HashMap<String, Pair<TextView, TextView>>()
+    private val perpViews = HashMap<String, Pair<TextView, TextView>>()
     private var cmeAt = 0L
 
     private fun loadCme() {
         if (System.currentTimeMillis() - cmeAt < 60_000) return
         cmeAt = System.currentTimeMillis()
         io.execute {
+            for (sym in perpViews.keys.toList()) {
+                val q = try { Api.futQuote(sym) } catch (e: Exception) { null }
+                main.post {
+                    val (pv, cv) = perpViews[sym] ?: return@post
+                    if (q == null) { pv.text = "nicht verfügbar"; return@post }
+                    pv.text = Ui.price(q.first); cv.text = Ui.pct(q.second); cv.setTextColor(if (q.second >= 0) Ui.UP else Ui.DN)
+                }
+            }
             for (sym in cmeViews.keys.toList()) {
                 val q = try { Api.cmeQuote(sym) } catch (e: Exception) { null }
                 main.post {

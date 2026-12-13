@@ -120,7 +120,7 @@ class TradingActivity : Activity() {
 
     private fun build() {
         ex = prefs.getString("startEx", "").takeUnless { it.isNullOrEmpty() } ?: prefs.getString("ex", "Binance") ?: "Binance"
-        if (Api.isCme(ex)) sel = prefs.getString("sel", "ES")?.takeIf { Api.cme.containsKey(it) } ?: "ES"
+        Api.instr(ex)?.let { m -> sel = prefs.getString("sel", "")?.takeIf { m.containsKey(it) } ?: m.keys.first() }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Ui.BG)
@@ -140,7 +140,7 @@ class TradingActivity : Activity() {
         symTv = label(16f, Ui.ACC, true).apply {
             setPadding(dp(10), dp(5), dp(10), dp(5))
             background = Ui.bg(Ui.BG, dpf(8f), Ui.ACC)
-            setOnClickListener { if (Api.isCme(ex)) pickCme() else openPicker() }
+            setOnClickListener { if (Api.isInstr(ex)) pickCme() else openPicker() }
         }
         exBtn = chip(Api.exLabel(ex) + " ▾", false) { pickExchange() }
         priceTv = label(if (narrow) 16f else 22f, Ui.INK, true).apply { setPadding(dp(if (narrow) 6 else 10), 0, dp(6), 0) }
@@ -291,13 +291,14 @@ class TradingActivity : Activity() {
         loadDrawings()
         refreshFav()
         intent.getStringExtra("coin")?.let { c ->
-            if (intent.getStringExtra("ex") == "CME" && Api.cme.containsKey(c)) {
-                if (!Api.isCme(ex)) { prefs.edit().putString("selCrypto", sel).apply() }
-                ex = "CME"; prefs.edit().putString("ex", ex).apply(); exBtn.text = Api.exLabel(ex) + " ▾"
+            val ie = intent.getStringExtra("ex")
+            if (ie != null && Api.instr(ie)?.containsKey(c) == true) {
+                if (!Api.isInstr(ex)) { prefs.edit().putString("selCrypto", sel).apply() }
+                ex = ie; prefs.edit().putString("ex", ex).apply(); exBtn.text = Api.exLabel(ex) + " ▾"
                 main.post { sel = ""; select(c) }
                 return@let
             }
-            if (Api.isCme(ex)) { ex = "Binance"; prefs.edit().putString("ex", ex).apply(); exBtn.text = Api.exLabel(ex) + " ▾" }
+            if (Api.isInstr(ex)) { ex = "Binance"; prefs.edit().putString("ex", ex).apply(); exBtn.text = Api.exLabel(ex) + " ▾" }
             main.post { select(c) }
         }
 
@@ -378,8 +379,8 @@ class TradingActivity : Activity() {
                 ex = l[i]; prefs.edit().putString("ex", ex).apply()
                 exBtn.text = Api.exLabel(ex) + " ▾"
                 when {
-                    Api.isCme(ex) -> { pickCme(); return@setItems }
-                    Api.isCme(was) -> { select(prefs.getString("selCrypto", coins[0]) ?: coins[0]); return@setItems }
+                    Api.isInstr(ex) -> { pickCme(); return@setItems }
+                    Api.isInstr(was) -> { select(prefs.getString("selCrypto", coins[0]) ?: coins[0]); return@setItems }
                 }
                 chart.clear(); needFull = true; loadedKey = ""; refreshSoon()
             }.show()
@@ -387,11 +388,12 @@ class TradingActivity : Activity() {
 
     /** CME-Futures wie bei FundedNext (Kurse ca. 10 Min verzögert, kostenlos). */
     private fun pickCme() {
-        val keys = Api.cme.keys.toList()
+        val m = Api.instr(ex) ?: return
+        val keys = m.keys.toList()
         AlertDialog.Builder(this, R.style.DayDialog)
-            .setTitle("CME-Futures · ca. 10 Min verzögert")
-            .setItems(keys.map { "$it   ${Api.cme[it]}" }.toTypedArray()) { _, i ->
-                if (!Api.cme.containsKey(sel)) prefs.edit().putString("selCrypto", sel).apply()
+            .setTitle(if (Api.isCme(ex)) "CME-Futures · ca. 10 Min verzögert" else "TradFi 24/7 · Binance Futures, live")
+            .setItems(keys.map { "$it   ${m[it]}" }.toTypedArray()) { _, i ->
+                if (Api.instr("CME")?.containsKey(sel) != true && Api.tradfi[sel] == null) prefs.edit().putString("selCrypto", sel).apply()
                 sel = ""; select(keys[i])
             }.show()
     }
@@ -1051,8 +1053,8 @@ class TradingActivity : Activity() {
     }
 
     private fun updMain() {
-        symTv.text = if (Api.isCme(ex)) "$sel  ▾" else "$sel/USDT  ▾"
-        chart.watermark = (if (Api.isCme(ex)) sel else "$sel/USDT") + " · " + tf
+        symTv.text = if (Api.isCme(ex)) "$sel  ▾" else if (Api.isInstr(ex)) "${Api.instr(ex)?.get(sel) ?: sel}  ▾" else "$sel/USDT  ▾"
+        chart.watermark = (if (Api.isInstr(ex)) (Api.instr(ex)?.get(sel) ?: sel) else "$sel/USDT") + " · " + tf
         updSession()
         val t = ticks[sel] ?: candleTick()
         if (t == null) { priceTv.text = "–"; chgTv.text = ""; statsTv.text = "Lade …"; return }
@@ -1376,7 +1378,7 @@ class TradingActivity : Activity() {
                 updMain()
                 if (cf != null && s == sel && t == tf && exNow == ex && !replayOn) {
                     if (exNow != "Binance" && cf.isNotEmpty()) priceTv.text = Ui.price(cf.last().c)
-                    if (Api.isCme(exNow) || ticks[s] == null) main.post { updMain() }
+                    if (Api.isInstr(exNow) || ticks[s] == null) main.post { updMain() }
                     if (full) {
                         chart.set(cf, t == "4h" || t == "1T" || t == "1W", true)
                         loadedKey = key; needFull = false

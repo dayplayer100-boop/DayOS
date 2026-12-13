@@ -172,10 +172,11 @@ object Api {
         }
     }
 
-    val exchanges = listOf("Binance", "OKX", "Bybit", "BingX", "Kraken", "Kraken Futures", "CME")
+    val exchanges = listOf("Binance", "OKX", "Bybit", "BingX", "Kraken", "Kraken Futures", "TradFi", "CME")
     fun exLabel(ex: String) = when (ex) {
         "Kraken Futures" -> "Kraken Futures (Prop)"
         "CME" -> "CME-Futures (FundedNext)"
+        "TradFi" -> "TradFi 24/7 (Binance)"
         else -> ex
     }
 
@@ -185,6 +186,21 @@ object Api {
         "RTY" to "Russell 2000 · RTY / M2K", "GC" to "Gold · GC / MGC", "SI" to "Silber · SI / SIL",
         "CL" to "Rohöl WTI · CL / MCL", "NG" to "Erdgas · NG", "6E" to "Euro · 6E / M6E", "ZB" to "US-Anleihe 30J · ZB")
     fun isCme(ex: String) = ex == "CME"
+
+    /** Rund um die Uhr handelbare Perps auf Rohstoffe und Indizes (Binance Futures, Live-Kurse). */
+    val tradfi = linkedMapOf(
+        "XAU" to "Gold", "XAG" to "Silber", "CL" to "Öl WTI", "BZ" to "Öl Brent", "NATGAS" to "Erdgas",
+        "SPY" to "S&P 500 (ETF SPY)", "QQQ" to "Nasdaq 100 (ETF QQQ)")
+
+    /** Feste Instrumentenliste je Markt (CME / TradFi), sonst null = Krypto mit Coin-Auswahl. */
+    fun instr(ex: String): Map<String, String>? = when (ex) { "CME" -> cme; "TradFi" -> tradfi; else -> null }
+    fun isInstr(ex: String) = instr(ex) != null
+
+    /** 24h-Kurs eines Binance-Futures-Kontrakts: (Preis, %). */
+    fun futQuote(sym: String): Pair<Double, Double> {
+        val o = JSONObject(Net.get("https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${sym}USDT"))
+        return o.getDouble("lastPrice") to o.getDouble("priceChangePercent")
+    }
 
     /** Kurs + Tagesänderung eines CME-Kontrakts (ca. 10 Min verzögert): (Preis, % zum Vortag). */
     fun cmeQuote(sym: String): Pair<Double, Double> {
@@ -278,6 +294,14 @@ object Api {
                 }
             }
             "CME" -> yahoo(coin, tf, limit <= 3).takeLast(limit)
+            "TradFi" -> {
+                val iv = mapOf("1m" to "1m", "5m" to "5m", "15m" to "15m", "1h" to "1h", "4h" to "4h", "1T" to "1d", "1W" to "1w")[tf] ?: "15m"
+                val a = JSONArray(Net.get("https://fapi.binance.com/fapi/v1/klines?symbol=${coin}USDT&interval=$iv&limit=${min(limit, 1500)}"))
+                (0 until a.length()).map {
+                    val k = a.getJSONArray(it)
+                    Candle(k.getLong(0), k.getString(1).toDouble(), k.getString(2).toDouble(), k.getString(3).toDouble(), k.getString(4).toDouble(), k.getString(7).toDouble())
+                }
+            }
             else -> klines(coin, tfs[tf] ?: "15m", limit)
         }
         return out.sortedBy { it.t }

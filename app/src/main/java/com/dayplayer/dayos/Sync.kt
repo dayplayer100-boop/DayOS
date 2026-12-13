@@ -17,6 +17,7 @@ import java.util.concurrent.Executors
 object Sync {
     private const val DB = "https://dayos-cd6f8-default-rtdb.europe-west1.firebasedatabase.app"
     private fun url(code: String) = "$DB/dayos/$code/shared.json"
+    private fun ovUrl(code: String, id: String) = "$DB/dayos/$code/overrides/$id.json"
 
     /** Dieses Gerät in der Gruppe anmelden, damit das PC-Terminal es sieht. */
     fun heartbeat(c: Context) {
@@ -159,8 +160,8 @@ object Sync {
                 if (body.isBlank() || body.trim() == "null") throw RuntimeException("Code nicht gefunden")
                 val o = JSONObject(body)
                 val cnt = apply(c, o.optJSONObject("data") ?: JSONObject())
-                sp(c).edit().putString("code", id).putLong("applied", o.optLong("ts")).apply()
-                remember(c); ok(c); cnt
+                sp(c).edit().putString("code", id).putLong("applied", o.optLong("ts")).putLong("appliedOv", 0L).apply()
+                remember(c); ok(c); push(c) {}; heartbeat(c); cnt
             } catch (e: Exception) { fail(c, e); -1 }
             main.post { done(n) }
         }
@@ -168,7 +169,7 @@ object Sync {
 
     fun leave(c: Context) { sp(c).edit().remove("code").remove("applied").apply() }
 
-    /** Eigene Einstellungen hochladen. */
+    /** Eigene Einstellungen hochladen – als Override NUR für dieses Gerät (PC-Terminal kann sie dort einzeln ändern). */
     fun push(c: Context, force: Boolean = false, done: (Boolean) -> Unit) {
         val id = code(c); if (id.isEmpty()) { done(false); return }
         io.execute {
@@ -176,10 +177,21 @@ object Sync {
                 val snap = snapshot(c)
                 if (!force && hash(snap) == sp(c).getInt("hash", 0)) true else {
                     lastPush = System.currentTimeMillis()
-                    http("PUT", url(id), snap.toString())
-                    sp(c).edit().putLong("applied", snap.getLong("ts")).putInt("hash", hash(snap)).apply()
+                    http("PUT", ovUrl(id, dev(c)), snap.toString())
+                    sp(c).edit().putInt("hash", hash(snap)).apply()
                     ok(c); true
                 }
+            } catch (e: Exception) { fail(c, e); false }
+            main.post { done(r) }
+        }
+    }
+
+    /** Eigene Einstellungen an ALLE Geräte senden (gemeinsame Basis). */
+    fun pushAll(c: Context, done: (Boolean) -> Unit) {
+        val id = code(c); if (id.isEmpty()) { done(false); return }
+        io.execute {
+            val r = try {
+                http("PUT", url(id), snapshot(c).toString()); ok(c); true
             } catch (e: Exception) { fail(c, e); false }
             main.post { done(r) }
         }
@@ -190,18 +202,26 @@ object Sync {
         val id = code(c); if (id.isEmpty()) return
         io.execute {
             try {
+                val p = sp(c); var did = false
+                // 1) Gemeinsame Einstellungen (alle Geräte)
                 val body = http("GET", url(id), null).first
                 if (body.isNotBlank() && body.trim() != "null") {
-                    val o = JSONObject(body)
-                    val ts = o.optLong("ts")
-                    val p = sp(c)
+                    val o = JSONObject(body); val ts = o.optLong("ts")
                     if (ts > p.getLong("applied", 0L) && o.optString("dev") != dev(c)) {
                         o.optJSONObject("data")?.let { apply(c, it) }
-                        p.edit().putLong("applied", ts).apply()
-                        remember(c)
-                        main.post { changed() }
+                        p.edit().putLong("applied", ts).apply(); remember(c); did = true
                     }
                 }
+                // 2) Override NUR für dieses Gerät (vom PC-Terminal) – wird zuletzt angewendet, gewinnt
+                val ob = http("GET", ovUrl(id, dev(c)), null).first
+                if (ob.isNotBlank() && ob.trim() != "null") {
+                    val o = JSONObject(ob); val ts = o.optLong("ts")
+                    if (ts > p.getLong("appliedOv", 0L) && o.optString("dev") != dev(c)) {
+                        o.optJSONObject("data")?.let { apply(c, it) }
+                        p.edit().putLong("appliedOv", ts).apply(); did = true
+                    }
+                }
+                if (did) main.post { changed() }
                 ok(c)
             } catch (e: Exception) { fail(c, e) }
         }

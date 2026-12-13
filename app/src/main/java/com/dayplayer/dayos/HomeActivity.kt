@@ -282,7 +282,7 @@ class HomeActivity : Activity() {
             b.show(); return
         } else {
             b.setMessage("Verbunden.\n\nSync-Code:\n$code\n\nGib ihn auf weiteren Geräten ein.")
-                .setPositiveButton("Jetzt senden") { _, _ -> Sync.push(this, true) { r -> Toast.makeText(this, if (r) "✓ Gesendet" else "✗ ${Sync.lastErr(this)}", Toast.LENGTH_LONG).show() } }
+                .setPositiveButton("An alle senden") { _, _ -> Sync.pushAll(this) { r -> Toast.makeText(this, if (r) "✓ An alle gesendet" else "✗ ${Sync.lastErr(this)}", Toast.LENGTH_LONG).show() } }
                 .setNeutralButton("Trennen") { _, _ -> Sync.leave(this); Toast.makeText(this, "Sync getrennt", Toast.LENGTH_SHORT).show() }
                 .setNegativeButton("Schließen", null)
         }

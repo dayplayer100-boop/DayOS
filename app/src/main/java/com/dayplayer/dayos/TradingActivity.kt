@@ -141,6 +141,7 @@ class TradingActivity : Activity() {
         head.addView(exBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(6) })
         head.addView(priceTv); head.addView(chgTv)
         head.addView(TextView(this), LinearLayout.LayoutParams(0, 1, 1f))
+        head.addView(chip("🎨", false) { pickLook() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(6) })
         head.addView(chip("✓ Check", false) { openCheck() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(6) })
         head.addView(chip("ƒx Indikatoren", false) { pickIndicators() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(6) })
         magBtn = chip("🧲", prefs.getBoolean("magnet", true)) {
@@ -356,6 +357,24 @@ class TradingActivity : Activity() {
         }
     }
 
+    /** Chart-Design: wirkt sofort, gilt für alle Charts in DayOS. */
+    private fun pickLook() {
+        Sheet.open(this, "Chart-Design") { p, _ ->
+            Sheet.section(p, "Farbwelt")
+            Sheet.chips(p, listOf("Mitternacht", "OLED-Schwarz", "Neon", "Klassisch"), prefs.getInt("chTheme", 0)) { i -> prefs.edit().putInt("chTheme", i).apply(); chart.loadLook() }
+            Sheet.section(p, "Darstellung")
+            Sheet.chips(p, listOf("Kerzen", "Hohl", "Heikin-Ashi", "Fläche"), prefs.getInt("chStyle", 0)) { i -> prefs.edit().putInt("chStyle", i).apply(); chart.loadLook() }
+            Sheet.section(p, "Anzeigen")
+            fun t(k: String, n: String, sub: String?) = Sheet.toggle(p, n, sub, prefs.getBoolean(k, true)) { prefs.edit().putBoolean(k, it).apply(); chart.loadLook() }
+            t("chCd", "Countdown bis Kerzenschluss", "unter dem Preis rechts")
+            t("chOhlc", "OHLC-Zeile oben", "Eröffnung, Hoch, Tief, Schluss der aktuellen Kerze")
+            t("chWm", "Wasserzeichen", "Coin und Zeiteinheit groß im Hintergrund")
+            t("chGrid", "Raster", null)
+            Sheet.section(p, "Bedienung")
+            Sheet.note(p, "• Wischen und loslassen = Chart läuft weich nach\n• ⇥ unten rechts = zurück zur aktuellen Kerze\n• Zwei Finger = nur Zeit strecken/stauchen\n• Rechts an der Preisskala ziehen = Preis strecken · Doppeltipp dort = Auto\n• Lange drücken = Fadenkreuz mit OHLC\n• Zeichnen: Finger aufsetzen, mit Lupe hinziehen, loslassen")
+        }
+    }
+
     /** Pre-Trade-Check; übernimmt Einstieg/SL aus einer angetippten Long/Short-Position. */
     private fun openCheck() {
         val d = chart.selectedDrawing()
@@ -505,6 +524,7 @@ class TradingActivity : Activity() {
 
     private fun updMain() {
         symTv.text = if (Api.isCme(ex)) "$sel  ▾" else "$sel/USDT  ▾"
+        chart.watermark = (if (Api.isCme(ex)) sel else "$sel/USDT") + " · " + tf
         val t = ticks[sel] ?: candleTick()
         if (t == null) { priceTv.text = "–"; chgTv.text = ""; statsTv.text = "Lade …"; return }
         val col = if (t.ch >= 0) Ui.UP else Ui.DN

@@ -530,6 +530,86 @@ class ChartView(ctx: Context) : View(ctx) {
         return (r shl 16) or (g shl 8) or bl
     }
 
+    // ---------- Aussehen (Design) ----------
+
+    var theme = 0
+    var candleStyle = 0          // 0 Kerzen · 1 hohl · 2 Heikin-Ashi · 3 Fläche
+    var watermark = ""
+    var showWatermark = true
+    var showCountdown = true
+    var showGrid = true
+    var showOhlc = true
+    private var upC = Ui.UP
+    private var dnC = Ui.DN
+    private var bgTop = Ui.BG
+    private var bgBot = Ui.BG
+    private val hollowP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ctx.dpf(1.2f) }
+    private val wmP = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    private val bgP = Paint()
+    private var bgShaderH = -1f
+    private val scroller = android.widget.OverScroller(ctx)
+    private var flingLast = 0
+    private var nowRect: RectF? = null
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); loadLook() }
+
+    /** Design aus den Einstellungen laden (gilt für alle Charts in DayOS). */
+    fun loadLook() {
+        val p = context.getSharedPreferences("trading", Context.MODE_PRIVATE)
+        theme = p.getInt("chTheme", 0); candleStyle = p.getInt("chStyle", 0)
+        showWatermark = p.getBoolean("chWm", true); showCountdown = p.getBoolean("chCd", true)
+        showGrid = p.getBoolean("chGrid", true); showOhlc = p.getBoolean("chOhlc", true)
+        when (theme) {
+            1 -> { bgTop = 0xFF000000.toInt(); bgBot = 0xFF000000.toInt(); upC = 0xFF00E676.toInt(); dnC = 0xFFFF1744.toInt(); gridP.color = 0x12FFFFFF }
+            2 -> { bgTop = 0xFF0D0726.toInt(); bgBot = 0xFF020108.toInt(); upC = 0xFF00F0FF.toInt(); dnC = 0xFFFF2BD6.toInt(); gridP.color = 0x1CB388FF }
+            3 -> { bgTop = Ui.BG; bgBot = Ui.BG; upC = Ui.UP; dnC = Ui.DN; gridP.color = Ui.LINE }
+            else -> { bgTop = 0xFF0B111B.toInt(); bgBot = 0xFF020306.toInt(); upC = 0xFF26D9A3.toInt(); dnC = 0xFFFF4D6D.toInt(); gridP.color = 0x14FFFFFF }
+        }
+        gridP.pathEffect = if (theme == 3) null else DashPathEffect(floatArrayOf(dp(2f), dp(5f)), 0f)
+        bgShaderH = -1f
+        invalidate()
+    }
+
+    override fun computeScroll() {
+        if (scroller.computeScrollOffset()) {
+            val x = scroller.currX
+            offset += (x - flingLast) / cw
+            flingLast = x
+            clampView(); postInvalidateOnAnimation()
+        }
+    }
+
+    /** Zurück zur aktuellen Kerze (weich). */
+    fun jumpToNow() {
+        scroller.forceFinished(true)
+        val start = offset
+        android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = 350
+            addUpdateListener { offset = start * (it.animatedValue as Float); invalidate() }
+            start()
+        }
+    }
+
+    private fun heikin(): List<Candle> {
+        val out = ArrayList<Candle>(candles.size)
+        var po = 0.0; var pc = 0.0
+        for ((i, k) in candles.withIndex()) {
+            val c = (k.o + k.h + k.l + k.c) / 4
+            val o = if (i == 0) (k.o + k.c) / 2 else (po + pc) / 2
+            out.add(Candle(k.t, o, max(k.h, max(o, c)), min(k.l, min(o, c)), c, k.v)); po = o; pc = c
+        }
+        return out
+    }
+
+    private fun countdown(): String? {
+        if (candles.size < 2) return null
+        val left = candles.last().t + interval() - System.currentTimeMillis()
+        if (left <= 0 || left > 8 * 86_400_000L) return null
+        val s = left / 1000
+        return if (s >= 3600) String.format(Locale.GERMANY, "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60)
+        else String.format(Locale.GERMANY, "%02d:%02d", s / 60, s % 60)
+    }
+
     // ---------- SK-System + Trade-Plan (aus dem AIO) ----------
 
     var showSk = false
@@ -790,7 +870,14 @@ class ChartView(ctx: Context) : View(ctx) {
     })
 
     private val gest = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onDown(e: MotionEvent): Boolean = true
+        override fun onDown(e: MotionEvent): Boolean { scroller.forceFinished(true); return true }
+        override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+            if (candles.size < 2) return false
+            flingLast = 0
+            scroller.fling(0, 0, vx.toInt(), 0, Int.MIN_VALUE / 2, Int.MAX_VALUE / 2, 0, 0)
+            postInvalidateOnAnimation()
+            return true
+        }
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
             offset -= dx / cw
             if (!yAuto) yCenter -= dy / priceH * yRange
@@ -807,6 +894,7 @@ class ChartView(ctx: Context) : View(ctx) {
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
             // Mini-Werkzeugleiste der ausgewählten Zeichnung
             for ((r, act) in tbRects) if (r.contains(e.x, e.y)) { toolbarAction(act); return true }
+            nowRect?.let { if (it.contains(e.x, e.y)) { jumpToNow(); return true } }
             if (e.x > plotW) { yAuto = true; invalidate(); return true }
             if (tool != null) { addPoint(e.x, e.y); return true }
             val hit = hitDrawing(e.x, e.y)
@@ -970,6 +1058,7 @@ class ChartView(ctx: Context) : View(ctx) {
             finishDrawing(d); return
         }
         pending.add(t to p)
+        performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
         onHistory?.invoke(true, redoStack.isNotEmpty())
         if (pending.size >= need(tl)) finishDrawing(Drawing(tl, pending.toMutableList(), Drawing.defColor(tl)))
         invalidate()
@@ -1287,12 +1376,19 @@ class ChartView(ctx: Context) : View(ctx) {
         mn -= pad; mx += pad
         if (!yAuto) { mn = yCenter - yRange / 2; mx = yCenter + yRange / 2 }
 
+        // Hintergrund (Verlauf je nach Design) + Wasserzeichen
+        if (bgShaderH != H) { bgP.shader = LinearGradient(0f, 0f, 0f, H, bgTop, bgBot, Shader.TileMode.CLAMP); bgShaderH = H }
+        cv.drawRect(0f, 0f, W, H, bgP)
+        if (showWatermark && watermark.isNotEmpty() && !compact) {
+            wmP.textSize = min(plotW / max(4, watermark.length) * 1.5f, sp(64f)); wmP.color = 0x0EFFFFFF
+            cv.drawText(watermark, plotW / 2, priceH / 2 + wmP.textSize / 3, wmP)
+        }
         // Raster + Preisachse
         txtP.textAlign = Paint.Align.LEFT
         for (j in 0..5) {
             val v = mn + (mx - mn) * j / 5
             val yy = yOf(v)
-            cv.drawLine(0f, yy, plotW, yy, gridP)
+            if (showGrid) cv.drawLine(0f, yy, plotW, yy, gridP)
             cv.drawText(Ui.price(v), plotW + 6f, min(priceH, max(txtP.textSize, yy + txtP.textSize / 3)), txtP)
         }
         // Zeitachse
@@ -1300,6 +1396,7 @@ class ChartView(ctx: Context) : View(ctx) {
         for (j in 0..4) {
             val idx = (i0 + (i1 - i0) * j / 4f).roundToInt().coerceIn(0, n - 1)
             val xx = xOfIdx(idx.toFloat()).coerceIn(24f, plotW - 24f)
+            if (showGrid && j in 1..3) cv.drawLine(xx, 0f, xx, mainH, gridP)
             cv.drawText((if (daily) dfDay else dfShort).format(Date(candles[idx].t)), xx, H - 4f, txtP)
         }
 
@@ -1320,7 +1417,7 @@ class ChartView(ctx: Context) : View(ctx) {
         val bw = max(1f, cw * 0.65f)
         if (showVol && maxV > 0) for (i in i0..i1) {
             val k = candles[i]
-            volP.color = if (k.c >= k.o) 0x5516C784 else 0x55EA3943
+            volP.color = (0x40 shl 24) or ((if (k.c >= k.o) upC else dnC) and 0xFFFFFF)
             val xx = xOfIdx(i.toFloat())
             val vh = (k.v / maxV * (mainH - volTop)).toFloat()
             cv.drawRect(xx - bw / 2, mainH - vh, xx + bw / 2, mainH, volP)
@@ -1343,22 +1440,28 @@ class ChartView(ctx: Context) : View(ctx) {
             }
         }
 
-        // Kerzen oder Linie
-        if (cw >= 3f) {
+        // Kerzen (normal, hohl, Heikin-Ashi) oder Fläche
+        val ha = if (candleStyle == 2) heikin() else null
+        if (cw >= 3f && candleStyle != 3) {
             for (i in i0..i1) {
-                val k = candles[i]
+                val k = ha?.get(i) ?: candles[i]
                 val g = k.c >= k.o
                 val v = if (zones && i < vec.size) vec[i] else 0
                 val c = when (v) {
                     2 -> if (g) 0xFF00FF66.toInt() else 0xFFFF2BD6.toInt()
                     1 -> if (g) 0xFF2E9BFF.toInt() else 0xFFB04CFF.toInt()
-                    else -> if (g) Ui.UP else Ui.DN
+                    else -> if (g) upC else dnC
                 }
                 wickP.color = c; bodyP.color = c
                 val xx = xOfIdx(i.toFloat())
-                cv.drawLine(xx, yOf(k.h), xx, yOf(k.l), wickP)
                 val y1 = yOf(max(k.o, k.c)); val y2 = yOf(min(k.o, k.c))
-                cv.drawRect(xx - bw / 2, y1, xx + bw / 2, max(y2, y1 + 1f), bodyP)
+                if (candleStyle == 1 && g && bw >= 4f) {
+                    cv.drawLine(xx, yOf(k.h), xx, y1, wickP); cv.drawLine(xx, max(y2, y1 + 1f), xx, yOf(k.l), wickP)
+                    hollowP.color = c; cv.drawRect(xx - bw / 2, y1, xx + bw / 2, max(y2, y1 + 1f), hollowP)
+                } else {
+                    cv.drawLine(xx, yOf(k.h), xx, yOf(k.l), wickP)
+                    cv.drawRect(xx - bw / 2, y1, xx + bw / 2, max(y2, y1 + 1f), bodyP)
+                }
             }
         } else {
             path.reset()
@@ -1366,7 +1469,14 @@ class ChartView(ctx: Context) : View(ctx) {
                 val xx = xOfIdx(i.toFloat()); val yy = yOf(candles[i].c)
                 if (i == i0) path.moveTo(xx, yy) else path.lineTo(xx, yy)
             }
-            lineP.color = Ui.ACC; cv.drawPath(path, lineP)
+            val up = candles[i1].c >= candles[i0].c
+            val lc = if (candleStyle == 3) (if (up) upC else dnC) else Ui.ACC
+            if (candleStyle == 3) {
+                val fp = Path(path); fp.lineTo(xOfIdx(i1.toFloat()), priceH); fp.lineTo(xOfIdx(i0.toFloat()), priceH); fp.close()
+                fillP.shader = LinearGradient(0f, 0f, 0f, priceH, (0x55 shl 24) or (lc and 0xFFFFFF), 0, Shader.TileMode.CLAMP)
+                cv.drawPath(fp, fillP); fillP.shader = null
+            }
+            lineP.color = lc; cv.drawPath(path, lineP)
         }
 
         if (showEma) {
@@ -1423,14 +1533,47 @@ class ChartView(ctx: Context) : View(ctx) {
 
         // Letzter Preis
         val last = candles[n - 1]
-        val col = if (last.c >= last.o) Ui.UP else Ui.DN
+        val col = if (last.c >= last.o) upC else dnC
         val ly = yOf(last.c)
         dashP.color = col
         path.reset(); path.moveTo(0f, ly); path.lineTo(plotW, ly)
         cv.drawPath(path, dashP)
+        val lx = xOfIdx((n - 1).toFloat())
+        if (lx in 0f..plotW) {
+            dotP.color = (0x33 shl 24) or (col and 0xFFFFFF); cv.drawCircle(lx, ly, dp(9f), dotP)
+            dotP.color = (0x66 shl 24) or (col and 0xFFFFFF); cv.drawCircle(lx, ly, dp(5.5f), dotP)
+            dotP.color = col; cv.drawCircle(lx, ly, dp(3f), dotP)
+        }
+        // „Jetzt“-Knopf, wenn in die Vergangenheit gescrollt
+        nowRect = null
+        if (offset > 3f && !compact && !inLoupe) {
+            val bx = plotW - dp(28f); val by = priceH - dp(26f)
+            fillP.color = 0xCC1A2230.toInt(); cv.drawCircle(bx, by, dp(18f), fillP)
+            lblP.textAlign = Paint.Align.CENTER; lblP.color = Ui.INK
+            cv.drawText("⇥", bx, by + dp(5f), lblP); lblP.textAlign = Paint.Align.LEFT
+            nowRect = RectF(bx - dp(22f), by - dp(22f), bx + dp(22f), by + dp(22f))
+        }
         cv.restore()
 
         drawTag(cv, ly, last.c, col, W)
+        if (showCountdown && !compact) countdown()?.let { cd ->
+            val th = dp(16f); val y0 = ly + dp(9f)
+            if (y0 + th < priceH) {
+                tagP.color = (0xCC shl 24) or (col and 0xFFFFFF)
+                cv.drawRect(plotW + 2f, y0, W, y0 + th, tagP)
+                tagTxtP.textAlign = Paint.Align.LEFT
+                cv.drawText(cd, plotW + 6f, y0 + th / 2 + tagTxtP.textSize / 3, tagTxtP)
+            }
+            if (!inLoupe) postInvalidateDelayed(1000)
+        }
+        // OHLC-Zeile der aktuellen Kerze (wie TradingView)
+        if (showOhlc && !compact && cross == null && tool == null) {
+            val ch = (last.c - last.o) / last.o * 100
+            lblP.textAlign = Paint.Align.LEFT; lblP.color = Ui.MUT
+            val t = "O ${Ui.price(last.o)}  H ${Ui.price(last.h)}  L ${Ui.price(last.l)}  C ${Ui.price(last.c)}  "
+            cv.drawText(t, dp(6f), dp(30f), lblP)
+            lblP.color = col; cv.drawText(Ui.pct(ch), dp(6f) + lblP.measureText(t), dp(30f), lblP)
+        }
         if (!yAuto && !compact) {
             infoP.color = Ui.ACC; infoP.textAlign = Paint.Align.CENTER
             cv.drawText("⟲ Auto", plotW + (W - plotW) / 2, priceH - dp(4f), infoP)

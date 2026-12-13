@@ -11,9 +11,9 @@ import java.text.NumberFormat
 import java.util.Locale
 
 object Ui {
-    val BG = Color.parseColor("#0B0F14")
-    val CARD = Color.parseColor("#121922")
-    val LINE = Color.parseColor("#1F2A36")
+    val BG = Color.parseColor("#07090D")
+    val CARD = Color.parseColor("#0F141B")
+    val LINE = Color.parseColor("#1A222D")
     val INK = Color.parseColor("#E8EEF4")
     val MUT = Color.parseColor("#7F8C9B")
     val UP = Color.parseColor("#16C784")

@@ -74,7 +74,8 @@ class HomeActivity : Activity() {
         "news" to ("📰" to "Termine & News"),
         "scanner" to ("🔍" to "Scanner"),
         "x" to ("𝕏" to "X-Posts"),
-        "youtube" to ("▶" to "YouTube")
+        "youtube" to ("▶" to "YouTube"),
+        "sync" to ("🔄" to "Sync")
     )
 
     private val consoles = listOf(
@@ -268,6 +269,40 @@ class HomeActivity : Activity() {
         showCrash()
         maybeAskSync()
         syncFromIntent(intent)
+    }
+
+    /** Sync-Kachel: Gruppe erstellen / beitreten / Code zeigen. */
+    private fun showSyncDialog() {
+        val code = Sync.code(this)
+        val b = AlertDialog.Builder(this, R.style.DayDialog).setTitle("🔄 Geräte-Sync")
+        if (code.isEmpty()) {
+            b.setMessage("Noch nicht verbunden. Auf dem ERSTEN Gerät eine Gruppe erstellen, auf den anderen den Code eingeben.")
+                .setPositiveButton("Gruppe erstellen") { _, _ ->
+                    Sync.create(this) { c ->
+                        if (c == null) Toast.makeText(this, "Fehler: ${Sync.lastErr(this)}", Toast.LENGTH_LONG).show()
+                        else AlertDialog.Builder(this, R.style.DayDialog).setTitle("Sync-Code")
+                            .setMessage("Gib diesen Code auf deinen anderen Geräten ein:\n\n$c")
+                            .setPositiveButton("OK", null).show()
+                    }
+                }
+                .setNeutralButton("Code eingeben") { _, _ -> askSyncCode() }
+                .setNegativeButton("Abbrechen", null)
+        } else {
+            b.setMessage("Verbunden.\n\nSync-Code:\n$code\n\nGib ihn auf weiteren Geräten ein.")
+                .setPositiveButton("Jetzt senden") { _, _ -> Sync.push(this, true) { r -> Toast.makeText(this, if (r) "✓ Gesendet" else "✗ ${Sync.lastErr(this)}", Toast.LENGTH_LONG).show() } }
+                .setNeutralButton("Trennen") { _, _ -> Sync.leave(this); Toast.makeText(this, "Sync getrennt", Toast.LENGTH_SHORT).show() }
+                .setNegativeButton("Schließen", null)
+        }
+        b.show()
+    }
+
+    private fun askSyncCode() {
+        val inp = android.widget.EditText(this).apply { hint = "Sync-Code"; setTextColor(Ui.INK); setHintTextColor(Ui.MUT) }
+        AlertDialog.Builder(this, R.style.DayDialog).setTitle("Sync-Code eingeben").setView(inp)
+            .setPositiveButton("Verbinden") { _, _ ->
+                val t = inp.text.toString().trim()
+                if (t.isNotEmpty()) Sync.join(this, t) { n -> Toast.makeText(this, if (n >= 0) "✓ Verbunden" else "✗ ${Sync.lastErr(this)}", Toast.LENGTH_LONG).show() }
+            }.setNegativeButton("Abbrechen", null).show()
     }
 
     /** Einmalig (z. B. direkt nach einem Update): Geräte-Sync anbieten, wenn noch nicht eingerichtet. */
@@ -550,6 +585,10 @@ class HomeActivity : Activity() {
             if ("morning" !in l) l.add(0, "morning")
             prefs.edit().putBoolean("seenMorning", true).putString("tiles", l.joinToString("|")).apply()
         }
+        if (!prefs.getBoolean("seenSync", false)) {
+            if ("sync" !in l) l.add(l.size, "sync")
+            prefs.edit().putBoolean("seenSync", true).putString("tiles", l.joinToString("|")).apply()
+        }
         return l
     }
 
@@ -676,6 +715,7 @@ class HomeActivity : Activity() {
             "news" -> startActivity(Intent(this, NewsActivity::class.java))
             "scanner" -> startActivity(Intent(this, ScannerActivity::class.java))
             "x" -> startActivity(Intent(this, XActivity::class.java))
+            "sync" -> showSyncDialog()
             "console" -> startConsole()
             "youtube" -> {
                 val i = packageManager.getLaunchIntentForPackage("com.google.android.youtube")

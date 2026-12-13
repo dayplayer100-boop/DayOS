@@ -1394,6 +1394,7 @@ class TradingActivity : Activity() {
         super.onResume()
         if (full) setFull(true) else Ui.immersive(this)
         main.removeCallbacks(loop); main.post(loop)
+        Updater.autoCheck(this)
     }
 
     override fun onPause() {

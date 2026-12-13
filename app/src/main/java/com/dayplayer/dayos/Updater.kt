@@ -40,6 +40,33 @@ object Updater {
         } catch (e: Exception) { }
     }
 
+    @Volatile private var lastCheck = 0L
+    @Volatile private var checking = false
+
+    /** Von jedem Bildschirm aufrufbar: höchstens alle 10 Min prüfen, bei neuer Version automatisch installieren. */
+    fun autoCheck(a: Activity) {
+        val p = a.getSharedPreferences("home", Context.MODE_PRIVATE)
+        if (!p.getBoolean("autoUpd", true) || checking || System.currentTimeMillis() - lastCheck < 600_000L) return
+        lastCheck = System.currentTimeMillis(); checking = true
+        Thread {
+            try {
+                val latest = latestCode()
+                if (latest != null && latest > currentCode(a) && p.getLong("askedVer", 0L) != latest) {
+                    p.edit().putLong("askedVer", latest).apply()
+                    a.runOnUiThread {
+                        notify(a, "⬆ DayOS 1.${latest - 1000}", "Neue Version wird installiert …")
+                        Thread {
+                            try {
+                                val f = download(a) {}
+                                a.runOnUiThread { try { install(a, f) } catch (e: Exception) { notify(a, "Update fehlgeschlagen", e.message ?: "?") } }
+                            } catch (e: Exception) { a.runOnUiThread { notify(a, "Update fehlgeschlagen", e.message ?: "?") } }
+                        }.start()
+                    }
+                }
+            } catch (e: Exception) { } finally { checking = false }
+        }.start()
+    }
+
     @Suppress("DEPRECATION")
     fun currentCode(ctx: Context): Long {
         val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)

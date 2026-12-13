@@ -145,6 +145,7 @@ class TradingActivity : Activity() {
         head.addView(exBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(6) })
         head.addView(priceTv); head.addView(chgTv)
         head.addView(TextView(this), LinearLayout.LayoutParams(0, 1, 1f))
+        head.addView(chip("✎", false) { toggleTools() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(6) })
         head.addView(chip("🎨", false) { pickLook() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(6) })
         head.addView(chip("✓ Check", false) { openCheck() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(6) })
         head.addView(chip("ƒx Indikatoren", false) { pickIndicators() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(6) })
@@ -187,6 +188,7 @@ class TradingActivity : Activity() {
         }, LinearLayout.LayoutParams(dp(toolW), WRAP_CONTENT))
         toolCol = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(tcol) }
         body.addView(toolCol, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { rightMargin = dp(6) })
+        if (!prefs.getBoolean("showTools", true)) toolCol.visibility = android.view.View.GONE
 
         chart = ChartView(this)
         chart.magnet = prefs.getBoolean("magnet", true)
@@ -212,16 +214,23 @@ class TradingActivity : Activity() {
         chart.onToolDone = { for ((_, v) in toolBtns) styleChip(v, false) }
         val frame = android.widget.FrameLayout(this)
         frame.addView(chart)
-        // kleiner Knopf zum Verlassen des Vollbilds
-        val exitFs = label(16f, Ui.INK, true).apply {
-            text = "⛶"; gravity = Gravity.CENTER
-            background = Ui.bg(0xCC121922.toInt(), dpf(8f), Ui.LINE)
-            visibility = android.view.View.GONE
-            tag = "exitFs"
-            setOnClickListener { setFull(false) }
+        // Vollbild: schwebende Leiste mit Werkzeugen ein/aus, Indikatoren, Design, Check und Vollbild beenden
+        val fsBar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE; tag = "exitFs"
+            background = Ui.bg(Sheet.GLASS, dpf(12f), Ui.LINE); setPadding(dp(3), dp(3), dp(3), dp(3))
         }
-        frame.addView(exitFs, android.widget.FrameLayout.LayoutParams(dp(40), dp(36)).apply {
-            gravity = Gravity.TOP or Gravity.START; setMargins(dp(4), dp(40), 0, 0)
+        fun fb(t: String, hint: String, click: () -> Unit) = fsBar.addView(label(16f, Ui.INK, true).apply {
+            text = t; gravity = Gravity.CENTER
+            setOnClickListener { click() }
+            setOnLongClickListener { Toast.makeText(this@TradingActivity, hint, Toast.LENGTH_SHORT).show(); true }
+        }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        fb("⛶", "Vollbild beenden") { setFull(false) }
+        fb("✎", "Werkzeugleiste ein/aus") { toggleTools() }
+        fb("ƒx", "Indikatoren") { pickIndicators() }
+        fb("🎨", "Chart-Design") { pickLook() }
+        fb("✓", "Pre-Trade-Check") { openCheck() }
+        frame.addView(fsBar, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START; setMargins(dp(4), 0, 0, 0)
         })
         // ↶ Zurück / ↷ Wiederholen – erscheint, sobald es etwas rückgängig zu machen gibt
         val hist = LinearLayout(this).apply { visibility = android.view.View.GONE }
@@ -263,7 +272,7 @@ class TradingActivity : Activity() {
         full = on
         val vis = if (on) android.view.View.GONE else android.view.View.VISIBLE
         headBox.visibility = vis
-        toolCol.visibility = vis
+        toolCol.visibility = if (prefs.getBoolean(if (on) "fsTools" else "showTools", true)) android.view.View.VISIBLE else android.view.View.GONE
         val content = findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as? android.view.ViewGroup
         content?.getChildAt(0)?.visibility = vis    // DayOS-Leiste oben
         panel.findViewWithTag<android.view.View>("exitFs")?.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
@@ -271,6 +280,14 @@ class TradingActivity : Activity() {
         window.decorView.systemUiVisibility = if (on) (android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
             or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE) else
             (android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+    }
+
+    /** Werkzeugleiste links ein- oder ausblenden (getrennt gemerkt für Vollbild und normal). */
+    private fun toggleTools() {
+        val key = if (full) "fsTools" else "showTools"
+        val on = !prefs.getBoolean(key, true)
+        prefs.edit().putBoolean(key, on).apply()
+        toolCol.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
     }
 
     private fun pickExchange() {

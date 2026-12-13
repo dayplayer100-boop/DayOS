@@ -192,7 +192,7 @@ object Sync {
         con.connectTimeout = 10_000; con.readTimeout = 10_000
         con.setRequestProperty("Content-Type", "application/json")
         con.setRequestProperty("Accept", "application/json")
-        con.setRequestProperty("User-Agent", "DayOS")
+        con.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
         try {
             if (body != null) { con.doOutput = true; con.outputStream.use { it.write(body.toByteArray()) } }
             val rc = con.responseCode

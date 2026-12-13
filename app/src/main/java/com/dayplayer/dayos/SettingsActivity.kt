@@ -76,7 +76,7 @@ class SettingsActivity : Activity() {
         super.onCreate(b)
         prefs = Sys.prefs(this)
         current = b?.getString("sec") ?: "overview"
-        narrow = resources.configuration.screenWidthDp < 600
+        narrow = resources.configuration.smallestScreenWidthDp < 600
         val body = LinearLayout(this).apply { orientation = if (narrow) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
         nav = LinearLayout(this).apply {
             orientation = if (narrow) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL

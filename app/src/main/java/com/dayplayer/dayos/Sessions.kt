@@ -36,6 +36,9 @@ object Sessions {
         return if (n > 1) 0xFFA855F7.toInt() else col          // Überschneidung (z. B. London + NY) = lila
     }
 
+    /** Kurzname der Sitzung(en) zu einem Zeitpunkt, z. B. „London + NY“. */
+    fun short(t: Long): String = ALL.filter { active(it, t) }.joinToString(" + ") { if (it.name == "New York") "NY" else it.name }
+
     private fun dur(ms: Long): String {
         val m = ms / 60_000
         return if (m >= 60) String.format(Locale.GERMANY, "%d:%02d h", m / 60, m % 60) else "$m Min"

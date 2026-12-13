@@ -82,9 +82,9 @@ class TradingActivity : Activity() {
         if (bold) typeface = Typeface.DEFAULT_BOLD
     }
 
-    private fun chip(text: String, on: Boolean, click: () -> Unit) = label(if (narrow) 12.5f else 14f, if (on) Ui.BG else Ui.INK, on).apply {
+    private fun chip(text: String, on: Boolean, click: () -> Unit) = label(if (narrow) 11.5f else 14f, if (on) Ui.BG else Ui.INK, on).apply {
         this.text = text; gravity = Gravity.CENTER
-        setPadding(dp(12), dp(6), dp(12), dp(6))
+        if (narrow) setPadding(dp(8), dp(3), dp(8), dp(3)) else setPadding(dp(12), dp(6), dp(12), dp(6))
         background = Ui.bg(if (on) Ui.ACC else Ui.BG, dpf(8f), if (on) Ui.ACC else Ui.LINE)
         setOnClickListener { click() }
     }
@@ -104,8 +104,8 @@ class TradingActivity : Activity() {
 
     /** Werkzeuge links wie bei TradingView: (Schlüssel, Symbol, Name). */
     /** Handy (schmal): kleinere Werkzeugleiste, weniger Text oben. */
-    private val narrow by lazy { resources.configuration.screenWidthDp < 600 }
-    private val toolW by lazy { if (narrow) 36 else 44 }
+    private val narrow by lazy { resources.configuration.smallestScreenWidthDp < 600 }
+    private val toolW by lazy { if (narrow) 32 else 44 }
 
     private val toolDefs = listOf(
         Triple("", "✛", "Zeiger"), Triple("line", "╱", "Trendlinie"), Triple("hline", "―", "Horizontale"),
@@ -139,25 +139,25 @@ class TradingActivity : Activity() {
             setOnClickListener { if (Api.isCme(ex)) pickCme() else openPicker() }
         }
         exBtn = chip(Api.exLabel(ex) + " ▾", false) { pickExchange() }
-        priceTv = label(22f, Ui.INK, true).apply { setPadding(dp(10), 0, dp(8), 0) }
-        chgTv = label(15f, Ui.INK, true)
+        priceTv = label(if (narrow) 16f else 22f, Ui.INK, true).apply { setPadding(dp(if (narrow) 6 else 10), 0, dp(6), 0) }
+        chgTv = label(if (narrow) 12f else 15f, Ui.INK, true)
         head.addView(home); head.addView(dot); head.addView(symTv)
         head.addView(exBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(6) })
         head.addView(priceTv); head.addView(chgTv)
         head.addView(TextView(this), LinearLayout.LayoutParams(0, 1, 1f))
-        head.addView(chip("✎", false) { toggleTools() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(6) })
-        head.addView(chip("🎨", false) { pickLook() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(6) })
-        head.addView(chip("✓ Check", false) { openCheck() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(6) })
-        head.addView(chip("ƒx Indikatoren", false) { pickIndicators() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(6) })
+        head.addView(chip("✎", false) { toggleTools() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
+        head.addView(chip("🎨", false) { pickLook() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
+        head.addView(chip("✓ Check", false) { openCheck() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
+        head.addView(chip("ƒx Indikatoren", false) { pickIndicators() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
         magBtn = chip("🧲", prefs.getBoolean("magnet", true)) {
             chart.magnet = !chart.magnet; prefs.edit().putBoolean("magnet", chart.magnet).apply(); styleChip(magBtn, chart.magnet)
             Toast.makeText(this, if (chart.magnet) "Magnet an: Punkte rasten an Open/High/Low/Close ein" else "Magnet aus", Toast.LENGTH_SHORT).show()
         }
-        head.addView(magBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(6) })
+        head.addView(magBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
         head.addView(chip("⛶", false) { setFull(true) })
         headBox.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(head) })
         statsTv = label(11f, Ui.MUT).apply { setPadding(dp(4), dp(2), 0, dp(2)) }
-        if (narrow) statsTv.textSize = 10f
+        if (narrow) { statsTv.textSize = 10f; if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) statsTv.visibility = android.view.View.GONE }
         headBox.addView(statsTv)
         tfRow = LinearLayout(this)
         headBox.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tfRow) })
@@ -168,9 +168,9 @@ class TradingActivity : Activity() {
         val body = LinearLayout(this)
         val tcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         for ((key, sym, name) in toolDefs) {
-            val v = label(if (sym.length > 2) 12f else 17f, Ui.INK, true).apply {
+            val v = label(if (sym.length > 2) (if (narrow) 10f else 12f) else (if (narrow) 13f else 17f), Ui.INK, true).apply {
                 text = sym; gravity = Gravity.CENTER
-                setPadding(0, dp(7), 0, dp(7))
+                setPadding(0, dp(if (narrow) 4 else 7), 0, dp(if (narrow) 4 else 7))
                 background = Ui.bg(Ui.BG, dpf(8f), Ui.LINE)
                 setOnClickListener { toggleTool(key) }
                 setOnLongClickListener { Toast.makeText(this@TradingActivity, name, Toast.LENGTH_SHORT).show(); true }
@@ -394,6 +394,11 @@ class TradingActivity : Activity() {
             t("chOhlc", "OHLC-Zeile oben", "Eröffnung, Hoch, Tief, Schluss der aktuellen Kerze")
             t("chWm", "Wasserzeichen", "Coin und Zeiteinheit groß im Hintergrund")
             t("chGrid", "Raster", null)
+            Sheet.section(p, "Chart folgt dem Kurs")
+            Sheet.note(p, "Nach Verschieben/Zoomen springt der Chart von selbst zur aktuellen Kerze zurück (Preisskala wieder automatisch)")
+            val fs = listOf(0, 15, 30, 60, 180)
+            Sheet.chips(p, listOf("Aus", "15 s", "30 s", "1 Min", "3 Min"), fs.indexOf(prefs.getInt("chFollow", 30))) { i -> prefs.edit().putInt("chFollow", fs[i]).apply(); chart.loadLook() }
+            t("chSessLbl", "Sitzungsnamen im Chart", "kleine Beschriftung Asien / London / NY an den Farbfeldern")
             Sheet.section(p, "Bedienung")
             Sheet.note(p, "• Wischen und loslassen = Chart läuft weich nach\n• ⇥ unten rechts = zurück zur aktuellen Kerze\n• Zwei Finger = nur Zeit strecken/stauchen\n• Rechts an der Preisskala ziehen = Preis strecken · Doppeltipp dort = Auto\n• Lange drücken = Fadenkreuz mit OHLC\n• Zeichnen: Finger aufsetzen, mit Lupe hinziehen, loslassen")
         }
@@ -491,7 +496,7 @@ class TradingActivity : Activity() {
             tfRow.addView(chip(k, k == tf) {
                 tf = k; prefs.edit().putString("tf", k).apply()
                 buildTf(); chart.clear(); needFull = true; refreshSoon()
-            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(6) })
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
         }
     }
 

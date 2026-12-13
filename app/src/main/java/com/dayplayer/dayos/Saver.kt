@@ -130,7 +130,7 @@ object Scenes {
 
     fun build(c: Context, id: String): View = when (id) {
         "clock" -> col(c).apply {
-            addView(clockView(c, if (c.resources.configuration.screenWidthDp < 600) 88f else 150f, Sys.prefs(c).getBoolean("saverSec", false)))
+            addView(clockView(c, if (c.resources.configuration.smallestScreenWidthDp < 600) 88f else 150f, Sys.prefs(c).getBoolean("saverSec", false)))
             addView(tv(c, 26f, Ui.MUT, false, dateText()).apply { setPadding(0, c.dp(8), 0, c.dp(14)) })
             val line = ArrayList<String>()
             Feed.ticks["BTC"]?.let { line.add("₿ " + Ui.price(it.first) + "  " + Ui.pct(it.second)) }
@@ -141,7 +141,7 @@ object Scenes {
             val coin = Feed.sparkCoin.ifEmpty { Sys.prefs(c).getString("saverCoin", "BTC") ?: "BTC" }
             val t = Feed.ticks[coin]
             addView(tv(c, 26f, Ui.MUT, false, "$coin / USDT"))
-            addView(tv(c, if (c.resources.configuration.screenWidthDp < 600) 56f else 110f, if ((t?.second ?: 0.0) >= 0) Ui.UP else Ui.DN, true, t?.let { Ui.price(it.first) } ?: "…"))
+            addView(tv(c, if (c.resources.configuration.smallestScreenWidthDp < 600) 56f else 110f, if ((t?.second ?: 0.0) >= 0) Ui.UP else Ui.DN, true, t?.let { Ui.price(it.first) } ?: "…"))
             addView(tv(c, 30f, if ((t?.second ?: 0.0) >= 0) Ui.UP else Ui.DN, false, t?.let { Ui.pct(it.second) + "  in 24 h" } ?: ""))
             if (Feed.spark.size > 2) addView(LineView(c).apply {
                 values = Feed.spark; labels = Feed.sparkLbl
@@ -239,16 +239,16 @@ object Scenes {
     }
 
     fun morningView(c: Context, scroll: Boolean): View {
-        val pad = if (c.resources.configuration.screenWidthDp < 600) 12 else 24
+        val pad = if (c.resources.configuration.smallestScreenWidthDp < 600) 12 else 24
         val root = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(c.dp(pad), c.dp(16), c.dp(pad), c.dp(16)) }
         val head = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
         val hl = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
         hl.addView(tv(c, 30f, Ui.INK, true, greeting() + "!").apply { gravity = Gravity.START })
         hl.addView(tv(c, 17f, Ui.MUT, false, dateText()).apply { gravity = Gravity.START })
         head.addView(hl, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(clockView(c, if (c.resources.configuration.screenWidthDp < 600) 40f else 64f))
+        head.addView(clockView(c, if (c.resources.configuration.smallestScreenWidthDp < 600) 40f else 64f))
         root.addView(head)
-        val narrow = c.resources.configuration.screenWidthDp < 600
+        val narrow = c.resources.configuration.smallestScreenWidthDp < 600
         val row = LinearLayout(c).apply { setPadding(0, c.dp(14), 0, 0); orientation = if (narrow) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
         val left = card(c); left.addView(weatherView(c, false))
         row.addView(left, if (narrow) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = c.dp(12) }

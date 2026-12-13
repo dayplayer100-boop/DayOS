@@ -268,8 +268,18 @@ class ChartView(ctx: Context) : View(ctx) {
         while (l.size > 1500) l.removeAt(0)
         if (added > 0 && offset > 1f) offset += added
         candles = l
+        autoFollow()
         recalc(added > 0)
         invalidate()
+    }
+
+    /** Nach einer Weile ohne Berührung: zurück zur aktuellen Kerze und Preisskala automatisch. */
+    private fun autoFollow() {
+        if (followSec <= 0 || compact) return
+        if (System.currentTimeMillis() - lastUser < followSec * 1000L) return
+        if (tool != null || selected != null || cross != null || pending.isNotEmpty()) return
+        if (abs(offset) > 0.5f) jumpToNow()
+        if (!yAuto) yAuto = true
     }
 
     fun clear() {
@@ -483,7 +493,7 @@ class ChartView(ctx: Context) : View(ctx) {
         val ly = yOf(last)
         fun yr(r: Int) = yOf(heatHi - r * (heatHi - heatLo) / R)
         if (heatSide) {
-            val pw = plotW * if (resources.configuration.screenWidthDp < 600) 0.22f else 0.17f
+            val pw = plotW * if (resources.configuration.smallestScreenWidthDp < 600) 0.22f else 0.17f
             val x0 = plotW - pw
             fillP.color = 0xCC12081F.toInt(); cv.drawRect(x0, 0f, plotW, priceH, fillP)
             // Balken je Preis
@@ -550,6 +560,9 @@ class ChartView(ctx: Context) : View(ctx) {
     var showOhlc = true
     var showSession = true
     var sessionBg = true
+    var sessionLbl = true
+    var followSec = 30
+    private var lastUser = 0L
     private var upC = Ui.UP
     private var dnC = Ui.DN
     private var bgTop = Ui.BG
@@ -571,6 +584,7 @@ class ChartView(ctx: Context) : View(ctx) {
         showWatermark = p.getBoolean("chWm", true); showCountdown = p.getBoolean("chCd", true)
         showGrid = p.getBoolean("chGrid", true); showOhlc = p.getBoolean("chOhlc", true)
         showSession = p.getBoolean("chSess", true); sessionBg = p.getBoolean("chSessBg", true)
+        sessionLbl = p.getBoolean("chSessLbl", true); followSec = p.getInt("chFollow", 30)
         when (theme) {
             1 -> { bgTop = 0xFF000000.toInt(); bgBot = 0xFF000000.toInt(); upC = 0xFF00E676.toInt(); dnC = 0xFFFF1744.toInt(); gridP.color = 0x12FFFFFF }
             2 -> { bgTop = 0xFF0D0726.toInt(); bgBot = 0xFF020108.toInt(); upC = 0xFF00F0FF.toInt(); dnC = 0xFFFF2BD6.toInt(); gridP.color = 0x1CB388FF }
@@ -918,6 +932,7 @@ class ChartView(ctx: Context) : View(ctx) {
     })
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        lastUser = System.currentTimeMillis()
         // 1) Fadenkreuz ziehen
         if (crossDrag) {
             when (e.actionMasked) {
@@ -1358,7 +1373,7 @@ class ChartView(ctx: Context) : View(ctx) {
             cv.drawText("Lade Chart …", dp(10f), dp(24f), txtP)
             return
         }
-        val rW = dp(if (compact) 58f else if (resources.configuration.screenWidthDp < 600) 64f else 80f)
+        val rW = dp(if (compact) 58f else if (resources.configuration.smallestScreenWidthDp < 600) 64f else 80f)
         val bH = dp(18f)
         plotW = W - rW
         plotH = H - bH
@@ -1397,8 +1412,16 @@ class ChartView(ctx: Context) : View(ctx) {
         }
         // Sitzungen als zarte Farbfelder (Asien blau, London grün, New York orange, Überschneidung lila)
         if (sessionBg && !compact && interval() <= 3_600_000L) {
+            var prevC = -1
             for (i in i0..i1) {
                 val sc = Sessions.color(candles[i].t)
+                if (sessionLbl && sc != prevC && sc != 0) {
+                    val nm = Sessions.short(candles[i].t)
+                    lblP.textSize = sp(9f); lblP.textAlign = Paint.Align.LEFT; lblP.color = (0xCC shl 24) or (sc and 0xFFFFFF)
+                    cv.drawText(nm, xOfIdx(i.toFloat()) - cw / 2 + dp(2f), mainH - dp(6f), lblP)
+                    lblP.textSize = sp(10f)
+                }
+                prevC = sc
                 if (sc == 0) continue
                 val xx = xOfIdx(i.toFloat())
                 fillP.color = (0x10 shl 24) or (sc and 0xFFFFFF)

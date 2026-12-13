@@ -315,7 +315,8 @@ class ChartView(ctx: Context) : View(ctx) {
     private fun requestHeavy() { removeCallbacks(heavyRun); postDelayed(heavyRun, 140) }
 
     class Cluster(val price: Double, val strength: Float, val usd: Double)
-    private class HeatRes(val bmp: Bitmap, val lo: Double, val hi: Double, val prof: FloatArray, val clusters: List<Cluster>, val open: DoubleArray)
+    class Seg(val price: Double, val start: Int, val end: Int, val v: Float)
+    private class HeatRes(val bmp: Bitmap, val lo: Double, val hi: Double, val prof: FloatArray, val clusters: List<Cluster>, val open: DoubleArray, val segs: List<Seg>)
 
     private fun runHeavy() {
         calcZones()
@@ -332,7 +333,7 @@ class ChartView(ctx: Context) : View(ctx) {
             post {
                 if (gen != heavyGen) return@post
                 lor = l; lux = x; sk = skr
-                if (h != null) { heatBmp = h.bmp; heatLo = h.lo; heatHi = h.hi; heatProf = h.prof; heatClusters = h.clusters; heatOpen = h.open } else heatBmp = null
+                if (h != null) { heatBmp = h.bmp; heatLo = h.lo; heatHi = h.hi; heatProf = h.prof; heatClusters = h.clusters; heatOpen = h.open; heatSegs = h.segs } else heatBmp = null
                 invalidate()
             }
         }
@@ -362,6 +363,8 @@ class ChartView(ctx: Context) : View(ctx) {
     private var heatHi = 1.0
     private val heatRows = 900
     private var heatOpen = DoubleArray(0)
+    private var heatSegs: List<Seg> = emptyList()
+    private val segP = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.BUTT }
     var heatWinH = 24
         set(v) { field = v; requestHeavy() }
     private val heatBmpP = Paint()     // ohne Filter: scharfe Balken
@@ -425,32 +428,35 @@ class ChartView(ctx: Context) : View(ctx) {
         val heatLo = lo * 0.9; val heatHi = hi * 1.1
         val R = heatRows
         // scharfe waagerechte Balken wie bei CoinGlass: jedes Level eine Zeile, kein Weichzeichnen
-        val g = FloatArray(n * R)
         val rowOpen = DoubleArray(R)
+        for (L in all) {
+            if (L.amt <= 0 || L.end >= 0) continue
+            val r = ((heatHi - L.price) / (heatHi - heatLo) * R).toInt()
+            if (r in 0 until R) rowOpen[r] += L.amt
+        }
+        val bmp = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        // klare Striche: Level je Preiszeile und Startkerze zusammenfassen
+        val segMap = HashMap<Long, DoubleArray>()      // Schlüssel (Zeile, Start) → [Betrag, Ende]
         for (L in all) {
             if (L.amt <= 0) continue
             val r = ((heatHi - L.price) / (heatHi - heatLo) * R).toInt()
             if (r !in 0 until R) continue
-            val e = if (L.end < 0) n - 1 else L.end
-            val a = L.amt.toFloat()
-            for (col in L.start..e) g[r * n + col] += a
-            if (L.end < 0) rowOpen[r] += L.amt
+            val key = r.toLong() * 100000L + L.start
+            val e = (if (L.end < 0) -1 else L.end).toDouble()
+            val cur = segMap[key]
+            if (cur == null) segMap[key] = doubleArrayOf(L.amt, e)
+            else { cur[0] += L.amt; if (e < 0 || (cur[1] >= 0 && e > cur[1])) cur[1] = e }
         }
-        val step = max(1, g.size / 60000)
-        val smp = ArrayList<Float>()
-        var ii = 0
-        while (ii < g.size) { if (g[ii] > 0f) smp.add(g[ii]); ii += step }
-        if (smp.isEmpty()) return null
-        smp.sort()
-        val ref = max(1e-9f, smp[min(smp.size - 1, (smp.size * 0.997).toInt())])
-        val px = IntArray(n * R)
-        for (i in px.indices) {
-            if (g[i] <= 0f) continue
-            val v = min(1.0, Math.pow((g[i] / ref).toDouble(), 0.7) * heatGain)
-            if (v >= heatMin) px[i] = heat(v, pal)
+        val amts = segMap.values.map { it[0] }.sorted()
+        val sref = if (amts.isEmpty()) 1.0 else amts[min(amts.size - 1, (amts.size * 0.995).toInt())]
+        val segs = ArrayList<Seg>()
+        for ((key, v) in segMap) {
+            val f = min(1.0, Math.pow(v[0] / sref, 0.7) * heatGain)
+            if (f < heatMin) continue
+            val r = (key / 100000L).toInt(); val st = (key % 100000L).toInt()
+            segs.add(Seg(heatHi - (r + 0.5) * (heatHi - heatLo) / R, st, v[1].toInt(), f.toFloat()))
         }
-        val bmp = Bitmap.createBitmap(n, R, Bitmap.Config.ARGB_8888)
-        bmp.setPixels(px, 0, n, 0, 0, n, R)
+        segs.sortBy { it.v }
         // Profil (offene Liquidität je Zeile) + größte Liquidation über/unter dem Kurs
         val maxRow = rowOpen.maxOrNull() ?: 0.0
         val prof = FloatArray(R) { r -> if (maxRow > 0) (rowOpen[r] / maxRow).toFloat() else 0f }
@@ -466,7 +472,7 @@ class ChartView(ctx: Context) : View(ctx) {
         val cl = ArrayList<Cluster>()
         if (bu >= 0) cl.add(Cluster(rowPrice(bu), 1f, vu))
         if (bd >= 0) cl.add(Cluster(rowPrice(bd), 1f, vd))
-        return HeatRes(bmp, heatLo, heatHi, prof, cl, rowOpen)
+        return HeatRes(bmp, heatLo, heatHi, prof, cl, rowOpen, segs)
     }
 
     /** Farbschemen: erste Farbe = Hintergrund, letzte = stärkste Liquidation. */
@@ -583,7 +589,8 @@ class ChartView(ctx: Context) : View(ctx) {
         theme = p.getInt("chTheme", 0); candleStyle = p.getInt("chStyle", 0)
         showWatermark = p.getBoolean("chWm", true); showCountdown = p.getBoolean("chCd", true)
         showGrid = p.getBoolean("chGrid", true); showOhlc = p.getBoolean("chOhlc", true)
-        showSession = p.getBoolean("chSess", true); sessionBg = p.getBoolean("chSessBg", true)
+        showSession = false;   // Sitzung steht jetzt oben in der Leiste neben den Zeiteinheiten
+        sessionBg = p.getBoolean("chSessBg", true)
         sessionLbl = p.getBoolean("chSessLbl", true); followSec = p.getInt("chFollow", 30)
         when (theme) {
             1 -> { bgTop = 0xFF000000.toInt(); bgBot = 0xFF000000.toInt(); upC = 0xFF00E676.toInt(); dnC = 0xFFFF1744.toInt(); gridP.color = 0x12FFFFFF }
@@ -1452,12 +1459,21 @@ class ChartView(ctx: Context) : View(ctx) {
 
         // Liq-Heatmap wie bei CoinGlass: dunkler Grund, leuchtende Bänder, nach rechts bis zum Rand verlängert
         val hb = heatBmp
-        if (liqOn && hb != null && hb.width == n) {
-            if (heatBg) { fillP.color = (0xE6 shl 24) or heatStops(heatPal)[0]; cv.drawRect(0f, 0f, plotW, priceH, fillP) }
-            val yT = yOf(heatHi); val yB = yOf(heatLo)
-            cv.drawBitmap(hb, Rect(i0, 0, i1 + 1, hb.height), RectF(xOfIdx(i0.toFloat()) - cw / 2, yT, xOfIdx(i1.toFloat()) + cw / 2, yB), heatBmpP)
-            val xe = xOfIdx((n - 1).toFloat()) + cw / 2
-            if (xe < plotW) cv.drawBitmap(hb, Rect(n - 1, 0, n, hb.height), RectF(xe, yT, plotW, yB), heatBmpP)
+        if (liqOn && hb != null) {
+            if (heatBg) { fillP.color = (0xA0 shl 24) or heatStops(heatPal)[0]; cv.drawRect(0f, 0f, plotW, priceH, fillP) }
+            // klare waagerechte Striche: je stärker, desto heller und etwas dicker; offene laufen bis zum rechten Rand
+            for (sg in heatSegs) {
+                if (sg.end in 0 until i0) continue
+                if (sg.start > i1 + 1) continue
+                val y = yOf(sg.price)
+                if (y < -4 || y > priceH + 4) continue
+                val x0 = max(0f, xOfIdx(sg.start.toFloat()) - cw / 2)
+                val x1 = if (sg.end < 0) plotW else min(plotW, xOfIdx(sg.end.toFloat()))
+                if (x1 <= x0) continue
+                segP.strokeWidth = dp(1.2f) + sg.v * dp(2.3f)
+                segP.color = heat(sg.v.toDouble()) and 0xD8FFFFFF.toInt()
+                cv.drawLine(x0, y, x1, y, segP)
+            }
         }
 
         // Volumen

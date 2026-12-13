@@ -400,9 +400,9 @@ class TradingActivity : Activity() {
             Sheet.section(p, "Darstellung")
             Sheet.chips(p, listOf("Kerzen", "Hohl", "Heikin-Ashi", "Fläche"), prefs.getInt("chStyle", 0)) { i -> prefs.edit().putInt("chStyle", i).apply(); chart.loadLook() }
             Sheet.section(p, "Anzeigen")
-            fun t(k: String, n: String, sub: String?) = Sheet.toggle(p, n, sub, prefs.getBoolean(k, true)) { prefs.edit().putBoolean(k, it).apply(); chart.loadLook() }
+            fun t(k: String, n: String, sub: String?) = Sheet.toggle(p, n, sub, prefs.getBoolean(k, true)) { prefs.edit().putBoolean(k, it).apply(); chart.loadLook(); updSession() }
             t("chCd", "Countdown bis Kerzenschluss", "unter dem Preis rechts")
-            t("chSess", "Aktuelle Sitzung anzeigen", "Asien / London / New York / Wochenende, mit Restzeit")
+            t("chSess", "Aktuelle Sitzung oben anzeigen", "neben den Zeiteinheiten: Asien / London / New York / Wochenende, mit Restzeit")
             t("chSessBg", "Sitzungen im Chart einfärben", "bis 1h-Kerzen: Asien blau, London grün, NY orange, Überschneidung lila")
             t("chOhlc", "OHLC-Zeile oben", "Eröffnung, Hoch, Tief, Schluss der aktuellen Kerze")
             t("chWm", "Wasserzeichen", "Coin und Zeiteinheit groß im Hintergrund")
@@ -585,6 +585,18 @@ class TradingActivity : Activity() {
         prefs.edit().putString("dr_$sel", Drawing.listToJson(chart.drawings)).apply()
     }
 
+    private var sessTv: TextView? = null
+
+    /** Marktphase (Asien/London/NY/Wochenende) oben in der Leiste neben den Zeiteinheiten. */
+    private fun updSession() {
+        val tv = sessTv ?: return
+        if (!prefs.getBoolean("chSess", true)) { tv.visibility = android.view.View.GONE; return }
+        val (t, c) = Sessions.badge()
+        tv.visibility = android.view.View.VISIBLE
+        tv.text = t
+        tv.background = Ui.bg((0x22 shl 24) or (c and 0xFFFFFF), dpf(8f), (0x99 shl 24) or (c and 0xFFFFFF))
+    }
+
     private fun buildTf() {
         tfRow.removeAllViews()
         for (k in tfs.keys) {
@@ -593,6 +605,9 @@ class TradingActivity : Activity() {
                 buildTf(); chart.clear(); needFull = true; refreshSoon()
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
         }
+        sessTv = label(if (narrow) 11f else 13f, Ui.INK).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(4), dp(10), dp(4)) }
+        tfRow.addView(sessTv, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(8) })
+        updSession()
     }
 
     private fun buildList() {
@@ -654,6 +669,7 @@ class TradingActivity : Activity() {
     private fun updMain() {
         symTv.text = if (Api.isCme(ex)) "$sel  ▾" else "$sel/USDT  ▾"
         chart.watermark = (if (Api.isCme(ex)) sel else "$sel/USDT") + " · " + tf
+        updSession()
         val t = ticks[sel] ?: candleTick()
         if (t == null) { priceTv.text = "–"; chgTv.text = ""; statsTv.text = "Lade …"; return }
         val col = if (t.ch >= 0) Ui.UP else Ui.DN

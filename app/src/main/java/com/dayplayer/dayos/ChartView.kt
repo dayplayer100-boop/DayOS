@@ -652,6 +652,23 @@ class ChartView(ctx: Context) : View(ctx) {
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); loadLook() }
 
+    // ---- Drag-Engine: Element-Layout vom PC-Terminal {id:{on,x,y,s}} ----
+    // x/y = Anteil der Bezugsfläche (linke obere Ecke), s = Größe in % (0 = normal; beim Wasserzeichen sp)
+    private fun el(id: String): JSONObject? = layout.optJSONObject(id)
+    private fun elOn(id: String) = el(id)?.optBoolean("on", true) ?: true
+    private fun elS(id: String): Float { val v = el(id)?.optDouble("s", 0.0) ?: 0.0; return if (v > 0) (v / 100.0).toFloat().coerceIn(0.3f, 4f) else 1f }
+    private fun elX(id: String, rw: Float, def: Float): Float = el(id)?.takeIf { it.has("x") }?.let { (it.optDouble("x") * rw).toFloat() } ?: def
+    private fun elY(id: String, rh: Float, def: Float): Float = el(id)?.takeIf { it.has("y") }?.let { (it.optDouble("y") * rh).toFloat() } ?: def
+    /** Element zeichnen: Standard-Ecke (dx,dy) → hingezogene Position (Anteil von rw×rh), skaliert um die Ecke. */
+    private inline fun placed(cv: Canvas, id: String, dx: Float, dy: Float, rw: Float, rh: Float, draw: () -> Unit) {
+        val s = elS(id)
+        cv.save()
+        cv.translate(elX(id, rw, dx) - dx, elY(id, rh, dy) - dy)
+        if (s != 1f) cv.scale(s, s, dx, dy)
+        draw()
+        cv.restore()
+    }
+
     /** Design aus den Einstellungen laden (gilt für alle Charts in DayOS). */
     fun loadLook() {
         val p = context.getSharedPreferences("trading", Context.MODE_PRIVATE)
@@ -1637,13 +1654,13 @@ class ChartView(ctx: Context) : View(ctx) {
             cv.drawText("Lade Chart …", dp(10f), dp(24f), txtP)
             return
         }
-        val rW = dp(if (compact) 58f else if (resources.configuration.smallestScreenWidthDp < 600) 64f else 80f)
+        val rW = if (!elOn("axis") && !elOn("tag")) dp(4f) else dp(if (compact) 58f else if (resources.configuration.smallestScreenWidthDp < 600) 64f else 80f)
         val bH = dp(18f)
         plotW = W - rW
         plotH = H - bH
         val aioOk = showAio && aio != null && aio!!.wave.size == n
-        val osc = showRsi || showQqe || aioOk
-        oscH = if (osc) plotH * (if (aioOk) 0.32f else 0.24f) else 0f
+        val osc = (showRsi || showQqe || aioOk) && elOn("osc")
+        oscH = if (osc) min(plotH * 0.7f, plotH * (if (aioOk) 0.32f else 0.24f) * elS("osc")) else 0f
         mainH = plotH - oscH
         oscTop = mainH + if (osc) dp(4f) else 0f
         priceH = mainH * (if (showVol) 0.84f else 0.97f)
@@ -1695,10 +1712,10 @@ class ChartView(ctx: Context) : View(ctx) {
             var prevC = -1
             for (i in i0..i1) {
                 val sc = Sessions.color(candles[i].t)
-                if (sessionLbl && sc != prevC && sc != 0) {
+                if (sessionLbl && elOn("sess") && sc != prevC && sc != 0) {
                     val nm = Sessions.short(candles[i].t)
-                    lblP.textSize = sp(9f); lblP.textAlign = Paint.Align.LEFT; lblP.color = (0xCC shl 24) or (sc and 0xFFFFFF)
-                    cv.drawText(nm, xOfIdx(i.toFloat()) - cw / 2 + dp(2f), mainH - dp(6f), lblP)
+                    lblP.textSize = sp(9f) * elS("sess"); lblP.textAlign = Paint.Align.LEFT; lblP.color = (0xCC shl 24) or (sc and 0xFFFFFF)
+                    cv.drawText(nm, xOfIdx(i.toFloat()) - cw / 2 + dp(2f), elY("sess", mainH, mainH - dp(6f) - lblP.textSize) + lblP.textSize, lblP)
                     lblP.textSize = sp(10f)
                 }
                 prevC = sc
@@ -1712,12 +1729,15 @@ class ChartView(ctx: Context) : View(ctx) {
         }
         // Raster + Preisachse
         txtP.textAlign = Paint.Align.LEFT
+        val axOn = elOn("axis"); val axX = elX("axis", W, plotW) + 6f
+        txtP.textSize = sp(11f) * elS("axis")
         for (j in 0..5) {
             val v = mn + (mx - mn) * j / 5
             val yy = yOf(v)
             if (showGrid) cv.drawLine(0f, yy, plotW, yy, gridP)
-            cv.drawText(Ui.price(v), plotW + 6f, min(priceH, max(txtP.textSize, yy + txtP.textSize / 3)), txtP)
+            if (axOn) cv.drawText(Ui.price(v), axX, min(priceH, max(txtP.textSize, yy + txtP.textSize / 3)), txtP)
         }
+        txtP.textSize = sp(11f)
         // Zeitachse
         txtP.textAlign = Paint.Align.CENTER
         for (j in 0..4) {
@@ -1894,14 +1914,16 @@ class ChartView(ctx: Context) : View(ctx) {
         drawHiLo(cv)
         cv.restore()
 
-        drawTag(cv, ly, last.c, col, W)
-        if (showCountdown && !compact) countdown()?.let { cd ->
-            val th = dp(16f); val y0 = ly + dp(9f)
+        val tgOn = elOn("tag"); val tgX = elX("tag", W, plotW); val tgS = elS("tag")
+        if (tgOn) drawTag(cv, ly, last.c, col, W, tgX, tgS)
+        if (tgOn && showCountdown && !compact) countdown()?.let { cd ->
+            val th = dp(16f) * tgS; val y0 = ly + dp(9f) * tgS
             if (y0 + th < priceH) {
                 tagP.color = (0xCC shl 24) or (col and 0xFFFFFF)
-                cv.drawRect(plotW + 2f, y0, W, y0 + th, tagP)
-                tagTxtP.textAlign = Paint.Align.LEFT
-                cv.drawText(cd, plotW + 6f, y0 + th / 2 + tagTxtP.textSize / 3, tagTxtP)
+                cv.drawRect(tgX + 2f, y0, tgX + (W - plotW), y0 + th, tagP)
+                tagTxtP.textAlign = Paint.Align.LEFT; tagTxtP.textSize = sp(11f) * tgS
+                cv.drawText(cd, tgX + 6f, y0 + th / 2 + tagTxtP.textSize / 3, tagTxtP)
+                tagTxtP.textSize = sp(11f)
             }
             if (!inLoupe) postInvalidateDelayed(1000)
         }
@@ -1917,7 +1939,7 @@ class ChartView(ctx: Context) : View(ctx) {
             lblP.textAlign = Paint.Align.LEFT
         }
         // OHLC-Zeile der aktuellen Kerze (wie TradingView)
-        if (showOhlc && !compact && cross == null && tool == null) {
+        if (showOhlc && elOn("ohlc") && !compact && cross == null && tool == null) placed(cv, "ohlc", dp(6f), dp(20f), plotW, mainH) {
             val ch = (last.c - last.o) / last.o * 100
             lblP.textAlign = Paint.Align.LEFT; lblP.color = Ui.MUT
             val t = "O ${Ui.price(last.o)}  H ${Ui.price(last.h)}  L ${Ui.price(last.l)}  C ${Ui.price(last.c)}  "
@@ -1934,7 +1956,7 @@ class ChartView(ctx: Context) : View(ctx) {
         if (osc) drawOsc(cv, i0, i1, W)
 
         // Legende / Hinweise
-        if (!compact) {
+        if (!compact && elOn("legend")) placed(cv, "legend", dp(6f), dp(4f), plotW, mainH) {
             lblP.textAlign = Paint.Align.LEFT
             var lx = dp(6f)
             fun leg(t: String, c: Int) { lblP.color = c; cv.drawText(t, lx, dp(14f), lblP); lx += lblP.measureText(t) + dp(10f) }
@@ -1955,7 +1977,7 @@ class ChartView(ctx: Context) : View(ctx) {
             sk?.let { if (showSk) leg("SK ${it.wins}✓ ${it.losses}✗" + if (it.wins + it.losses > 0) " (${it.wins * 100 / (it.wins + it.losses)} %)" else "", 0xFF22C55E.toInt()) }
             if (showLiqLive) { leg("● Long liq.", 0xFFEF4444.toInt()); leg("● Short liq.", 0xFF22C55E.toInt()) }
         }
-        if (aioOk && showDash && !compact) drawDash(cv)
+        if (aioOk && showDash && elOn("dash") && !compact) drawDash(cv)
         tool?.let {
             val name = mapOf("line" to "Trendlinie", "hline" to "Horizontale", "rect" to "Box", "fib" to "Fibonacci",
                 "ext" to "Fib-Extension", "channel" to "Kanal", "abc" to "0-A-B-C", "long" to "Long-Position",
@@ -2187,6 +2209,9 @@ class ChartView(ctx: Context) : View(ctx) {
         for ((k, v) in a.dash) { wK = max(wK, p.measureText(k)); wV = max(wV, p.measureText(v.first)) }
         val w = wK + wV + dp(22f); val h = lh * a.dash.size + dp(8f)
         val x0 = dp(6f); val y0 = mainH - h - dp(4f)
+        cv.save()
+        cv.translate(elX("dash", plotW, x0) - x0, elY("dash", mainH, y0) - y0)
+        elS("dash").let { if (it != 1f) cv.scale(it, it, x0, y0) }
         fillP.color = 0xE60B0F17.toInt()
         cv.drawRoundRect(RectF(x0, y0, x0 + w, y0 + h), dp(6f), dp(6f), fillP)
         a.dash.forEachIndexed { i, (k, v) ->
@@ -2196,6 +2221,7 @@ class ChartView(ctx: Context) : View(ctx) {
             p.color = if (v.second == Ui.MUT) Ui.INK else v.second; p.textAlign = Paint.Align.RIGHT
             cv.drawText(v.first, x0 + w - dp(6f), yy, p)
         }
+        cv.restore()
     }
 
     private fun drawLux(cv: Canvas, r: Lux.Result, n: Int) {
@@ -2242,13 +2268,14 @@ class ChartView(ctx: Context) : View(ctx) {
         cv.drawPath(path, emaP)
     }
 
-    private fun drawTag(cv: Canvas, y: Float, v: Double, color: Int, W: Float) {
+    private fun drawTag(cv: Canvas, y: Float, v: Double, color: Int, W: Float, x0: Float = plotW, s: Float = 1f) {
         if (y < 0 || y > priceH) return
-        val th = dp(18f)
+        val th = dp(18f) * s
         tagP.color = color; tagP.isAntiAlias = true
-        cv.drawRoundRect(plotW + 2f, y - th / 2, W - dp(2f), y + th / 2, dp(5f), dp(5f), tagP)
-        tagTxtP.textAlign = Paint.Align.LEFT
-        cv.drawText(Ui.price(v), plotW + 6f, y + tagTxtP.textSize / 3, tagTxtP)
+        cv.drawRoundRect(x0 + 2f, y - th / 2, x0 + (W - plotW) - dp(2f), y + th / 2, dp(5f), dp(5f), tagP)
+        tagTxtP.textAlign = Paint.Align.LEFT; tagTxtP.textSize = sp(11f) * s
+        cv.drawText(Ui.price(v), x0 + 6f, y + tagTxtP.textSize / 3, tagTxtP)
+        tagTxtP.textSize = sp(11f)
     }
 
     private fun level(cv: Canvas, x0: Float, price: Double, color: Int, label: String) {

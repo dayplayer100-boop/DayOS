@@ -79,6 +79,9 @@
             android:name=".UpdateReceiver"
             android:exported="false" />
         <receiver
+            android:name=".GameInstallReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".AdminReceiver"
             android:exported="true"
             android:permission="android.permission.BIND_DEVICE_ADMIN">

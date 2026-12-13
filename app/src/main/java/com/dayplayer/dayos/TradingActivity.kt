@@ -291,6 +291,12 @@ class TradingActivity : Activity() {
         loadDrawings()
         refreshFav()
         intent.getStringExtra("coin")?.let { c ->
+            if (intent.getStringExtra("ex") == "CME" && Api.cme.containsKey(c)) {
+                if (!Api.isCme(ex)) { prefs.edit().putString("selCrypto", sel).apply() }
+                ex = "CME"; prefs.edit().putString("ex", ex).apply(); exBtn.text = Api.exLabel(ex) + " ▾"
+                main.post { sel = ""; select(c) }
+                return@let
+            }
             if (Api.isCme(ex)) { ex = "Binance"; prefs.edit().putString("ex", ex).apply(); exBtn.text = Api.exLabel(ex) + " ▾" }
             main.post { select(c) }
         }

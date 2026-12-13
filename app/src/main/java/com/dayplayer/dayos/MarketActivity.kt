@@ -113,6 +113,22 @@ class MarketActivity : Activity() {
         c3.addView(ScrollView(this).apply { addView(fundBox) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         cols.addView(c3, lp())
 
+        // Rohstoffe & Indizes (CME-Futures, ca. 10 Min verzögert) – Tippen öffnet den Chart
+        val c4 = card("Rohstoffe & Indizes · CME, ~10 Min verzögert")
+        for ((sym, name) in listOf("GC" to "Gold", "SI" to "Silber", "CL" to "Öl WTI", "ES" to "S&P 500", "NQ" to "Nasdaq 100")) {
+            val r = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5))
+                setOnClickListener { startActivity(android.content.Intent(this@MarketActivity, TradingActivity::class.java).putExtra("coin", sym).putExtra("ex", "CME")) }
+            }
+            r.addView(label(14f, Ui.INK, true).apply { text = name }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            val pv = label(14f, Ui.INK).apply { text = "…" }
+            val cv = label(13f, Ui.MUT, true).apply { setPadding(dp(8), 0, 0, 0) }
+            r.addView(pv); r.addView(cv)
+            cmeViews[sym] = pv to cv
+            c4.addView(r)
+        }
+        cols.addView(c4, lp())
+
         // Verlauf: Open Interest und Funding für BTC und ETH
         val hist = LinearLayout(this).apply { orientation = if (land) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL }
         val hOi = card("Open Interest · letzte ~20 Tage (Binance Futures)")
@@ -164,9 +180,28 @@ class MarketActivity : Activity() {
         }
     }
 
+    private val cmeViews = HashMap<String, Pair<TextView, TextView>>()
+    private var cmeAt = 0L
+
+    private fun loadCme() {
+        if (System.currentTimeMillis() - cmeAt < 60_000) return
+        cmeAt = System.currentTimeMillis()
+        io.execute {
+            for (sym in cmeViews.keys.toList()) {
+                val q = try { Api.cmeQuote(sym) } catch (e: Exception) { null }
+                main.post {
+                    val (pv, cv) = cmeViews[sym] ?: return@post
+                    if (q == null) { pv.text = "–"; return@post }
+                    pv.text = Ui.price(q.first); cv.text = Ui.pct(q.second); cv.setTextColor(if (q.second >= 0) Ui.UP else Ui.DN)
+                }
+            }
+        }
+    }
+
     private var histAt = 0L
 
     private fun load() {
+        loadCme()
         if (System.currentTimeMillis() - histAt > 600_000) { histAt = System.currentTimeMillis(); loadHist() }
         if (busy) return
         busy = true

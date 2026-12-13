@@ -186,6 +186,15 @@ object Api {
         "CL" to "Rohöl WTI · CL / MCL", "NG" to "Erdgas · NG", "6E" to "Euro · 6E / M6E", "ZB" to "US-Anleihe 30J · ZB")
     fun isCme(ex: String) = ex == "CME"
 
+    /** Kurs + Tagesänderung eines CME-Kontrakts (ca. 10 Min verzögert): (Preis, % zum Vortag). */
+    fun cmeQuote(sym: String): Pair<Double, Double> {
+        val m = JSONObject(Net.get("https://query1.finance.yahoo.com/v8/finance/chart/$sym=F?interval=1d&range=5d"))
+            .getJSONObject("chart").getJSONArray("result").getJSONObject(0).getJSONObject("meta")
+        val p = m.getDouble("regularMarketPrice")
+        val prev = m.optDouble("chartPreviousClose", m.optDouble("previousClose", p))
+        return p to if (prev > 0) (p - prev) / prev * 100 else 0.0
+    }
+
     private fun krakenCoin(c: String) = when (c) { "BTC" -> "XBT"; "DOGE" -> "XDG"; else -> c }
 
     private fun yahoo(sym: String, tf: String, small: Boolean): List<Candle> {

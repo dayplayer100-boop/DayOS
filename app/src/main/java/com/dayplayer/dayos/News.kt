@@ -1,0 +1,182 @@
+package com.dayplayer.dayos
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Xml
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONArray
+import org.xmlpull.v1.XmlPullParser
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+
+/** Wirtschaftstermine (Fed, CPI …) und Krypto-Schlagzeilen – kostenlos, ohne Schlüssel. */
+object News {
+    class Ev(val t: Long, val title: String, val country: String, val impact: String, val forecast: String, val previous: String)
+    class Item(val title: String, val link: String, val t: Long)
+
+    @Volatile var events: List<Ev> = emptyList()
+    @Volatile var items: List<Item> = emptyList()
+    @Volatile var evAt = 0L
+    @Volatile var itAt = 0L
+    private val warned = HashSet<String>()
+
+    fun loadEvents(): List<Ev> {
+        val a = JSONArray(Net.get("https://nfs.faireconomy.media/ff_calendar_thisweek.json"))
+        val out = ArrayList<Ev>()
+        for (i in 0 until a.length()) {
+            val o = a.getJSONObject(i)
+            val t = try { java.time.OffsetDateTime.parse(o.getString("date")).toInstant().toEpochMilli() } catch (e: Exception) { continue }
+            out.add(Ev(t, o.optString("title"), o.optString("country"), o.optString("impact"), o.optString("forecast"), o.optString("previous")))
+        }
+        events = out.sortedBy { it.t }; evAt = System.currentTimeMillis()
+        return events
+    }
+
+    fun loadNews(): List<Item> {
+        val xml = Net.get("https://de.cointelegraph.com/rss")
+        val p = Xml.newPullParser()
+        p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        p.setInput(xml.reader())
+        val out = ArrayList<Item>()
+        var inItem = false; var title = ""; var link = ""; var date = ""; var tag = ""
+        val df = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss Z", Locale.ENGLISH)
+        while (p.eventType != XmlPullParser.END_DOCUMENT) {
+            when (p.eventType) {
+                XmlPullParser.START_TAG -> { tag = p.name; if (tag == "item") { inItem = true; title = ""; link = ""; date = "" } }
+                XmlPullParser.TEXT, XmlPullParser.CDSECT -> if (inItem) when (tag) {
+                    "title" -> title += p.text; "link" -> link += p.text.trim(); "pubDate" -> date += p.text
+                }
+                XmlPullParser.END_TAG -> { if (p.name == "item") { inItem = false
+                    out.add(Item(title.trim(), link, try { df.parse(date.trim())?.time ?: 0L } catch (e: Exception) { 0L })) }; tag = "" }
+            }
+            p.nextToken()
+        }
+        items = out.take(40); itAt = System.currentTimeMillis()
+        return items
+    }
+
+    fun impactColor(i: String) = when (i) { "High" -> 0xFFEF4444.toInt(); "Medium" -> 0xFFF59E0B.toInt(); else -> Ui.MUT }
+    fun impactDe(i: String) = when (i) { "High" -> "hoch"; "Medium" -> "mittel"; "Low" -> "gering"; "Holiday" -> "Feiertag"; else -> i }
+
+    /** Vom App-Takt aufgerufen: Termine nachladen und rechtzeitig warnen. */
+    fun tick(ctx: Context, onWarn: (String) -> Unit) {
+        val p = Sys.prefs(ctx)
+        if (!p.getBoolean("calWarn", true)) return
+        if (System.currentTimeMillis() - evAt > 6 * 3_600_000L) { evAt = System.currentTimeMillis(); Thread { try { loadEvents() } catch (e: Exception) { evAt = 0L } }.start(); return }
+        val lead = p.getInt("calWarnMin", 30) * 60_000L
+        val now = System.currentTimeMillis()
+        val onlyUsd = p.getBoolean("calUsd", true)
+        for (e in events) {
+            if (e.impact != "High" || (onlyUsd && e.country != "USD")) continue
+            val d = e.t - now
+            if (d in 1..lead) {
+                val key = "${e.t}${e.title}"
+                if (warned.add(key)) onWarn("📅 In ${d / 60_000 + 1} Min: ${e.country} ${e.title} (hohe Wirkung) – Vorsicht mit neuen Trades")
+            }
+        }
+    }
+}
+
+/** Termine + Schlagzeilen. */
+class NewsActivity : Activity() {
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private lateinit var box: LinearLayout
+    private var tab = 0
+    private val dfDay = SimpleDateFormat("EEEE, d. MMMM", Locale.GERMANY)
+    private val dfTime = SimpleDateFormat("HH:mm", Locale.GERMANY)
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(24)) }
+        setContentView(withTopBar(ScrollView(this).apply { addView(box) }))
+        build(); load()
+    }
+
+    override fun onResume() { super.onResume(); Ui.immersive(this) }
+
+    private fun load() {
+        io.execute {
+            try { News.loadEvents() } catch (e: Exception) { }
+            try { News.loadNews() } catch (e: Exception) { }
+            main.post { if (!isFinishing) build() }
+        }
+    }
+
+    private fun tv(s: Float, c: Int, t: String, bold: Boolean = false) = TextView(this).apply {
+        textSize = s; setTextColor(c); text = t; if (bold) typeface = Typeface.DEFAULT_BOLD
+    }
+
+    private fun build() {
+        box.removeAllViews()
+        box.addView(tv(24f, Ui.INK, "📰 Termine & News", true))
+        val tabs = LinearLayout(this); box.addView(tabs)
+        Sheet.chips(tabs, listOf("📅 Wirtschaftstermine", "🗞 Krypto-Schlagzeilen"), tab) { i -> tab = i; build() }
+        if (tab == 0) events() else news()
+    }
+
+    private fun events() {
+        val p = Sys.prefs(this)
+        val fr = LinearLayout(this); box.addView(fr)
+        Sheet.chips(fr, listOf("Nur USD", "Alle Länder"), if (p.getBoolean("calUsd", true)) 0 else 1) { i -> p.edit().putBoolean("calUsd", i == 0).apply(); build() }
+        val onlyUsd = p.getBoolean("calUsd", true)
+        val l = News.events.filter { (!onlyUsd || it.country == "USD") && it.impact != "Low" }
+        if (l.isEmpty()) { box.addView(tv(15f, Ui.MUT, if (News.evAt == 0L) "Lade …" else "Keine wichtigen Termine diese Woche.")); return }
+        val now = System.currentTimeMillis()
+        l.firstOrNull { it.t > now && it.impact == "High" }?.let { nx ->
+            val m = (nx.t - now) / 60_000
+            box.addView(tv(15f, Ui.BG, "⏳ Nächster wichtiger Termin in " + (if (m >= 60) "${m / 60} h ${m % 60} Min" else "$m Min") + ": ${nx.country} ${nx.title}", true).apply {
+                background = Ui.bg(0xFFEF4444.toInt(), dpf(10f)); setPadding(dp(12), dp(10), dp(12), dp(10))
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8); bottomMargin = dp(4) })
+        }
+        var day = ""
+        for (e in l) {
+            val d = dfDay.format(Date(e.t))
+            if (d != day) { day = d; box.addView(tv(14f, Ui.ACC, d, true).apply { setPadding(0, dp(14), 0, dp(4)) }) }
+            val r = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = Ui.bg(Ui.CARD, dpf(10f)); alpha = if (e.t < now) 0.5f else 1f
+            }
+            r.addView(tv(15f, Ui.INK, dfTime.format(Date(e.t)), true), LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.WRAP_CONTENT))
+            r.addView(tv(12f, Ui.BG, e.country, true).apply { background = Ui.bg(News.impactColor(e.impact), dpf(6f)); setPadding(dp(6), dp(2), dp(6), dp(2)) })
+            val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
+            t.addView(tv(15f, Ui.INK, e.title))
+            t.addView(tv(12f, Ui.MUT, "Wirkung ${News.impactDe(e.impact)}" + (if (e.forecast.isNotEmpty()) " · Prognose ${e.forecast}" else "") + (if (e.previous.isNotEmpty()) " · vorher ${e.previous}" else "")))
+            r.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            box.addView(r, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(5) })
+        }
+        box.addView(tv(11f, Ui.MUT, "Quelle: Forex Factory Wochenkalender. Zeiten in deiner Zeitzone.").apply { setPadding(0, dp(10), 0, 0) })
+    }
+
+    private fun news() {
+        val l = News.items
+        if (l.isEmpty()) { box.addView(tv(15f, Ui.MUT, if (News.itAt == 0L) "Lade …" else "Keine Schlagzeilen.")); return }
+        val now = System.currentTimeMillis()
+        for (n in l) {
+            val ago = if (n.t > 0) { val m = (now - n.t) / 60_000; if (m >= 1440) "vor ${m / 1440} T" else if (m >= 60) "vor ${m / 60} h" else "vor $m Min" } else ""
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)); background = Ui.bg(Ui.CARD, dpf(10f))
+                setOnClickListener {
+                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(n.link))) }
+                    catch (e: Exception) { Toast.makeText(this@NewsActivity, "Kein Browser installiert", Toast.LENGTH_SHORT).show() }
+                }
+            }
+            r.addView(tv(15f, Ui.INK, n.title))
+            r.addView(tv(12f, Ui.MUT, "$ago · Cointelegraph"))
+            box.addView(r, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        }
+    }
+}

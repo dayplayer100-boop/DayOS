@@ -148,6 +148,9 @@ class TradingActivity : Activity() {
         head.addView(exBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(6) })
         head.addView(priceTv); head.addView(chgTv)
         head.addView(TextView(this), LinearLayout.LayoutParams(0, 1, 1f))
+        head.addView(chip("☰", false) { toggleWatch() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
+        head.addView(chip("▶ Replay", false) { if (replayOn) stopReplay() else startReplay() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
+        head.addView(chip("🧩", false) { pickTemplates() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
         head.addView(chip("★", false) { toggleFav() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
         head.addView(chip("✎", false) { toggleTools() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
         head.addView(chip("🎨", false) { pickLook() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
@@ -235,6 +238,9 @@ class TradingActivity : Activity() {
         fb("⛶", "Vollbild beenden") { setFull(false) }
         fb("✎", "Werkzeugleiste ein/aus") { toggleTools() }
         fb("★", "Favoriten-Leiste ein/aus") { toggleFav() }
+        fb("☰", "Watchlist ein/aus") { toggleWatch() }
+        fb("▶", "Replay") { if (replayOn) stopReplay() else startReplay() }
+        fb("🧩", "Vorlagen") { pickTemplates() }
         fb("ƒx", "Indikatoren") { pickIndicators() }
         fb("🎨", "Chart-Design") { pickLook() }
         fb("✓", "Pre-Trade-Check") { openCheck() }
@@ -270,12 +276,19 @@ class TradingActivity : Activity() {
             undoB.alpha = if (u) 1f else 0.35f; redoB.alpha = if (r) 1f else 0.35f
         }
         body.addView(frame, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        buildReplayBar(frame)
+        chart.onSignal = { k, key, t -> signal(k, key, t) }
         panel.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(4) })
         loadDrawings()
         refreshFav()
 
-        // Favoriten-Liste wird nur noch intern für Preise und Alarme genutzt (Auswahl über den Coin-Knopf)
+        // Watchlist rechts (ein-/ausblendbar mit ☰): Kurs, %, Mini-Verlauf 24 h, Funding
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        watchBox = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false; addView(list)
+            visibility = if (prefs.getBoolean("watch", false)) android.view.View.VISIBLE else android.view.View.GONE
+        }
+        body.addView(watchBox, LinearLayout.LayoutParams(dp(if (narrow) 140 else 180), MATCH_PARENT).apply { leftMargin = dp(6) })
 
         root.addView(panel, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         setContentView(withTopBar(root))
@@ -495,6 +508,251 @@ class TradingActivity : Activity() {
         refreshFav()
     }
 
+    // ---------- Zeitrahmen-Ampel ----------
+
+    private var ampelTv: TextView? = null
+    private var ampelAt = 0L
+    private var ampelKey = ""
+    private var ampel: List<Pair<String, Int>> = emptyList()
+
+    private fun loadAmpel() {
+        if (!prefs.getBoolean("ampel", true)) { ampelTv?.visibility = android.view.View.GONE; return }
+        val key = ex + sel
+        if (key == ampelKey && System.currentTimeMillis() - ampelAt < 60_000) return
+        ampelAt = System.currentTimeMillis(); ampelKey = key
+        val e = ex; val s = sel
+        io.execute {
+            val out = ArrayList<Pair<String, Int>>()
+            for (t in listOf("15m", "1h", "4h", "1T", "1W")) {
+                val d = try {
+                    val cs = Api.klinesEx(e, s, t, 120)
+                    if (cs.size < 55) 0 else {
+                        val c = cs.map { it.c }.toDoubleArray()
+                        val e20 = Ind.ema(c, 20); val e50 = Ind.ema(c, 50); val n = c.size - 1
+                        when {
+                            e20[n] > e50[n] && c[n] > e50[n] -> 1
+                            e20[n] < e50[n] && c[n] < e50[n] -> -1
+                            else -> 0
+                        }
+                    }
+                } catch (x: Exception) { 0 }
+                out.add(t to d)
+            }
+            main.post { if (s == sel) { ampel = out; updAmpel() } }
+        }
+    }
+
+    private fun updAmpel() {
+        val tv = ampelTv ?: return
+        if (!prefs.getBoolean("ampel", true) || ampel.isEmpty()) { tv.visibility = if (ampel.isEmpty() && prefs.getBoolean("ampel", true)) android.view.View.VISIBLE else android.view.View.GONE; if (ampel.isEmpty()) tv.text = "Trend …"; return }
+        tv.visibility = android.view.View.VISIBLE
+        val sb = android.text.SpannableStringBuilder()
+        for ((t, d) in ampel) {
+            val st = sb.length
+            sb.append(t).append(if (d > 0) " ▲  " else if (d < 0) " ▼  " else " ■  ")
+            sb.setSpan(android.text.style.ForegroundColorSpan(if (d > 0) Ui.UP else if (d < 0) Ui.DN else Ui.MUT), st, sb.length, 0)
+        }
+        val sum = ampel.sumOf { it.second }
+        val f = when { sum >= 3 -> "Long-lastig"; sum <= -3 -> "Short-lastig"; else -> "gemischt" }
+        val st = sb.length
+        sb.append("→ ").append(f)
+        sb.setSpan(android.text.style.ForegroundColorSpan(if (sum >= 3) Ui.UP else if (sum <= -3) Ui.DN else Ui.ACC), st, sb.length, 0)
+        tv.text = sb
+    }
+
+    // ---------- Watchlist-Seitenleiste ----------
+
+    private lateinit var watchBox: android.view.View
+    private val sparks = HashMap<String, List<Double>>()
+    private val fundings = HashMap<String, Double>()
+    private var watchAt = 0L
+
+    private fun toggleWatch() {
+        val on = !prefs.getBoolean("watch", false)
+        prefs.edit().putBoolean("watch", on).apply()
+        watchBox.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
+        if (on) { watchAt = 0L; loadWatch() }
+    }
+
+    private fun loadWatch() {
+        if (!prefs.getBoolean("watch", false) || System.currentTimeMillis() - watchAt < 300_000) return
+        watchAt = System.currentTimeMillis()
+        val cs = coins.toList()
+        io.execute {
+            for (c in cs) {
+                try { sparks[c] = Api.klines(c, "1h", 24).map { it.c } } catch (e: Exception) { }
+                try { Flow.funding(c)?.let { fundings[c] = it } } catch (e: Exception) { }
+            }
+            main.post { buildList() }
+        }
+    }
+
+    // ---------- Alarme für Signale ----------
+
+    private val notified = HashSet<String>()
+    private var lastBigLiq = System.currentTimeMillis()
+
+    private fun signal(kind: String, key: String, text: String) {
+        val on = when (kind) { "sk" -> prefs.getBoolean("alSk", true); "zone" -> prefs.getBoolean("alZone", false); "liq" -> prefs.getBoolean("alLiq", false); else -> true }
+        if (!on || !notified.add(key)) return
+        Alarms.ring(this)
+        Toast.makeText(this, "🔔 $sel: $text", Toast.LENGTH_LONG).show()
+    }
+
+    private fun checkBigLiq(l: List<Live.LiqEvent>) {
+        val min = prefs.getInt("alLiqMin", 500) * 1000.0
+        for (e in l) if (e.t > lastBigLiq && e.usd >= min) {
+            lastBigLiq = e.t
+            signal("liq", "liq${e.t}${e.price}", "große Liquidation ${Ui.vol(e.usd)} $ (${if (e.longLiq) "Longs" else "Shorts"}) bei ${Ui.price(e.price)}")
+        }
+    }
+
+    // ---------- Replay (Kerze für Kerze üben) ----------
+
+    private var replayOn = false
+    private var replayAll: List<Candle> = emptyList()
+    private var replayK = 0
+    private var replayPlay = false
+    private var replaySpeed = 1
+    private var replayBar: LinearLayout? = null
+    private var replayInfo: TextView? = null
+    private val replayTick = object : Runnable {
+        override fun run() {
+            if (!replayOn || !replayPlay) return
+            replayStep(1)
+            if (replayK >= replayAll.size) { replayPlay = false; updReplay(); return }
+            main.postDelayed(this, 1000L / replaySpeed)
+        }
+    }
+
+    private fun startReplay() {
+        if (chart.candles.size < 100) { Toast.makeText(this, "Zu wenig Kerzen geladen", Toast.LENGTH_SHORT).show(); return }
+        Sheet.open(this, "▶ Replay – Startpunkt", side = false, widthDp = 360) { p, d ->
+            Sheet.note(p, "Der Chart wird zurückgesetzt und läuft dann Kerze für Kerze vorwärts – zum Üben ohne echtes Geld. Die Zukunft ist verdeckt.")
+            val back = listOf(50, 150, 300, 600)
+            Sheet.chips(p, back.map { "vor $it" }, -1) { i ->
+                d.dismiss()
+                replayAll = chart.candles.toList()
+                replayK = (replayAll.size - back[i]).coerceAtLeast(30)
+                replayOn = true; replayPlay = false
+                chart.set(replayAll.subList(0, replayK), tf == "4h" || tf == "1T" || tf == "1W", true)
+                replayBar?.visibility = android.view.View.VISIBLE
+                updReplay()
+            }
+            Sheet.note(p, "Kerzen vor jetzt")
+        }
+    }
+
+    private fun replayStep(d: Int) {
+        replayK = (replayK + d).coerceIn(30, replayAll.size)
+        if (d == 1) chart.merge(replayAll.subList(0, replayK).takeLast(2))
+        else chart.set(replayAll.subList(0, replayK), tf == "4h" || tf == "1T" || tf == "1W", false)
+        updReplay()
+    }
+
+    private fun updReplay() {
+        replayInfo?.text = if (!replayOn) "" else {
+            val left = replayAll.size - replayK
+            "Replay · noch $left Kerzen · ${replaySpeed}× " + if (replayPlay) "▶" else "⏸"
+        }
+    }
+
+    private fun stopReplay() {
+        replayOn = false; replayPlay = false
+        main.removeCallbacks(replayTick)
+        replayBar?.visibility = android.view.View.GONE
+        chart.clear(); needFull = true; loadedKey = ""; refreshSoon()
+    }
+
+    private fun buildReplayBar(frame: android.widget.FrameLayout) {
+        val bar = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; visibility = android.view.View.GONE
+            background = Ui.bg(Sheet.GLASS, dpf(12f), Ui.ACC); setPadding(dp(6), dp(4), dp(6), dp(4))
+        }
+        fun b(t: String, click: () -> Unit) = bar.addView(label(16f, Ui.INK, true).apply {
+            text = t; gravity = Gravity.CENTER; setPadding(dp(10), dp(4), dp(10), dp(4)); setOnClickListener { click() }
+        })
+        b("⏮") { replayPlay = false; replayStep(-10) }
+        b("◀") { replayPlay = false; replayStep(-1) }
+        b("▶ ⏸") { replayPlay = !replayPlay; updReplay(); if (replayPlay) { main.removeCallbacks(replayTick); main.post(replayTick) } }
+        b("▶|") { replayPlay = false; replayStep(1) }
+        b("⏭") { replayPlay = false; replayStep(10) }
+        b("1×/2×/5×") { replaySpeed = when (replaySpeed) { 1 -> 2; 2 -> 5; else -> 1 }; updReplay() }
+        replayInfo = label(12f, Ui.ACC, true).apply { setPadding(dp(8), 0, dp(8), 0) }
+        bar.addView(replayInfo)
+        b("✕") { stopReplay() }
+        replayBar = bar
+        frame.addView(bar, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; setMargins(0, dp(40), 0, 0)
+        })
+    }
+
+    // ---------- Chart-Vorlagen ----------
+
+    private val tplKeys = listOf("ema", "vwap", "lor", "rsi", "qqe", "vol", "zones", "lux", "aio", "sk", "plan", "liq", "book", "liqlive",
+        "hpal", "hmin", "hgain", "hbg", "hside", "hlbl", "hwin", "hl10", "hl25", "hl50", "hl100", "skLen", "skTgt", "skGood", "crv", "tp1",
+        "chTheme", "chStyle", "chCd", "chOhlc", "chWm", "chGrid", "chSessBg", "chSessLbl", "chFollow", "favs", "favBar", "showTools", "tf")
+
+    private fun tplSnapshot(): org.json.JSONObject {
+        val o = org.json.JSONObject()
+        val all = prefs.all
+        for (k in tplKeys) all[k]?.let { v -> o.put(k, org.json.JSONObject().put("t", when (v) { is Boolean -> "b"; is Int -> "i"; is Float -> "f"; is Long -> "l"; else -> "s" }).put("v", v)) }
+        return o
+    }
+
+    private fun tplApply(o: org.json.JSONObject) {
+        val e = prefs.edit()
+        for (k in o.keys()) {
+            val j = o.getJSONObject(k)
+            when (j.getString("t")) {
+                "b" -> e.putBoolean(k, j.getBoolean("v")); "i" -> e.putInt(k, j.getInt("v")); "f" -> e.putFloat(k, j.getDouble("v").toFloat())
+                "l" -> e.putLong(k, j.getLong("v")); else -> e.putString(k, j.getString("v"))
+            }
+        }
+        e.apply()
+        recreate()
+    }
+
+    private fun preset(vararg on: String, extra: Map<String, Any> = emptyMap()): org.json.JSONObject {
+        val o = org.json.JSONObject()
+        for (k in listOf("ema", "vwap", "lor", "rsi", "qqe", "vol", "zones", "lux", "aio", "sk", "plan", "liq", "book", "liqlive"))
+            o.put(k, org.json.JSONObject().put("t", "b").put("v", k in on))
+        for ((k, v) in extra) o.put(k, org.json.JSONObject().put("t", when (v) { is Boolean -> "b"; is Int -> "i"; else -> "s" }).put("v", v))
+        return o
+    }
+
+    private fun pickTemplates() {
+        Sheet.open(this, "🧩 Chart-Vorlagen") { p, d ->
+            Sheet.note(p, "Eine Vorlage merkt sich Indikatoren, Heatmap, SK/Plan, Design, Favoriten und Zeiteinheit. Laden schaltet alles mit einem Tipp um.")
+            Sheet.section(p, "Fertige Vorlagen")
+            Sheet.button(p, "📐 SK-Setup  (SK, Zonen, Plan, EMA)") { d.dismiss(); tplApply(preset("sk", "zones", "plan", "ema", "vol", extra = mapOf("tf" to "15m"))) }
+            Sheet.button(p, "🔥 Heatmap-Scalp  (Liq-Heatmap, Liquidationen, Orderbuch)") { d.dismiss(); tplApply(preset("liq", "liqlive", "book", "vol", extra = mapOf("tf" to "5m"))) }
+            Sheet.button(p, "🧠 AIO-Analyse  (AIO, VWAP, QQE, RSI)") { d.dismiss(); tplApply(preset("aio", "vwap", "qqe", "rsi", "ema", "vol", extra = mapOf("tf" to "1h"))) }
+            Sheet.button(p, "✨ Sauber  (nur Kerzen + Volumen)") { d.dismiss(); tplApply(preset("vol")) }
+            Sheet.section(p, "Eigene Vorlagen")
+            val names = prefs.all.keys.filter { it.startsWith("tpl_") }.map { it.removePrefix("tpl_") }.sorted()
+            if (names.isEmpty()) Sheet.note(p, "Noch keine eigenen Vorlagen.")
+            for (n in names) {
+                val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+                row.addView(label(15f, Ui.INK, true).apply {
+                    text = "▶  $n"; setPadding(dp(10), dp(10), dp(10), dp(10)); background = Ui.bg(0x33000000, dpf(10f), Ui.LINE)
+                    setOnClickListener { d.dismiss(); try { tplApply(org.json.JSONObject(prefs.getString("tpl_$n", "{}") ?: "{}")) } catch (e: Exception) { } }
+                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                row.addView(label(16f, Ui.DN, true).apply { text = "🗑"; setPadding(dp(12), dp(8), dp(8), dp(8)); setOnClickListener { prefs.edit().remove("tpl_$n").apply(); d.dismiss(); pickTemplates() } })
+                p.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(5) })
+            }
+            Sheet.button(p, "💾 Aktuellen Chart als Vorlage speichern …", true) {
+                val ed = EditText(this).apply { hint = "Name, z. B. Mein Morgen-Setup"; setTextColor(Ui.INK); setHintTextColor(Ui.MUT) }
+                AlertDialog.Builder(this, R.style.DayDialog).setTitle("Vorlage speichern").setView(ed)
+                    .setPositiveButton("Speichern") { _, _ ->
+                        val n = ed.text.toString().trim().ifEmpty { "Vorlage ${names.size + 1}" }
+                        prefs.edit().putString("tpl_$n", tplSnapshot().toString()).apply()
+                        Toast.makeText(this, "✓ Vorlage „$n“ gespeichert", Toast.LENGTH_SHORT).show(); d.dismiss()
+                    }.setNegativeButton("Abbrechen", null).show()
+            }
+        }
+    }
+
     // ---------- Favoriten-Leiste (Schnellauswahl für Indikatoren und Werkzeuge) ----------
 
     private val indDefs = listOf(
@@ -616,6 +874,12 @@ class TradingActivity : Activity() {
         sessTv = label(if (narrow) 11f else 13f, Ui.INK).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(4), dp(10), dp(4)) }
         tfRow.addView(sessTv, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(8) })
         updSession()
+        ampelTv = label(if (narrow) 11f else 13f, Ui.INK, true).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(4), dp(10), dp(4)); background = Ui.bg(0x33000000, dpf(8f), Ui.LINE)
+            setOnLongClickListener { Toast.makeText(this@TradingActivity, "Trend je Zeiteinheit: EMA 20 über/unter EMA 50 und Kurs über/unter EMA 50", Toast.LENGTH_LONG).show(); true }
+        }
+        tfRow.addView(ampelTv, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(8) })
+        updAmpel()
     }
 
     private fun buildList() {
@@ -635,6 +899,9 @@ class TradingActivity : Activity() {
             val ch = label(13f, Ui.MUT, true).apply { gravity = Gravity.END }
             l2.addView(v); l2.addView(ch, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             row.addView(l1); row.addView(l2)
+            sparks[c]?.let { sp -> if (sp.size > 2) row.addView(LineView(this).apply { values = sp; color = if (sp.last() >= sp.first()) Ui.UP else Ui.DN },
+                LinearLayout.LayoutParams(MATCH_PARENT, dp(34)).apply { topMargin = dp(3) }) }
+            fundings[c]?.let { f -> row.addView(label(10f, if (f >= 0) Ui.MUT else Ui.UP).apply { text = String.format(java.util.Locale.GERMANY, "Funding %+.4f %%", f) }) }
             row.tag = c
             list.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(6) })
             rows[c] = arrayOf(p, ch, v)
@@ -929,6 +1196,7 @@ class TradingActivity : Activity() {
                 if (s != sel) return@post
                 if (b != null) chart.addBook(b)
                 if (l != null) {
+                    checkBigLiq(l)
                     val t0 = chart.candles.firstOrNull()?.t ?: 0L
                     val seen = HashSet<String>()
                     chart.liqEvents = (chart.liqEvents + l).filter { it.t >= t0 && seen.add("${it.t}_${it.price}") }.takeLast(400)
@@ -938,6 +1206,7 @@ class TradingActivity : Activity() {
     }
 
     private fun refresh() {
+        loadAmpel(); loadWatch()
         loadOi()
         loadAio()
         loadLive()
@@ -977,7 +1246,7 @@ class TradingActivity : Activity() {
                     updRow(c, old); checkAlarms(c, old, tk)
                 }
                 updMain()
-                if (cf != null && s == sel && t == tf && exNow == ex) {
+                if (cf != null && s == sel && t == tf && exNow == ex && !replayOn) {
                     if (exNow != "Binance" && cf.isNotEmpty()) priceTv.text = Ui.price(cf.last().c)
                     if (Api.isCme(exNow) || ticks[s] == null) main.post { updMain() }
                     if (full) {

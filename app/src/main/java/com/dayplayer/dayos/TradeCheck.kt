@@ -124,6 +124,15 @@ object TradeCheck {
             }
             p.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = a.dp(8) })
             upd()
+            Sheet.button(p, "📒 Ins Journal eintragen", true) {
+                val E = num(ent.text.toString()); val S = num(sl.text.toString()); val X = num(crv.text.toString()) ?: 3.0
+                if (E == null || S == null || E == S) { android.widget.Toast.makeText(a, "Erst Einstieg und Stop-Loss eintragen", android.widget.Toast.LENGTH_SHORT).show(); return@button }
+                val long = E > S
+                val tp = if (long) E + (E - S) * X else E - (S - E) * X
+                Journal.add(a, Journal.E(System.currentTimeMillis(), System.currentTimeMillis(), coin, long, E, S, tp,
+                    num(risk.text.toString()) ?: 0.0, boxes.all { it.isChecked }, 0, mutableSetOf(), ""))
+                android.widget.Toast.makeText(a, "✓ Im Journal gespeichert" + if (boxes.all { it.isChecked }) "" else " (Checkliste nicht vollständig)", android.widget.Toast.LENGTH_LONG).show()
+            }
             Sheet.button(p, "✎ Regeln bearbeiten") {
                 val ed = EditText(a).apply {
                     setText(rules.joinToString("\n")); setTextColor(Ui.INK); textSize = 15f; minLines = 6

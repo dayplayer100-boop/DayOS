@@ -336,6 +336,7 @@ class ChartView(ctx: Context) : View(ctx) {
             post {
                 if (gen != heavyGen) return@post
                 lor = l; lux = x; sk = skr
+                checkSignals(cs)
                 if (h != null) { heatBmp = h.bmp; heatLo = h.lo; heatHi = h.hi; heatProf = h.prof; heatClusters = h.clusters; heatOpen = h.open; heatSegs = h.segs } else heatBmp = null
                 invalidate()
             }
@@ -644,6 +645,27 @@ class ChartView(ctx: Context) : View(ctx) {
         val s = left / 1000
         return if (s >= 3600) String.format(Locale.GERMANY, "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60)
         else String.format(Locale.GERMANY, "%02d:%02d", s / 60, s % 60)
+    }
+
+    /** Signale für Alarme: (Art, Schlüssel, Text). Art = "sk" oder "zone". */
+    var onSignal: ((String, String, String) -> Unit)? = null
+
+    private fun checkSignals(cs: List<Candle>) {
+        val n = cs.size
+        if (n < 30 || onSignal == null) return
+        sk?.trades?.lastOrNull()?.let { t ->
+            if (t.iTrig >= n - 2 && t.ok) onSignal?.invoke("sk", "sk${cs[t.iTrig].t}",
+                "SK ${if (t.long) "LONG" else "SHORT"} ✓ an GKL 50 · Einstieg ${Ui.price(t.entry)} · SL ${Ui.price(t.sl)} · Ziel ${Ui.price(t.tp)}")
+        }
+        if (zones) {
+            val k = cs[n - 1]
+            for (o in obs) {
+                val sc = score(o.lo, o.hi, emptyList(), n - 1)
+                if (sc < 3) continue
+                if (k.l <= o.hi && k.h >= o.lo) onSignal?.invoke("zone", "zone${o.idx}${o.lo}",
+                    "Kurs in Zone ${stars(sc)} (${if (o.bull) "Unterstützung" else "Widerstand"}) ${Ui.price(o.lo)} – ${Ui.price(o.hi)}")
+            }
+        }
     }
 
     // ---------- SK-System + Trade-Plan (aus dem AIO) ----------

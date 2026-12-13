@@ -69,6 +69,8 @@ class HomeActivity : Activity() {
         "multi" to ("▦" to "Multi-Chart"),
         "market" to ("🧭" to "Markt"),
         "morning" to ("☕" to "Morgen"),
+        "journal" to ("📒" to "Journal"),
+        "news" to ("📰" to "Termine & News"),
         "console" to ("🎮" to "Konsole"),
         "youtube" to ("▶" to "YouTube")
     )
@@ -268,6 +270,10 @@ class HomeActivity : Activity() {
             if ("split" !in l) l.add(minOf(1, l.size), "split")
             prefs.edit().putBoolean("seenSplit", true).putString("tiles", l.joinToString("|")).apply()
         }
+        if (!prefs.getBoolean("seenJN", false)) {
+            for (id in listOf("journal", "news")) if (id !in l) l.add(minOf(2, l.size), id)
+            prefs.edit().putBoolean("seenJN", true).putString("tiles", l.joinToString("|")).apply()
+        }
         if (!prefs.getBoolean("seenMorning", false)) {
             if ("morning" !in l) l.add(0, "morning")
             prefs.edit().putBoolean("seenMorning", true).putString("tiles", l.joinToString("|")).apply()
@@ -355,6 +361,8 @@ class HomeActivity : Activity() {
             "multi" -> startActivity(Intent(this, MultiChartActivity::class.java))
             "market" -> startActivity(Intent(this, MarketActivity::class.java))
             "morning" -> startActivity(Intent(this, MorningActivity::class.java))
+            "journal" -> startActivity(Intent(this, JournalActivity::class.java))
+            "news" -> startActivity(Intent(this, NewsActivity::class.java))
             "console" -> startConsole()
             "youtube" -> {
                 val i = packageManager.getLaunchIntentForPackage("com.google.android.youtube")

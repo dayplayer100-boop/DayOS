@@ -757,6 +757,23 @@ class SettingsActivity : Activity() {
             }
             row(l, "⏰ $coin/USDT", "bei ${Ui.price(price)} $", x).let { x.layoutParams = LinearLayout.LayoutParams(dp(40), dp(36)) }
         }
+        val sg = card("Signal-Alarme (während der Chart offen ist)")
+        val tp = getSharedPreferences("trading", MODE_PRIVATE)
+        Sheet.toggle(sg, "SK-Signal ✓ an GKL 50", "wenn eine geprüfte SK-Sequenz auslöst (SK-Indikator an)", tp.getBoolean("alSk", true)) { tp.edit().putBoolean("alSk", it).apply() }
+        Sheet.toggle(sg, "Kurs erreicht Zone ★★☆+", "Zonen-Score an", tp.getBoolean("alZone", false)) { tp.edit().putBoolean("alZone", it).apply() }
+        Sheet.toggle(sg, "Große Liquidation", "Liquidationen live an", tp.getBoolean("alLiq", false)) { tp.edit().putBoolean("alLiq", it).apply() }
+        Sheet.note(sg, "Große Liquidation ab")
+        val lm = listOf(100, 250, 500, 1000, 5000)
+        Sheet.chips(sg, listOf("100 T$", "250 T$", "500 T$", "1 Mio $", "5 Mio $"), lm.indexOf(tp.getInt("alLiqMin", 500))) { i -> tp.edit().putInt("alLiqMin", lm[i]).apply() }
+
+        val ca = card("Termine (Fed, CPI, Arbeitsmarkt …)")
+        toggle(ca, "Vor wichtigen Terminen warnen", "hohe Wirkung, mit Ton", "calWarn", true)
+        toggle(ca, "Nur US-Termine", null, "calUsd", true)
+        Sheet.note(ca, "Warnung vorher")
+        val wm = listOf(10, 15, 30, 60)
+        Sheet.chips(ca, wm.map { "$it Min" }, wm.indexOf(prefs.getInt("calWarnMin", 30))) { i -> prefs.edit().putInt("calWarnMin", wm[i]).apply() }
+        button(ca, "📰 Termine & News öffnen") { startActivity(Intent(this, NewsActivity::class.java)) }
+
         val s = card("Signal")
         toggle(s, "Ton", null, "alarmSound", true)
         Sheet.note(s, "Tonart")

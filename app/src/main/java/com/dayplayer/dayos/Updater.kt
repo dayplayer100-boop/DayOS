@@ -129,6 +129,11 @@ class App : Application() {
     private val idle = object : Runnable {
         override fun run() {
             try { checkSaver() } catch (e: Exception) { }
+            try {
+                News.tick(this@App) { msg ->
+                    resumed?.let { act -> Alarms.ring(act); android.widget.Toast.makeText(act, msg, android.widget.Toast.LENGTH_LONG).show() }
+                }
+            } catch (e: Exception) { }
             // Abend/Nacht auch in Chart, Einstellungen usw. pünktlich umschalten
             try { resumed?.let { Sys.applyEvening(it) } } catch (e: Exception) { }
             idleH.postDelayed(this, 10_000)

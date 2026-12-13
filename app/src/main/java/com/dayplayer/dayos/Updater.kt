@@ -20,7 +20,7 @@ import java.util.Locale
 
 /** Updates aus GitHub: github.com/dayplayer100-boop/DayOS → Releases → DayOS.apk + version.txt */
 object Updater {
-    private const val BASE = "https://github.com/dayplayer100-boop/DayOS/releases/latest/download/"
+    const val BASE = "https://github.com/dayplayer100-boop/DayOS/releases/latest/download/"
 
     @Suppress("DEPRECATION")
     fun currentCode(ctx: Context): Long {
@@ -68,6 +68,12 @@ object Updater {
 
     /** Installation starten; Android fragt einmal „Installieren?“. */
     fun install(a: Activity, f: File) {
+        // Handy: Android muss DayOS einmal erlauben, Apps zu installieren
+        if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(a, "Bitte „Apps aus dieser Quelle zulassen“ einschalten und dann Update erneut tippen", Toast.LENGTH_LONG).show()
+            a.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:" + a.packageName)))
+            throw RuntimeException("Installations-Erlaubnis fehlt")
+        }
         val pi = a.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(a.packageName)
@@ -94,7 +100,11 @@ class UpdateReceiver : BroadcastReceiver() {
                 if (conf != null) c.startActivity(conf)
             }
             PackageInstaller.STATUS_SUCCESS -> Toast.makeText(c, "DayOS aktualisiert ✓", Toast.LENGTH_LONG).show()
-            else -> Toast.makeText(c, "Update fehlgeschlagen: " + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "?"), Toast.LENGTH_LONG).show()
+            else -> {
+                Toast.makeText(c, "Update fehlgeschlagen: " + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "?") + " – öffne Download im Browser", Toast.LENGTH_LONG).show()
+                // Ausweg: APK direkt im Browser laden und von Hand installieren
+                try { c.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Updater.BASE + c.getString(R.string.apk_name))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
+            }
         }
     }
 }

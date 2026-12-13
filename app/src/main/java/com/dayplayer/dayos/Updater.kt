@@ -2,6 +2,9 @@ package com.dayplayer.dayos
 
 import android.app.Activity
 import android.app.Application
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -21,6 +24,21 @@ import java.util.Locale
 /** Updates aus GitHub: github.com/dayplayer100-boop/DayOS → Releases → DayOS.apk + version.txt */
 object Updater {
     const val BASE = "https://github.com/dayplayer100-boop/DayOS/releases/latest/download/"
+    private const val CH = "dayos_update"
+
+    /** System-Meldung (erscheint auch außerhalb der App, in der Statusleiste). */
+    fun notify(ctx: Context, title: String, text: String, ongoing: Boolean = false) {
+        try {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
+                NotificationChannel(CH, "DayOS Updates", NotificationManager.IMPORTANCE_HIGH))
+            @Suppress("DEPRECATION")
+            val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, CH) else Notification.Builder(ctx)
+            b.setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(title).setContentText(text).setOngoing(ongoing)
+            nm.notify(42, b.build())
+        } catch (e: Exception) { }
+    }
 
     @Suppress("DEPRECATION")
     fun currentCode(ctx: Context): Long {
@@ -94,12 +112,18 @@ class UpdateReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         when (i.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                Updater.notify(c, "DayOS-Update", "Zum Abschließen auf „Installieren“ tippen")
                 @Suppress("DEPRECATION")
                 val conf = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
                 conf?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 if (conf != null) c.startActivity(conf)
             }
-            PackageInstaller.STATUS_SUCCESS -> Toast.makeText(c, "DayOS aktualisiert ✓", Toast.LENGTH_LONG).show()
+            PackageInstaller.STATUS_SUCCESS -> {
+                Updater.notify(c, "DayOS aktualisiert ✓", "Neustart …")
+                val li = c.packageManager.getLaunchIntentForPackage(c.packageName)
+                li?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                if (li != null) c.startActivity(li)
+            }
             else -> {
                 Toast.makeText(c, "Update fehlgeschlagen: " + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "?") + " – öffne Download im Browser", Toast.LENGTH_LONG).show()
                 // Ausweg: APK direkt im Browser laden und von Hand installieren
@@ -191,6 +215,16 @@ class App : Application() {
                 .putBoolean("zones", true).putBoolean("sk", true).putBoolean("skGood", true).putBoolean("liq", true)
                 .putInt("hpal", 1).putInt("hmin", 15).putInt("hgain", 15).putInt("chTheme", 1).apply()
             hp.edit().putString("saverScenes", "chart").putBoolean("mig1229", true).apply()
+        }
+        // Einheitlicher Chart-Look auf ALLEN Geräten ab diesem Update (Sync hält sie danach zusammen)
+        if (!hp.getBoolean("migUni1", false)) {
+            getSharedPreferences("trading", MODE_PRIVATE).edit()
+                .putInt("chTheme", 1).putInt("chStyle", 0)
+                .putBoolean("chGrid", true).putBoolean("chWm", true)
+                .putBoolean("chCd", true).putBoolean("chOhlc", true)
+                .putInt("hpal", 1).putInt("hmin", 15).putInt("hgain", 15)
+                .apply()
+            hp.edit().putBoolean("migUni1", true).apply()
         }
         Sync.init(this)
         idleH.postDelayed(idle, 10_000)

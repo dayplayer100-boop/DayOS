@@ -625,6 +625,11 @@ class ChartView(ctx: Context) : View(ctx) {
     var sessionBg = true
     var sessionLbl = true
     var followSec = 30
+    var hi24 = 0.0
+        set(v) { field = v; invalidate() }
+    var lo24 = 0.0
+        set(v) { field = v; invalidate() }
+    private var plusRect: RectF? = null
     private var lastUser = 0L
     private var upC = Ui.UP
     private var dnC = Ui.DN
@@ -1056,6 +1061,7 @@ class ChartView(ctx: Context) : View(ctx) {
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
             // Mini-Werkzeugleiste der ausgewählten Zeichnung
             for ((r, act) in tbRects) if (r.contains(e.x, e.y)) { toolbarAction(act); return true }
+            plusRect?.let { if (it.contains(e.x, e.y)) { showQuickAdd(); return true } }
             nowRect?.let { if (it.contains(e.x, e.y)) { jumpToNow(); return true } }
             if (e.x > plotW) { yAuto = true; invalidate(); return true }
             if (tool != null) { addPoint(e.x, e.y); return true }
@@ -1303,6 +1309,53 @@ class ChartView(ctx: Context) : View(ctx) {
     fun clearDrawings() {
         if (drawings.isEmpty()) return
         snapshot(); drawings.clear(); selected = null; onDrawingsChanged?.invoke(); invalidate()
+    }
+
+    /** Schnell-Einfügen am Fadenkreuz: Linie / Long / Short / Alarm auf dem anvisierten Preis. */
+    private fun showQuickAdd() {
+        val c = cross ?: return
+        if (candles.size < 2) return
+        val idx = idxAtX(c.x.coerceIn(0f, plotW)).coerceIn(0, candles.size - 1)
+        val price = priceOfY(c.y.coerceIn(0f, priceH))
+        val t = timeOfIdx(idx)
+        val items = arrayOf("Horizontale Linie", "Long ab hier", "Short ab hier", "Alarm")
+        AlertDialog.Builder(context, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(Ui.price(price))
+            .setItems(items) { _, w ->
+                when (w) {
+                    0 -> finishDrawing(Drawing("hline", mutableListOf(t to price), Drawing.defColor("hline")))
+                    1 -> { val r = price * 0.01; finishDrawing(Drawing("long", mutableListOf(t to price, t to price - r, t to price + 3 * r, timeOfIdx(idx + 30) to price))) }
+                    2 -> { val r = price * 0.01; finishDrawing(Drawing("short", mutableListOf(t to price, t to price + r, t to price - 3 * r, timeOfIdx(idx + 30) to price))) }
+                    3 -> finishDrawing(Drawing("alarm", mutableListOf(t to price), Drawing.defColor("alarm")))
+                }
+                cross = null; plusRect = null; invalidate()
+            }.show()
+    }
+
+    /** Hoch/Tief des sichtbaren Bereichs markieren + 24h-Hoch/Tief als Linien. */
+    private fun drawHiLo(cv: Canvas) {
+        val n = candles.size
+        if (n < 2) return
+        val a0 = max(0, floor(first).toInt())
+        val a1 = min(n - 1, ceil(first + visible).toInt())
+        if (a0 > a1) return
+        var hiI = a0; var loI = a0
+        for (i in a0..a1) { if (candles[i].h > candles[hiI].h) hiI = i; if (candles[i].l < candles[loI].l) loI = i }
+        lblP.textAlign = Paint.Align.CENTER
+        val xh = xOfIdx(hiI.toFloat()).coerceIn(dp(34f), plotW - dp(34f))
+        lblP.color = upC; cv.drawText("▲ " + Ui.price(candles[hiI].h), xh, yOf(candles[hiI].h) - dp(6f), lblP)
+        val xl = xOfIdx(loI.toFloat()).coerceIn(dp(34f), plotW - dp(34f))
+        lblP.color = dnC; cv.drawText("▼ " + Ui.price(candles[loI].l), xl, yOf(candles[loI].l) + dp(14f), lblP)
+        for (pr in listOf(hi24 to "24h H", lo24 to "24h T")) {
+            val price = pr.first
+            if (price <= 0.0) continue
+            val y = yOf(price)
+            if (y < 0f || y > priceH) continue
+            dashP.color = 0xFF60A5FA.toInt()
+            path.reset(); path.moveTo(0f, y); path.lineTo(plotW, y); cv.drawPath(path, dashP)
+            lblP.textAlign = Paint.Align.LEFT; lblP.color = 0xFF60A5FA.toInt()
+            cv.drawText("${pr.second} ${Ui.price(price)}", dp(4f), y - dp(3f), lblP)
+        }
     }
 
     /** Bildschirmpunkte der Anker einer Zeichnung. */
@@ -1567,6 +1620,7 @@ class ChartView(ctx: Context) : View(ctx) {
         val H = height.toFloat()
         val n = candles.size
         if (!inLoupe) tbRects.clear()
+        plusRect = null
         if (n < 2) {
             cv.drawText("Lade Chart …", dp(10f), dp(24f), txtP)
             return
@@ -1809,6 +1863,7 @@ class ChartView(ctx: Context) : View(ctx) {
             cv.drawText("⇥", bx, by + dp(5f), lblP); lblP.textAlign = Paint.Align.LEFT
             nowRect = RectF(bx - dp(22f), by - dp(22f), bx + dp(22f), by + dp(22f))
         }
+        drawHiLo(cv)
         cv.restore()
 
         drawTag(cv, ly, last.c, col, W)
@@ -1907,6 +1962,12 @@ class ChartView(ctx: Context) : View(ctx) {
             path.reset(); path.moveTo(x, 0f); path.lineTo(x, plotH); path.moveTo(0f, y); path.lineTo(plotW, y)
             cv.drawPath(path, dashP)
             drawTag(cv, y, priceOfY(y), Ui.MUT, W)
+            val pr = dp(14f); val pcx = plotW - dp(24f)
+            fillP.color = Ui.ACC; cv.drawCircle(pcx, y, pr, fillP)
+            infoP.color = Ui.BG; infoP.textAlign = Paint.Align.CENTER; infoP.textSize = sp(19f)
+            cv.drawText("+", pcx, y + infoP.textSize / 3, infoP)
+            infoP.textSize = sp(12f); infoP.textAlign = Paint.Align.LEFT; infoP.color = Ui.INK
+            plusRect = RectF(pcx - pr, y - pr, pcx + pr, y + pr)
             val i = idxAtX(x).coerceIn(0, n - 1)
             val k = candles[i]
             val ch = (k.c - k.o) / k.o * 100

@@ -1062,6 +1062,7 @@ class TradingActivity : Activity() {
         priceTv.text = Ui.price(t.p); priceTv.setTextColor(col)
         chgTv.text = Ui.pct(t.ch); chgTv.setTextColor(col)
         statsTv.text = "24h Hoch ${Ui.price(t.h)}   Tief ${Ui.price(t.l)}   Vol ${Ui.vol(t.v)} $"
+        chart.hi24 = t.h; chart.lo24 = t.l
     }
 
     /** Kopfzeile aus den Kerzen, wenn es keinen Binance-Ticker gibt (Kraken-only, CME). */

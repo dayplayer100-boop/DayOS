@@ -790,11 +790,8 @@ class HomeActivity : Activity() {
                 // neue Version: einmal direkt fragen (Tablet und Handy bekommen jede Version gleichzeitig)
                 if (!manual && newer && prefs.getLong("askedVer", 0L) != latest) {
                     prefs.edit().putLong("askedVer", latest!!).apply()
-                    AlertDialog.Builder(this, R.style.DayDialog)
-                        .setTitle("⬆ Neue DayOS-Version 1.${latest - 1000}")
-                        .setMessage("Jetzt installieren? Dauert ca. 20 Sekunden.")
-                        .setPositiveButton("Installieren") { _, _ -> runUpdate() }
-                        .setNegativeButton("Später", null).show()
+                    Updater.notify(this, "⬆ DayOS 1.${latest - 1000}", "Neue Version wird installiert …")
+                    runUpdate()
                 }
                 if (manual) {
                     when {

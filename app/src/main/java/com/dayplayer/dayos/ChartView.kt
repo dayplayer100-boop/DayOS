@@ -652,6 +652,17 @@ class ChartView(ctx: Context) : View(ctx) {
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); loadLook() }
 
+    /** Maus: Rad = zoomen, Rad seitlich = in der Zeit scrollen. */
+    override fun onGenericMotionEvent(e: MotionEvent): Boolean {
+        if (e.isFromSource(android.view.InputDevice.SOURCE_CLASS_POINTER) && e.actionMasked == MotionEvent.ACTION_SCROLL && candles.size > 1) {
+            val v = e.getAxisValue(MotionEvent.AXIS_VSCROLL); val h = e.getAxisValue(MotionEvent.AXIS_HSCROLL)
+            if (v != 0f) visible = (visible * (if (v > 0) 0.85f else 1.18f)).coerceIn(15f, max(15f, candles.size.toFloat()))
+            if (h != 0f) offset += h * visible * 0.1f
+            lastUser = System.currentTimeMillis(); invalidate(); return true
+        }
+        return super.onGenericMotionEvent(e)
+    }
+
     /** Chart-Maße fürs PC-Terminal merken (pixelgenaue Vorschau); nur Vollchart, nicht synchronisiert. */
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)

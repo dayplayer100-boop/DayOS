@@ -184,6 +184,35 @@ class App : Application() {
     /** Merkt jede Berührung, damit der Bildschirmschoner weiß, wie lange niemand getippt hat. */
     private class TouchSpy(val d: android.view.Window.Callback) : android.view.Window.Callback by d {
         override fun dispatchTouchEvent(e: android.view.MotionEvent?): Boolean { touched(); return d.dispatchTouchEvent(e) }
+        override fun dispatchGenericMotionEvent(e: android.view.MotionEvent?): Boolean { touched(); return d.dispatchGenericMotionEvent(e) }
+        /** Controller: A = Antippen (lange halten = langes Drücken), B = Zurück. */
+        override fun dispatchKeyEvent(e: android.view.KeyEvent?): Boolean {
+            touched()
+            if (e != null) {
+                val to = when (e.keyCode) {
+                    android.view.KeyEvent.KEYCODE_BUTTON_A -> android.view.KeyEvent.KEYCODE_DPAD_CENTER
+                    android.view.KeyEvent.KEYCODE_BUTTON_B -> android.view.KeyEvent.KEYCODE_BACK
+                    else -> 0
+                }
+                if (to != 0) return d.dispatchKeyEvent(android.view.KeyEvent(e.downTime, e.eventTime, e.action, to, e.repeatCount, e.metaState, e.deviceId, e.scanCode, e.flags, e.source))
+            }
+            return d.dispatchKeyEvent(e)
+        }
+    }
+
+    /** Sichtbarer Fokus-Rahmen, sobald mit Controller/Tastatur gesteuert wird (nicht bei Touch). */
+    private val ringed = java.util.WeakHashMap<android.view.View, Boolean>()
+    private fun focusRing(a: android.app.Activity) {
+        val dp = a.resources.displayMetrics.density
+        a.window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
+            if (old != null && ringed.remove(old) != null) old.foreground = null
+            if (new != null && !new.isInTouchMode && new !is android.widget.EditText && new.foreground == null) {
+                new.foreground = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 14 * dp; setStroke((3 * dp).toInt(), Ui.ACC); setColor(0x22FFFFFF)
+                }
+                ringed[new] = true
+            }
+        }
     }
 
     private val idleH = android.os.Handler(android.os.Looper.getMainLooper())
@@ -226,7 +255,7 @@ class App : Application() {
             override fun onActivityResumed(a: android.app.Activity) {
                 resumed = a; touched()
                 val cb = a.window.callback
-                if (cb != null && cb !is TouchSpy) a.window.callback = TouchSpy(cb)
+                if (cb != null && cb !is TouchSpy) { a.window.callback = TouchSpy(cb); try { focusRing(a) } catch (e: Exception) { } }
             }
             override fun onActivityPaused(a: android.app.Activity) { if (resumed === a) resumed = null }
             override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}

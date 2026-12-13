@@ -63,6 +63,9 @@
             android:name=".NewsActivity"
             android:exported="false" />
         <activity
+            android:name=".ScannerActivity"
+            android:exported="false" />
+        <activity
             android:name=".ScreensaverActivity"
             android:exported="false"
             android:excludeFromRecents="true"

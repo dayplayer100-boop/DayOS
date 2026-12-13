@@ -437,6 +437,7 @@ class SettingsActivity : Activity() {
             prefs.edit().putInt("clockSize", it + 30).apply()
         }
         toggle(c, "BTC-Preis unter der Uhr", null, "homeBtc", true)
+        toggle(c, "Dashboard-Leiste", "BTC 24 h, Trend, nächster Termin, Journal, Sitzung", "dash", true)
         toggle(c, "Sekunden anzeigen", null, "clockSec", false)
 
         val k = card("Kacheln")

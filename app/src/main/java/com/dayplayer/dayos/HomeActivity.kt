@@ -71,6 +71,7 @@ class HomeActivity : Activity() {
         "morning" to ("☕" to "Morgen"),
         "journal" to ("📒" to "Journal"),
         "news" to ("📰" to "Termine & News"),
+        "scanner" to ("🔍" to "Scanner"),
         "console" to ("🎮" to "Konsole"),
         "youtube" to ("▶" to "YouTube")
     )
@@ -87,6 +88,7 @@ class HomeActivity : Activity() {
             checkNight(); checkPower(); updateEvening()
             checkAlarms()
             heatGuard(); burnIn()
+            try { updDash() } catch (e: Exception) { }
             if (prefs.getBoolean("autoUpd", true) && System.currentTimeMillis() - lastUpdCheck > 3600_000L) checkUpdate(false)
             main.postDelayed(this, 15_000)
         }
@@ -164,6 +166,7 @@ class HomeActivity : Activity() {
             setPadding(0, dp(6), 0, dp(12))
         }
         root.addView(clock); root.addView(date); root.addView(btc)
+        buildDash(root)
 
         grid = GridLayout(this).apply { columnCount = if (land) 4 else 3 }
         val sc = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(grid) }
@@ -260,6 +263,99 @@ class HomeActivity : Activity() {
             .show()
     }
 
+    // ---------- Dashboard auf der Startseite ----------
+
+    private var dashRow: LinearLayout? = null
+    private var dashBtcLine: LineView? = null
+    private var dashBtcTv: TextView? = null
+    private var dashTrendTv: TextView? = null
+    private var dashEvTv: TextView? = null
+    private var dashJnTv: TextView? = null
+    private var dashSessTv: TextView? = null
+    private var dashAt = 0L
+
+    private fun dashCard(title: String, click: (() -> Unit)?): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = Ui.bg(Ui.CARD, dpf(14f), Ui.LINE, 2)
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        addView(TextView(this@HomeActivity).apply { text = title; textSize = 12f; setTextColor(Ui.MUT) })
+        if (click != null) setOnClickListener { click() }
+    }
+
+    private fun buildDash(root: LinearLayout) {
+        val row = LinearLayout(this)
+        val hs = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) }
+        val w = dp(if (resources.configuration.smallestScreenWidthDp < 600) 170 else 200)
+        fun add(v: View) = row.addView(v, LinearLayout.LayoutParams(w, dp(96)).apply { marginEnd = dp(8) })
+        val c1 = dashCard("₿ BTC · 24 h") { openBuiltIn("chart") }
+        dashBtcTv = TextView(this).apply { textSize = 15f; setTextColor(Ui.INK); typeface = Typeface.DEFAULT_BOLD }
+        dashBtcLine = LineView(this)
+        c1.addView(dashBtcTv); c1.addView(dashBtcLine, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)); add(c1)
+        val c2 = dashCard("🧭 Trend BTC") { openBuiltIn("chart") }
+        dashTrendTv = TextView(this).apply { textSize = 14f; setTextColor(Ui.INK) }; c2.addView(dashTrendTv); add(c2)
+        val c3 = dashCard("📅 Nächster Termin") { startActivity(Intent(this, NewsActivity::class.java)) }
+        dashEvTv = TextView(this).apply { textSize = 13f; setTextColor(Ui.INK); maxLines = 3 }; c3.addView(dashEvTv); add(c3)
+        val c4 = dashCard("📒 Journal") { startActivity(Intent(this, JournalActivity::class.java)) }
+        dashJnTv = TextView(this).apply { textSize = 13f; setTextColor(Ui.INK) }; c4.addView(dashJnTv); add(c4)
+        val c5 = dashCard("🌍 Sitzung", null)
+        dashSessTv = TextView(this).apply { textSize = 13f; setTextColor(Ui.INK); maxLines = 3 }; c5.addView(dashSessTv); add(c5)
+        root.addView(hs, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        dashRow = row
+        hs.visibility = if (prefs.getBoolean("dash", true)) View.VISIBLE else View.GONE
+        hs.tag = "dashBox"
+    }
+
+    private fun updDash() {
+        if (dashRow == null || !prefs.getBoolean("dash", true)) return
+        // schnell: Sitzung, Journal, Termin
+        dashSessTv?.text = Sessions.badge().first
+        val j = Journal.load(this)
+        val done = j.filter { it.status == 1 || it.status == -1 || it.status == 2 }
+        val w = done.count { it.status == 1 }; val l = done.count { it.status == -1 }
+        dashJnTv?.text = if (j.isEmpty()) "Noch keine Trades.\nIm Chart: ✓ Check → Journal" else
+            "${j.size} Trades · " + (if (w + l > 0) "${w * 100 / (w + l)} % Treffer" else "–") + "\n" +
+            String.format(java.util.Locale.GERMANY, "%+.1f R", done.sumOf { it.r }) + " · ${j.count { it.status == 0 }} offen"
+        val now = System.currentTimeMillis()
+        val ev = News.events.firstOrNull { it.t > now && it.impact == "High" && it.country == "USD" }
+        dashEvTv?.text = if (ev == null) (if (News.evAt == 0L) "Lade …" else "Keine wichtigen US-Termine") else {
+            val m = (ev.t - now) / 60_000
+            (if (m >= 1440) "in ${m / 1440} T ${m % 1440 / 60} h" else if (m >= 60) "in ${m / 60} h ${m % 60} Min" else "in $m Min") + "\n" + ev.title
+        }
+        if (News.evAt == 0L) { News.evAt = 1L; io.execute { try { News.loadEvents() } catch (e: Exception) { News.evAt = 0L } } }
+        // langsam: Kurs-Verlauf und Trend (alle 5 Minuten)
+        if (now - dashAt < 300_000) return
+        dashAt = now
+        io.execute {
+            val k = try { Api.klines("BTC", "1h", 24) } catch (e: Exception) { emptyList() }
+            val tr = ArrayList<Pair<String, Int>>()
+            for (t in listOf("15m", "1h", "4h", "1T", "1W")) try {
+                val cs = Api.klinesEx("Binance", "BTC", t, 120).map { it.c }.toDoubleArray()
+                val e20 = Ind.ema(cs, 20); val e50 = Ind.ema(cs, 50); val n = cs.size - 1
+                tr.add(t to if (e20[n] > e50[n] && cs[n] > e50[n]) 1 else if (e20[n] < e50[n] && cs[n] < e50[n]) -1 else 0)
+            } catch (e: Exception) { }
+            main.post {
+                if (k.size > 2) {
+                    dashBtcLine?.values = k.map { it.c }
+                    dashBtcLine?.color = if (k.last().c >= k.first().c) Ui.UP else Ui.DN
+                    val ch = (k.last().c - k.first().c) / k.first().c * 100
+                    dashBtcTv?.text = Ui.price(k.last().c) + "  " + Ui.pct(ch)
+                    dashBtcTv?.setTextColor(if (ch >= 0) Ui.UP else Ui.DN)
+                }
+                if (tr.isNotEmpty()) {
+                    val sb = android.text.SpannableStringBuilder()
+                    for ((t, d) in tr) {
+                        val st = sb.length
+                        sb.append(t).append(if (d > 0) " ▲  " else if (d < 0) " ▼  " else " ■  ")
+                        sb.setSpan(android.text.style.ForegroundColorSpan(if (d > 0) Ui.UP else if (d < 0) Ui.DN else Ui.MUT), st, sb.length, 0)
+                    }
+                    val s = tr.sumOf { it.second }
+                    sb.append("\n").append(when { s >= 3 -> "Long-lastig"; s <= -3 -> "Short-lastig"; else -> "gemischt" })
+                    dashTrendTv?.text = sb
+                }
+            }
+        }
+    }
+
     // ---------- Kacheln ----------
 
     private fun tileIds(): MutableList<String> {
@@ -269,6 +365,10 @@ class HomeActivity : Activity() {
         if (!prefs.getBoolean("seenSplit", false)) {
             if ("split" !in l) l.add(minOf(1, l.size), "split")
             prefs.edit().putBoolean("seenSplit", true).putString("tiles", l.joinToString("|")).apply()
+        }
+        if (!prefs.getBoolean("seenScan", false)) {
+            if ("scanner" !in l) l.add(minOf(3, l.size), "scanner")
+            prefs.edit().putBoolean("seenScan", true).putString("tiles", l.joinToString("|")).apply()
         }
         if (!prefs.getBoolean("seenJN", false)) {
             for (id in listOf("journal", "news")) if (id !in l) l.add(minOf(2, l.size), id)
@@ -363,6 +463,7 @@ class HomeActivity : Activity() {
             "morning" -> startActivity(Intent(this, MorningActivity::class.java))
             "journal" -> startActivity(Intent(this, JournalActivity::class.java))
             "news" -> startActivity(Intent(this, NewsActivity::class.java))
+            "scanner" -> startActivity(Intent(this, ScannerActivity::class.java))
             "console" -> startConsole()
             "youtube" -> {
                 val i = packageManager.getLaunchIntentForPackage("com.google.android.youtube")
@@ -624,6 +725,7 @@ class HomeActivity : Activity() {
         val f = if (prefs.getBoolean("clockSec", false)) "HH:mm:ss" else "HH:mm"
         clock.format24Hour = f; clock.format12Hour = f
         btc.visibility = if (prefs.getBoolean("homeBtc", true)) View.VISIBLE else View.GONE
+        homeRoot.findViewWithTag<View>("dashBox")?.visibility = if (prefs.getBoolean("dash", true)) View.VISIBLE else View.GONE
         isNight = !nightWanted(); checkNight()
         checkPower()
     }

@@ -26,6 +26,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.math.max
 
 class TradingActivity : Activity() {
@@ -150,6 +151,8 @@ class TradingActivity : Activity() {
         head.addView(TextView(this), LinearLayout.LayoutParams(0, 1, 1f))
         head.addView(chip("☰", false) { toggleWatch() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
         head.addView(chip("▶ Replay", false) { if (replayOn) stopReplay() else startReplay() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
+        head.addView(chip("🧪", false) { openBacktest() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
+        head.addView(chip("🔍", false) { startActivity(android.content.Intent(this, ScannerActivity::class.java)) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
         head.addView(chip("🧩", false) { pickTemplates() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
         head.addView(chip("★", false) { toggleFav() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
         head.addView(chip("✎", false) { toggleTools() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
@@ -214,6 +217,8 @@ class TradingActivity : Activity() {
         chart.showLux = prefs.getBoolean("lux", false)
         chart.showAio = prefs.getBoolean("aio", false)
         chart.showBook = prefs.getBoolean("book", false)
+        chart.showWalls = prefs.getBoolean("walls", true)
+        chart.showSf = prefs.getBoolean("sf", false)
         chart.setSk(prefs.getInt("skLen", 10), prefs.getFloat("skTgt", 0.618f).toDouble(), prefs.getBoolean("skGood", true))
         chart.showSk = prefs.getBoolean("sk", false)
         chart.showPlan = prefs.getBoolean("plan", false)
@@ -241,6 +246,7 @@ class TradingActivity : Activity() {
         fb("☰", "Watchlist ein/aus") { toggleWatch() }
         fb("▶", "Replay") { if (replayOn) stopReplay() else startReplay() }
         fb("🧩", "Vorlagen") { pickTemplates() }
+        fb("🧪", "Backtest") { openBacktest() }
         fb("ƒx", "Indikatoren") { pickIndicators() }
         fb("🎨", "Chart-Design") { pickLook() }
         fb("✓", "Pre-Trade-Check") { openCheck() }
@@ -281,6 +287,10 @@ class TradingActivity : Activity() {
         panel.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(4) })
         loadDrawings()
         refreshFav()
+        intent.getStringExtra("coin")?.let { c ->
+            if (Api.isCme(ex)) { ex = "Binance"; prefs.edit().putString("ex", ex).apply(); exBtn.text = Api.exLabel(ex) + " ▾" }
+            main.post { select(c) }
+        }
 
         // Watchlist rechts (ein-/ausblendbar mit ☰): Kurs, %, Mini-Verlauf 24 h, Funding
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -408,7 +418,10 @@ class TradingActivity : Activity() {
             heatBox.visibility = if (chart.liqOn) android.view.View.VISIBLE else android.view.View.GONE
             p.addView(heatBox)
             heatControls(heatBox)
-            t("book", "Orderbuch-Heatmap live", "Binance Futures, wächst ab Öffnen") { on -> chart.showBook = on; liveBook = 0L; loadLive() }
+            t("book", "Orderbuch-Heatmap live", "Binance + OKX + Bybit, mit großen Wänden 🧱") { on -> chart.showBook = on; liveBook = 0L; loadLive() }
+            Sheet.toggle(p, "   Alle 3 Börsen zusammen", "aus = nur Binance", prefs.getBoolean("bookMulti", true)) { prefs.edit().putBoolean("bookMulti", it).apply(); liveBook = 0L; loadLive() }
+            Sheet.toggle(p, "   Große Wände als Linien", null, prefs.getBoolean("walls", true)) { prefs.edit().putBoolean("walls", it).apply(); chart.showWalls = it; chart.invalidate() }
+            t("sf", "Spot gegen Futures (CVD)", "wer kauft gerade: Spot blau, Futures orange (Binance)") { on -> chart.showSf = on; sfAt = 0L; loadSf() }
             t("liqlive", "Liquidationen live", "echte Daten von OKX · rot = Longs, grün = Shorts") { on -> chart.showLiqLive = on; liveLiq = 0L; loadLive() }
         }
     }
@@ -687,9 +700,70 @@ class TradingActivity : Activity() {
         })
     }
 
+    // ---------- Backtest auf Knopfdruck (SK-Sequenzen) ----------
+
+    private class Bt(val len: Int, val tgt: Double, val trades: Int, val wins: Int, val losses: Int, val sumR: Double, val maxDd: Double, val curve: List<Double>)
+
+    private fun btRun(cs: List<Candle>, len: Int, tgt: Double): Bt {
+        val r = Sk.compute(cs, len, 0.4, tgt, true)
+        var acc = 0.0; var peak = 0.0; var dd = 0.0; var w = 0; var l = 0
+        val curve = arrayListOf(0.0)
+        for (t in r.trades) {
+            if (t.result == 0) continue
+            val risk = abs(t.entry - t.sl).coerceAtLeast(1e-12)
+            val rr = when (t.result) { 1 -> abs(t.tp - t.entry) / risk; -1 -> -1.0; else -> {
+                val ex = cs.getOrNull(t.iEnd)?.c ?: t.entry; (if (t.long) ex - t.entry else t.entry - ex) / risk } }
+            if (t.result == 1) w++ else if (t.result == -1) l++
+            acc += rr; curve.add(acc); peak = max(peak, acc); dd = max(dd, peak - acc)
+        }
+        return Bt(len, tgt, curve.size - 1, w, l, acc, dd, curve)
+    }
+
+    private fun openBacktest() {
+        val cs = chart.candles.toList()
+        if (cs.size < 200) { Toast.makeText(this, "Zu wenig Kerzen geladen", Toast.LENGTH_SHORT).show(); return }
+        Toast.makeText(this, "Backtest läuft …", Toast.LENGTH_SHORT).show()
+        val curLen = prefs.getInt("skLen", 10); val curTgt = prefs.getFloat("skTgt", 0.618f).toDouble()
+        io.execute {
+            val res = ArrayList<Bt>()
+            for (len in listOf(5, 10, 15, 20)) for (tg in listOf(0.618, 0.786, 1.0, 1.618)) try { res.add(btRun(cs, len, tg)) } catch (e: Exception) { }
+            main.post { if (!isFinishing) showBacktest(res, curLen, curTgt, cs.size) }
+        }
+    }
+
+    private fun showBacktest(res: List<Bt>, curLen: Int, curTgt: Double, n: Int) {
+        fun f(v: Double) = String.format(java.util.Locale.GERMANY, "%.3f", v).trimEnd('0').trimEnd(',')
+        val cur = res.firstOrNull { it.len == curLen && abs(it.tgt - curTgt) < 1e-6 }
+        Sheet.open(this, "🧪 Backtest · $sel $tf", widthDp = 440) { p, d ->
+            Sheet.note(p, "SK-Sequenzen (nur geprüfte) auf den letzten $n Kerzen. CVD aus Kerzen geschätzt. Vergangene Ergebnisse sind keine Garantie.")
+            if (cur != null) {
+                Sheet.section(p, "Deine Einstellung · Swing $curLen · Ziel ${f(curTgt)}")
+                val hit = if (cur.wins + cur.losses > 0) cur.wins * 100 / (cur.wins + cur.losses) else 0
+                p.addView(label(16f, if (cur.sumR >= 0) Ui.UP else Ui.DN, true).apply {
+                    text = "${cur.trades} Trades · $hit % Treffer · " + String.format(java.util.Locale.GERMANY, "%+.1f R · max. Rückgang %.1f R", cur.sumR, cur.maxDd)
+                })
+                if (cur.curve.size > 2) p.addView(LineView(this).apply { values = cur.curve; color = if (cur.sumR >= 0) Ui.UP else Ui.DN }, LinearLayout.LayoutParams(MATCH_PARENT, dp(120)))
+            }
+            Sheet.section(p, "Alle Varianten (beste oben) – antippen zum Übernehmen")
+            for (b in res.sortedByDescending { it.sumR }) {
+                val hit = if (b.wins + b.losses > 0) b.wins * 100 / (b.wins + b.losses) else 0
+                val isCur = b.len == curLen && abs(b.tgt - curTgt) < 1e-6
+                p.addView(label(14f, if (b.sumR >= 0) Ui.INK else Ui.MUT, isCur).apply {
+                    text = (if (isCur) "▶ " else "") + "Swing ${b.len} · Ziel ${f(b.tgt)}   ${b.trades} Trades · $hit % · " + String.format(java.util.Locale.GERMANY, "%+.1f R", b.sumR)
+                    setPadding(dp(10), dp(8), dp(10), dp(8)); background = Ui.bg(if (isCur) 0x33F7931A else 0x22000000, dpf(8f))
+                    setOnClickListener {
+                        prefs.edit().putInt("skLen", b.len).putFloat("skTgt", b.tgt.toFloat()).putBoolean("sk", true).apply()
+                        applySk(); chart.showSk = true; d.dismiss()
+                        Toast.makeText(this@TradingActivity, "✓ SK: Swing ${b.len}, Ziel ${f(b.tgt)} übernommen", Toast.LENGTH_SHORT).show()
+                    }
+                }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
+            }
+        }
+    }
+
     // ---------- Chart-Vorlagen ----------
 
-    private val tplKeys = listOf("ema", "vwap", "lor", "rsi", "qqe", "vol", "zones", "lux", "aio", "sk", "plan", "liq", "book", "liqlive",
+    private val tplKeys = listOf("ema", "vwap", "lor", "rsi", "qqe", "vol", "zones", "lux", "aio", "sk", "plan", "liq", "book", "liqlive", "sf", "bookMulti", "walls",
         "hpal", "hmin", "hgain", "hbg", "hside", "hlbl", "hwin", "hl10", "hl25", "hl50", "hl100", "skLen", "skTgt", "skGood", "crv", "tp1",
         "chTheme", "chStyle", "chCd", "chOhlc", "chWm", "chGrid", "chSessBg", "chSessLbl", "chFollow", "favs", "favBar", "showTools", "tf")
 
@@ -760,7 +834,7 @@ class TradingActivity : Activity() {
         Triple("rsi", "RSI", "RSI 14"), Triple("qqe", "QQE", "QQE-Signale"), Triple("vol", "Vol", "Volumen"),
         Triple("zones", "Zonen", "Zonen-Score"), Triple("lux", "Lux", "LuxAlgo-Stil"), Triple("aio", "AIO", "AIO + Wellenanker"),
         Triple("sk", "SK", "SK-Sequenzen GKL 50"), Triple("plan", "Plan", "Trade-Plan"), Triple("liq", "🔥 Heat", "Liq-Heatmap"),
-        Triple("book", "Book", "Orderbuch-Heatmap"), Triple("liqlive", "● Liq", "Liquidationen live")
+        Triple("book", "Book", "Orderbuch-Heatmap"), Triple("liqlive", "● Liq", "Liquidationen live"), Triple("sf", "S/F", "Spot gegen Futures")
     )
     private fun indDef(k: String) = k == "ema" || k == "vol"
     private lateinit var favRow: LinearLayout
@@ -777,6 +851,7 @@ class TradingActivity : Activity() {
             "liq" -> { chart.liqOn = on; if (on) { oiKey = ""; loadOi() } }
             "book" -> { chart.showBook = on; liveBook = 0L; loadLive() }
             "liqlive" -> { chart.showLiqLive = on; liveLiq = 0L; loadLive() }
+            "sf" -> { chart.showSf = on; sfAt = 0L; loadSf() }
         }
     }
 
@@ -1189,7 +1264,7 @@ class TradingActivity : Activity() {
         if (wantL) liveLiq = now
         val s = sel
         io.execute {
-            val b = if (wantB) (try { Live.depth(s) } catch (e: Exception) { null }) else null
+            val b = if (wantB) (try { if (prefs.getBoolean("bookMulti", true)) Live.depthMulti(s) else Live.depth(s) } catch (e: Exception) { null }) else null
             val l = if (wantL) (try { Live.okxLiquidations(s) } catch (e: Exception) { null }) else null
             main.post {
                 liveBusy = false
@@ -1205,8 +1280,25 @@ class TradingActivity : Activity() {
         }
     }
 
+    private var sfAt = 0L
+    private var sfKey = ""
+
+    /** Spot- und Futures-Kerzen mit echtem Kaufvolumen (Binance) für die CVD-Leiste, alle 30 s. */
+    private fun loadSf() {
+        if (!chart.showSf) return
+        val key = sel + tf
+        if (key == sfKey && System.currentTimeMillis() - sfAt < 30_000) return
+        sfAt = System.currentTimeMillis(); sfKey = key
+        val s = sel; val iv = Api.tfs[tf] ?: "15m"
+        io.execute {
+            val sp = try { Flow.spot(s, iv, 1000) } catch (e: Exception) { emptyList() }
+            val fu = try { Flow.futures(s, iv, 1000) } catch (e: Exception) { emptyList() }
+            main.post { if (s == sel) chart.setSf(sp, fu) }
+        }
+    }
+
     private fun refresh() {
-        loadAmpel(); loadWatch()
+        loadAmpel(); loadWatch(); loadSf()
         loadOi()
         loadAio()
         loadLive()

@@ -141,6 +141,56 @@ class ChartView(ctx: Context) : View(ctx) {
         }
     }
 
+    var showWalls = true
+
+    // ---------- Spot- gegen Futures-CVD ----------
+    var showSf = false
+        set(v) { field = v; invalidate() }
+    private var sfSpot: Map<Long, Double> = emptyMap()
+    private var sfFut: Map<Long, Double> = emptyMap()
+    fun setSf(spot: List<Flow.Bar>, fut: List<Flow.Bar>) { sfSpot = spot.associate { it.t to it.delta }; sfFut = fut.associate { it.t to it.delta }; invalidate() }
+
+    private fun drawSf(cv: Canvas, i0: Int, i1: Int) {
+        if (sfSpot.isEmpty() && sfFut.isEmpty()) return
+        val yb = (if (showVol) mainH * 0.87f else mainH) - dp(4f); val yt = yb - dp(48f)
+        fillP.color = 0x99000000.toInt(); cv.drawRect(0f, yt, plotW, yb, fillP)
+        val cs = DoubleArray(i1 - i0 + 1); val cf = DoubleArray(i1 - i0 + 1)
+        var a = 0.0; var b = 0.0
+        for (i in i0..i1) { a += sfSpot[candles[i].t] ?: 0.0; b += sfFut[candles[i].t] ?: 0.0; cs[i - i0] = a; cf[i - i0] = b }
+        var m = 1e-9
+        for (j in cs.indices) m = max(m, max(abs(cs[j]), abs(cf[j])))
+        val mid = (yt + yb) / 2
+        gridP.let { cv.drawLine(0f, mid, plotW, mid, it) }
+        fun line(arr: DoubleArray, col: Int) {
+            path.reset()
+            for (j in arr.indices) { val x = xOfIdx((i0 + j).toFloat()); val y = (mid - arr[j] / m * (yb - yt) / 2 * 0.9).toFloat(); if (j == 0) path.moveTo(x, y) else path.lineTo(x, y) }
+            emaP.color = col; cv.drawPath(path, emaP)
+        }
+        line(cs, 0xFF38BDF8.toInt()); line(cf, 0xFFF59E0B.toInt())
+        fun dir(arr: DoubleArray): String { val n = arr.size; if (n < 11) return "■"; val d = arr[n - 1] - arr[n - 11]; return if (d > 0) "▲ kauft" else "▼ verkauft" }
+        lblP.textAlign = Paint.Align.LEFT
+        lblP.color = 0xFF38BDF8.toInt(); cv.drawText("Spot " + dir(cs), dp(6f), yt + dp(12f), lblP)
+        lblP.color = 0xFFF59E0B.toInt(); cv.drawText("Futures " + dir(cf), dp(6f), yb - dp(4f), lblP)
+    }
+
+    /** Große Orderbuch-Wände als Linien mit Betrag. */
+    private fun drawWalls(cv: Canvas) {
+        val b = lastBook ?: return
+        if (!showWalls) return
+        for (w in b.walls) {
+            val y = yOf(w.price)
+            if (y < 0 || y > priceH) continue
+            val col = if (w.bid) 0xFF22C55E.toInt() else 0xFFEF4444.toInt()
+            dashP.color = col; path.reset(); path.moveTo(0f, y); path.lineTo(plotW, y); cv.drawPath(path, dashP)
+            val t = (if (w.bid) "🧱 Kauf-Wand " else "🧱 Verkauf-Wand ") + Ui.vol(w.usd) + " $"
+            lblP.textAlign = Paint.Align.RIGHT
+            val tw = lblP.measureText(t)
+            fillP.color = 0xCC0B0F17.toInt(); cv.drawRoundRect(plotW * 0.55f - tw - dp(6f), y - dp(11f), plotW * 0.55f + dp(4f), y + dp(3f), dp(4f), dp(4f), fillP)
+            lblP.color = col; cv.drawText(t, plotW * 0.55f, y - dp(1f), lblP)
+            lblP.textAlign = Paint.Align.LEFT
+        }
+    }
+
     private fun drawLiqEvents(cv: Canvas) {
         if (liqEvents.isEmpty() || candles.size < 2) return
         val mxU = liqEvents.maxOf { it.usd }
@@ -1697,6 +1747,8 @@ class ChartView(ctx: Context) : View(ctx) {
         }
 
         if (showLiqLive) drawLiqEvents(cv)
+        if (showBook && !compact) drawWalls(cv)
+        if (showSf && !compact) drawSf(cv, i0, i1)
         if (showSk && !compact) drawSk(cv, i0, i1)
         if (liqOn && heatBmp != null && !compact) drawHeatSide(cv)
 

@@ -85,7 +85,7 @@ class HomeActivity : Activity() {
             checkNight(); checkPower(); updateEvening()
             checkAlarms()
             heatGuard(); burnIn()
-            if (prefs.getBoolean("autoUpd", true) && System.currentTimeMillis() - lastUpdCheck > 6 * 3600_000L) checkUpdate(false)
+            if (prefs.getBoolean("autoUpd", true) && System.currentTimeMillis() - lastUpdCheck > 3600_000L) checkUpdate(false)
             main.postDelayed(this, 15_000)
         }
     }
@@ -494,6 +494,15 @@ class HomeActivity : Activity() {
             main.post {
                 val newer = latest != null && latest > cur
                 updChip?.visibility = if (newer) View.VISIBLE else View.GONE
+                // neue Version: einmal direkt fragen (Tablet und Handy bekommen jede Version gleichzeitig)
+                if (!manual && newer && prefs.getLong("askedVer", 0L) != latest) {
+                    prefs.edit().putLong("askedVer", latest!!).apply()
+                    AlertDialog.Builder(this, R.style.DayDialog)
+                        .setTitle("⬆ Neue DayOS-Version 1.${latest - 1000}")
+                        .setMessage("Jetzt installieren? Dauert ca. 20 Sekunden.")
+                        .setPositiveButton("Installieren") { _, _ -> runUpdate() }
+                        .setNegativeButton("Später", null).show()
+                }
                 if (manual) {
                     when {
                         latest == null -> Toast.makeText(this, "Update-Server nicht erreichbar", Toast.LENGTH_LONG).show()
@@ -651,6 +660,7 @@ class HomeActivity : Activity() {
         Ui.immersive(this)
         buildTiles()
         applyHomePrefs()
+        if (prefs.getBoolean("autoUpd", true) && System.currentTimeMillis() - lastUpdCheck > 10 * 60_000L) checkUpdate(false)
         main.removeCallbacks(poll); main.post(poll)
     }
 

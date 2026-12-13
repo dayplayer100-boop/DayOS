@@ -1346,7 +1346,7 @@ class ChartView(ctx: Context) : View(ctx) {
             cv.drawText("Lade Chart …", dp(10f), dp(24f), txtP)
             return
         }
-        val rW = dp(if (compact) 58f else 80f)
+        val rW = dp(if (compact) 58f else if (resources.configuration.screenWidthDp < 600) 64f else 80f)
         val bH = dp(18f)
         plotW = W - rW
         plotH = H - bH

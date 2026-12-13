@@ -82,7 +82,7 @@ class TradingActivity : Activity() {
         if (bold) typeface = Typeface.DEFAULT_BOLD
     }
 
-    private fun chip(text: String, on: Boolean, click: () -> Unit) = label(14f, if (on) Ui.BG else Ui.INK, on).apply {
+    private fun chip(text: String, on: Boolean, click: () -> Unit) = label(if (narrow) 12.5f else 14f, if (on) Ui.BG else Ui.INK, on).apply {
         this.text = text; gravity = Gravity.CENTER
         setPadding(dp(12), dp(6), dp(12), dp(6))
         background = Ui.bg(if (on) Ui.ACC else Ui.BG, dpf(8f), if (on) Ui.ACC else Ui.LINE)
@@ -103,6 +103,10 @@ class TradingActivity : Activity() {
     private lateinit var exBtn: TextView
 
     /** Werkzeuge links wie bei TradingView: (Schlüssel, Symbol, Name). */
+    /** Handy (schmal): kleinere Werkzeugleiste, weniger Text oben. */
+    private val narrow by lazy { resources.configuration.screenWidthDp < 600 }
+    private val toolW by lazy { if (narrow) 36 else 44 }
+
     private val toolDefs = listOf(
         Triple("", "✛", "Zeiger"), Triple("line", "╱", "Trendlinie"), Triple("hline", "―", "Horizontale"),
         Triple("rect", "▭", "Box"), Triple("channel", "⫽", "Kanal"), Triple("fib", "Fib", "Fibonacci"),
@@ -152,6 +156,7 @@ class TradingActivity : Activity() {
         head.addView(chip("⛶", false) { setFull(true) })
         headBox.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(head) })
         statsTv = label(11f, Ui.MUT).apply { setPadding(dp(4), dp(2), 0, dp(2)) }
+        if (narrow) statsTv.textSize = 10f
         headBox.addView(statsTv)
         tfRow = LinearLayout(this)
         headBox.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tfRow) })
@@ -170,16 +175,16 @@ class TradingActivity : Activity() {
                 setOnLongClickListener { Toast.makeText(this@TradingActivity, name, Toast.LENGTH_SHORT).show(); true }
             }
             if (key.isNotEmpty()) toolBtns[key] = v
-            tcol.addView(v, LinearLayout.LayoutParams(dp(44), WRAP_CONTENT).apply { bottomMargin = dp(4) })
+            tcol.addView(v, LinearLayout.LayoutParams(dp(toolW), WRAP_CONTENT).apply { bottomMargin = dp(4) })
         }
         tcol.addView(label(17f, Ui.INK, true).apply {
             text = "↶"; gravity = Gravity.CENTER; setPadding(0, dp(7), 0, dp(7))
             background = Ui.bg(Ui.BG, dpf(8f), Ui.LINE); setOnClickListener { chart.undo() }
-        }, LinearLayout.LayoutParams(dp(44), WRAP_CONTENT).apply { bottomMargin = dp(4) })
+        }, LinearLayout.LayoutParams(dp(toolW), WRAP_CONTENT).apply { bottomMargin = dp(4) })
         tcol.addView(label(17f, Ui.DN, true).apply {
             text = "🗑"; gravity = Gravity.CENTER; setPadding(0, dp(7), 0, dp(7))
             background = Ui.bg(Ui.BG, dpf(8f), Ui.LINE); setOnClickListener { confirmClear() }
-        }, LinearLayout.LayoutParams(dp(44), WRAP_CONTENT))
+        }, LinearLayout.LayoutParams(dp(toolW), WRAP_CONTENT))
         toolCol = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(tcol) }
         body.addView(toolCol, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { rightMargin = dp(6) })
 

@@ -479,7 +479,7 @@ class SettingsActivity : Activity() {
             } else check()
         }
         check()
-        toggle(u, "Automatisch suchen", "Alle 6 Stunden, Knopf ⬆ erscheint oben", "autoUpd", true)
+        toggle(u, "Automatisch suchen", "Beim Öffnen und stündlich – neue Version wird direkt angeboten", "autoUpd", true)
 
         val s = card("Systemmodus")
         val dpm = getSystemService(DevicePolicyManager::class.java)

@@ -124,7 +124,7 @@ class NewsActivity : Activity() {
         box.removeAllViews()
         box.addView(tv(24f, Ui.INK, "📰 Termine & News", true))
         val tabs = LinearLayout(this); box.addView(tabs)
-        Sheet.chips(tabs, listOf("📅 Wirtschaftstermine", "🗞 Krypto-Schlagzeilen"), tab) { i -> tab = i; build() }
+        Sheet.chips(tabs, listOf("📅 Termine", "🗞 Schlagzeilen", "𝕏 Posts"), tab) { i -> if (i == 2) startActivity(Intent(this, XActivity::class.java)) else { tab = i; build() } }
         if (tab == 0) events() else news()
     }
 
@@ -179,4 +179,100 @@ class NewsActivity : Activity() {
             box.addView(r, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
         }
     }
+}
+
+/**
+ * Posts von X (Twitter) – ausgewählte Accounts als Live-Feed in einem eingebauten Browser.
+ * X gibt seine Daten nicht kostenlos per Schnittstelle her; nach einmaligem Anmelden bleibt man eingeloggt.
+ */
+class XActivity : Activity() {
+    companion object {
+        val GROUPS = linkedMapOf(
+            "Krypto" to "WatcherGuru,tier10k,WuBlockchain,lookonchain,whale_alert,CoinDesk,Cointelegraph",
+            "Finanzmarkt" to "DeItaone,FirstSquawk,LiveSquawk,zerohedge,KobeissiLetter,Bloomberg,Reuters"
+        )
+    }
+
+    private lateinit var web: android.webkit.WebView
+    private lateinit var chips: LinearLayout
+    private var group = "Krypto"
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        val p = Sys.prefs(this)
+        group = p.getString("xGroup", "Krypto") ?: "Krypto"
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        chips = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(4)) }
+        root.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
+        web = android.webkit.WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.loadWithOverviewMode = true
+            settings.useWideViewPort = true
+            setBackgroundColor(Ui.BG)
+            webViewClient = object : android.webkit.WebViewClient() {}
+        }
+        android.webkit.CookieManager.getInstance().setAcceptCookie(true)
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
+        root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(withTopBar(root))
+        buildChips(); load()
+    }
+
+    override fun onResume() { super.onResume(); Ui.immersive(this) }
+    override fun onPause() { super.onPause(); android.webkit.CookieManager.getInstance().flush() }
+
+    private fun accounts(g: String): List<String> {
+        val p = Sys.prefs(this)
+        val raw = if (g == "Eigene") p.getString("xOwn", "") ?: "" else p.getString("xAcc_$g", GROUPS[g]) ?: GROUPS[g] ?: ""
+        return raw.split(",", " ", "\n").map { it.trim().removePrefix("@") }.filter { it.isNotEmpty() }
+    }
+
+    private fun buildChips() {
+        chips.removeAllViews()
+        for (g in GROUPS.keys + "Eigene") {
+            val on = g == group
+            chips.addView(TextView(this).apply {
+                text = when (g) { "Krypto" -> "₿ Krypto"; "Finanzmarkt" -> "📊 Finanzmarkt"; else -> "★ Eigene" }
+                textSize = 14f; setTextColor(if (on) Ui.BG else Ui.INK); typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                background = Ui.bg(if (on) Ui.ACC else 0x33000000, dpf(10f), if (on) Ui.ACC else Ui.LINE, 1)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                setOnClickListener { group = g; Sys.prefs(this@XActivity).edit().putString("xGroup", g).apply(); buildChips(); load() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
+        }
+        fun small(t: String, click: () -> Unit) = chips.addView(TextView(this).apply {
+            text = t; textSize = 14f; setTextColor(Ui.INK); setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = Ui.bg(0x33000000, dpf(10f), Ui.LINE, 1); setOnClickListener { click() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
+        small("✎ Accounts") { editAccounts() }
+        small("⟳") { web.reload() }
+        small("Anmelden") { web.loadUrl("https://x.com/i/flow/login") }
+    }
+
+    /** Ein gemeinsamer Live-Feed aller Accounts der Gruppe (neueste zuerst). */
+    private fun load() {
+        val acc = accounts(group)
+        if (acc.isEmpty()) { editAccounts(); return }
+        val q = acc.joinToString(" OR ") { "from:$it" }
+        web.loadUrl("https://x.com/search?f=live&q=" + java.net.URLEncoder.encode(q, "UTF-8"))
+    }
+
+    private fun editAccounts() {
+        val p = Sys.prefs(this)
+        val ed = android.widget.EditText(this).apply {
+            setText(accounts(group).joinToString(", ")); setTextColor(Ui.INK); setHintTextColor(Ui.MUT)
+            hint = "z. B. WatcherGuru, DeItaone, …"; minLines = 3
+        }
+        android.app.AlertDialog.Builder(this, R.style.DayDialog).setTitle("Accounts für „$group“ (mit Komma trennen)").setView(ed)
+            .setPositiveButton("Speichern") { _, _ ->
+                val v = ed.text.toString()
+                if (group == "Eigene") p.edit().putString("xOwn", v).apply() else p.edit().putString("xAcc_$group", v).apply()
+                load()
+            }
+            .setNeutralButton("Standard") { _, _ -> if (group != "Eigene") { p.edit().remove("xAcc_$group").apply(); load() } }
+            .setNegativeButton("Abbrechen", null).show()
+    }
+
+    @Deprecated("Zurück im Browser zuerst")
+    override fun onBackPressed() { if (web.canGoBack()) web.goBack() else @Suppress("DEPRECATION") super.onBackPressed() }
 }

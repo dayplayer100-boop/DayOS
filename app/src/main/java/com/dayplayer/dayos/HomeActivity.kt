@@ -70,6 +70,7 @@ class HomeActivity : Activity() {
         "journal" to ("📒" to "Journal"),
         "news" to ("📰" to "Termine & News"),
         "scanner" to ("🔍" to "Scanner"),
+        "x" to ("𝕏" to "X-Posts"),
         "youtube" to ("▶" to "YouTube")
     )
 
@@ -437,6 +438,10 @@ class HomeActivity : Activity() {
             if ("charts" !in l) l.add(minOf(pos, l.size), "charts")
             prefs.edit().putBoolean("seenCharts", true).putString("tiles", l.joinToString("|")).apply()
         }
+        if (!prefs.getBoolean("seenX", false)) {
+            if ("x" !in l) l.add(minOf(4, l.size), "x")
+            prefs.edit().putBoolean("seenX", true).putString("tiles", l.joinToString("|")).apply()
+        }
         if (!prefs.getBoolean("seenScan", false)) {
             if ("scanner" !in l) l.add(minOf(3, l.size), "scanner")
             prefs.edit().putBoolean("seenScan", true).putString("tiles", l.joinToString("|")).apply()
@@ -562,6 +567,7 @@ class HomeActivity : Activity() {
             "journal" -> startActivity(Intent(this, JournalActivity::class.java))
             "news" -> startActivity(Intent(this, NewsActivity::class.java))
             "scanner" -> startActivity(Intent(this, ScannerActivity::class.java))
+            "x" -> startActivity(Intent(this, XActivity::class.java))
             "console" -> startConsole()
             "youtube" -> {
                 val i = packageManager.getLaunchIntentForPackage("com.google.android.youtube")

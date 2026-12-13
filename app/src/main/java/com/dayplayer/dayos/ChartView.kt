@@ -28,6 +28,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import org.json.JSONObject
 
 data class Candle(val t: Long, val o: Double, val h: Double, val l: Double, val c: Double, val v: Double)
 
@@ -630,6 +631,7 @@ class ChartView(ctx: Context) : View(ctx) {
     var wmAlpha = 14        // Wasserzeichen-Deckkraft 0–255
     var gridW = 1           // Gitter-Linienbreite
     var gridColorOv = 0     // Gitter-Farbe (0 = Theme)
+    private var layout = JSONObject()   // frei verschieb-/skalierbare Elemente (vom PC-Terminal)
     var hi24 = 0.0
         set(v) { field = v; invalidate() }
     var lo24 = 0.0
@@ -670,6 +672,7 @@ class ChartView(ctx: Context) : View(ctx) {
         gridW = p.getInt("gridW", 1); gridP.strokeWidth = max(1f, dp(gridW.toFloat()))
         gridColorOv = p.getInt("gridColor", 0); if (gridColorOv != 0) gridP.color = gridColorOv
         wmSize = p.getInt("wmSize", 0); wmPos = p.getInt("wmPos", 0); wmAlpha = p.getInt("wmAlpha", 14)
+        layout = try { JSONObject(p.getString("layout", "{}") ?: "{}") } catch (e: Exception) { JSONObject() }
         // Liq-Heatmap-Look überall gleich (Farben, Schwelle, Leuchtkraft, Hebel)
         heatPal = p.getInt("hpal", 1); heatMin = p.getInt("hmin", 15) / 100f; heatGain = p.getInt("hgain", 15) / 10f
         heatLev = booleanArrayOf(p.getBoolean("hl10", true), p.getBoolean("hl25", true), p.getBoolean("hl50", true), p.getBoolean("hl100", true))
@@ -1667,16 +1670,24 @@ class ChartView(ctx: Context) : View(ctx) {
         // Hintergrund (Verlauf je nach Design) + Wasserzeichen
         if (bgShaderH != H) { bgP.shader = LinearGradient(0f, 0f, 0f, H, bgTop, bgBot, Shader.TileMode.CLAMP); bgShaderH = H }
         cv.drawRect(0f, 0f, W, H, bgP)
-        if (showWatermark && watermark.isNotEmpty() && !compact) {
-            wmP.textSize = if (wmSize > 0) sp(wmSize.toFloat()) else min(plotW / max(4, watermark.length) * 1.5f, sp(64f))
-            wmP.color = (wmAlpha.coerceIn(0, 255) shl 24) or 0xFFFFFF
-            val pad = dp(8f)
-            when (wmPos) {
-                1 -> { wmP.textAlign = Paint.Align.LEFT; cv.drawText(watermark, pad, wmP.textSize, wmP) }
-                2 -> { wmP.textAlign = Paint.Align.RIGHT; cv.drawText(watermark, plotW - pad, wmP.textSize, wmP) }
-                3 -> { wmP.textAlign = Paint.Align.LEFT; cv.drawText(watermark, pad, priceH - pad, wmP) }
-                4 -> { wmP.textAlign = Paint.Align.RIGHT; cv.drawText(watermark, plotW - pad, priceH - pad, wmP) }
-                else -> { wmP.textAlign = Paint.Align.CENTER; cv.drawText(watermark, plotW / 2, priceH / 2 + wmP.textSize / 3, wmP) }
+        run {
+            val el = layout.optJSONObject("wm")
+            val on = el?.optBoolean("on", true) ?: showWatermark
+            if (on && watermark.isNotEmpty() && !compact) {
+                val lsz = el?.optDouble("s", 0.0)?.toFloat() ?: wmSize.toFloat()
+                wmP.textSize = if (lsz > 0) sp(lsz) else min(plotW / max(4, watermark.length) * 1.5f, sp(64f))
+                wmP.color = (wmAlpha.coerceIn(0, 255) shl 24) or 0xFFFFFF
+                val pad = dp(8f)
+                if (el != null && el.has("x")) {   // frei positioniert (Drag-Engine)
+                    wmP.textAlign = Paint.Align.LEFT
+                    cv.drawText(watermark, (el.optDouble("x", 0.5) * plotW).toFloat(), (el.optDouble("y", 0.5) * mainH).toFloat() + wmP.textSize, wmP)
+                } else when (wmPos) {
+                    1 -> { wmP.textAlign = Paint.Align.LEFT; cv.drawText(watermark, pad, wmP.textSize, wmP) }
+                    2 -> { wmP.textAlign = Paint.Align.RIGHT; cv.drawText(watermark, plotW - pad, wmP.textSize, wmP) }
+                    3 -> { wmP.textAlign = Paint.Align.LEFT; cv.drawText(watermark, pad, priceH - pad, wmP) }
+                    4 -> { wmP.textAlign = Paint.Align.RIGHT; cv.drawText(watermark, plotW - pad, priceH - pad, wmP) }
+                    else -> { wmP.textAlign = Paint.Align.CENTER; cv.drawText(watermark, plotW / 2, priceH / 2 + wmP.textSize / 3, wmP) }
+                }
             }
         }
         // Sitzungen als zarte Farbfelder (Asien blau, London grün, New York orange, Überschneidung lila)

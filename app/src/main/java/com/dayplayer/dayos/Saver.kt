@@ -101,8 +101,13 @@ object Scenes {
     )
     val DEFAULT = listOf("clock", "btc", "weather", "coins")
 
+    /** Vom Bildschirmschoner gesetzt: Schriftgröße und Textfarbe (Morgen-Ansicht: 1,0 / weiß). */
+    var scale = 1f
+    var ink = Ui.INK
+    var clockStyle = 0
+
     private fun tv(c: Context, size: Float, col: Int, bold: Boolean = false, t: String = "") = TextView(c).apply {
-        textSize = size; setTextColor(col); text = t; gravity = Gravity.CENTER
+        textSize = size * scale; setTextColor(if (col == Ui.INK) ink else col); text = t; gravity = Gravity.CENTER
         if (bold) typeface = Typeface.DEFAULT_BOLD
         includeFontPadding = false
     }
@@ -124,17 +129,25 @@ object Scenes {
 
     fun clockView(c: Context, size: Float, sec: Boolean = false) = TextClock(c).apply {
         val f = if (sec) "HH:mm:ss" else "HH:mm"
-        format24Hour = f; format12Hour = f; textSize = size; setTextColor(Ui.INK); gravity = Gravity.CENTER
-        typeface = Typeface.create("sans-serif-thin", Typeface.NORMAL); includeFontPadding = false
+        format24Hour = f; format12Hour = f; textSize = size * scale; setTextColor(ink); gravity = Gravity.CENTER
+        typeface = when (clockStyle) {
+            1 -> Typeface.create("sans-serif-light", Typeface.NORMAL)
+            2 -> Typeface.create("sans-serif", Typeface.BOLD)
+            3 -> Typeface.MONOSPACE
+            else -> Typeface.create("sans-serif-thin", Typeface.NORMAL)
+        }
+        includeFontPadding = false
     }
 
     fun build(c: Context, id: String): View = when (id) {
         "clock" -> col(c).apply {
             addView(clockView(c, if (c.resources.configuration.smallestScreenWidthDp < 600) 88f else 150f, Sys.prefs(c).getBoolean("saverSec", false)))
-            addView(tv(c, 26f, Ui.MUT, false, dateText()).apply { setPadding(0, c.dp(8), 0, c.dp(14)) })
+            val sp = Sys.prefs(c)
+            if (sp.getBoolean("saverClockDate", true)) addView(tv(c, 26f, Ui.MUT, false, dateText()).apply { setPadding(0, c.dp(8), 0, c.dp(14)) })
             val line = ArrayList<String>()
-            Feed.ticks["BTC"]?.let { line.add("₿ " + Ui.price(it.first) + "  " + Ui.pct(it.second)) }
-            Feed.wx?.let { line.add(Wx.icon(it.code) + " " + String.format(Locale.GERMANY, "%.0f °C", it.temp)) }
+            val sc = sp.getString("saverCoin", "BTC") ?: "BTC"
+            if (sp.getBoolean("saverClockBtc", true)) Feed.ticks[sc]?.let { line.add("$sc " + Ui.price(it.first) + "  " + Ui.pct(it.second)) }
+            if (sp.getBoolean("saverClockWx", true)) Feed.wx?.let { line.add(Wx.icon(it.code) + " " + String.format(Locale.GERMANY, "%.0f °C", it.temp)) }
             if (line.isNotEmpty()) addView(tv(c, 22f, Ui.ACC, false, line.joinToString("     ")))
         }
         "btc" -> col(c).apply {
@@ -143,7 +156,7 @@ object Scenes {
             addView(tv(c, 26f, Ui.MUT, false, "$coin / USDT"))
             addView(tv(c, if (c.resources.configuration.smallestScreenWidthDp < 600) 56f else 110f, if ((t?.second ?: 0.0) >= 0) Ui.UP else Ui.DN, true, t?.let { Ui.price(it.first) } ?: "…"))
             addView(tv(c, 30f, if ((t?.second ?: 0.0) >= 0) Ui.UP else Ui.DN, false, t?.let { Ui.pct(it.second) + "  in 24 h" } ?: ""))
-            if (Feed.spark.size > 2) addView(LineView(c).apply {
+            if (Feed.spark.size > 2 && Sys.prefs(c).getBoolean("saverSpark", true)) addView(LineView(c).apply {
                 values = Feed.spark; labels = Feed.sparkLbl
                 color = if (Feed.spark.last() >= Feed.spark.first()) Ui.UP else Ui.DN
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(170)).apply { topMargin = c.dp(18); leftMargin = c.dp(60); rightMargin = c.dp(60) })
@@ -151,7 +164,7 @@ object Scenes {
         "coins" -> col(c).apply {
             addView(tv(c, 24f, Ui.MUT, false, "Favoriten").apply { setPadding(0, 0, 0, c.dp(12)) })
             val grid = LinearLayout(c)
-            val favs = Feed.favs(c).take(8)
+            val favs = Feed.favs(c).take(Sys.prefs(c).getInt("saverCoinsN", 8))
             for (half in favs.chunked((favs.size + 1) / 2)) {
                 val colL = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
                 for (coin in half) {
@@ -169,7 +182,7 @@ object Scenes {
         }
         "chart" -> FrameLayout(c).apply {
             val coin = Sys.prefs(c).getString("saverCoin", "BTC") ?: "BTC"
-            val ch = ChartView(c).apply { compact = true; showEma = true; showVol = false }
+            val ch = ChartView(c).apply { compact = true; showEma = Sys.prefs(c).getBoolean("saverChartEma", true); showVol = false }
             if (Feed.candles.size > 2) ch.set(Feed.candles, false, true)
             addView(ch, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { setMargins(c.dp(20), c.dp(70), c.dp(20), c.dp(20)) })
             val t = Feed.ticks[coin]
@@ -177,7 +190,7 @@ object Scenes {
                 setTextColor(if ((t?.second ?: 0.0) >= 0) Ui.UP else Ui.DN); setPadding(c.dp(24), c.dp(16), 0, 0)
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        "weather" -> weatherView(c, true)
+        "weather" -> weatherView(c, true, Sys.prefs(c).getBoolean("saverWxHourly", true))
         "market" -> col(c).apply {
             val f = Feed.fng
             addView(tv(c, 26f, Ui.MUT, false, "Angst & Gier-Index"))
@@ -191,7 +204,7 @@ object Scenes {
         else -> View(c)
     }
 
-    fun weatherView(c: Context, big: Boolean): View {
+    fun weatherView(c: Context, big: Boolean, hourly: Boolean = true): View {
         val w = Feed.wx
         val box = col(c)
         box.addView(tv(c, if (big) 24f else 16f, Ui.MUT, false, "Wetter · " + Place.name(c)))
@@ -205,7 +218,7 @@ object Scenes {
         box.addView(top)
         box.addView(tv(c, if (big) 20f else 14f, Ui.MUT, false,
             String.format(Locale.GERMANY, "☔ %d %%   💨 %.0f km/h   🌅 %s   🌇 %s", w.rain, w.wind, w.sunrise, w.sunset)).apply { setPadding(0, c.dp(8), 0, 0) })
-        box.addView(LineView(c).apply { values = w.hourTemp; labels = w.hours.map { "$it h" }; unit = "°"; color = 0xFFFFB020.toInt() },
+        if (hourly) box.addView(LineView(c).apply { values = w.hourTemp; labels = w.hours.map { "$it h" }; unit = "°"; color = 0xFFFFB020.toInt() },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(if (big) 150 else 110)).apply { topMargin = c.dp(10); if (big) { leftMargin = c.dp(60); rightMargin = c.dp(60) } })
         box.addView(tv(c, if (big) 20f else 14f, Ui.MUT, false,
             "Morgen " + Wx.icon(w.tomorrowCode) + " " + Wx.text(w.tomorrowCode) + String.format(Locale.GERMANY, " · %.0f° / %.0f°", w.tomorrowMin, w.tomorrowMax)))
@@ -334,6 +347,9 @@ class SaverView(ctx: Context, private val preview: Boolean = false) : FrameLayou
 
     private var shown = ""
     private fun show(id: String, anim: Boolean) {
+        Scenes.scale = p.getInt("saverScale", 100) / 100f
+        Scenes.ink = when (p.getInt("saverInk", 0)) { 1 -> Ui.ACC; 2 -> 0xFF9AA8B6.toInt(); 3 -> 0xFFFFD8A8.toInt(); else -> Ui.INK }
+        Scenes.clockStyle = p.getInt("saverClockStyle", 0)
         val v = try { Scenes.build(context, id) } catch (e: Exception) { View(context) }
         val animate = anim && id != shown
         shown = id
@@ -387,6 +403,7 @@ class ScreensaverActivity : Activity() {
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         saver.start()
+        Sys.applyNightDim(this)
     }
 
     override fun onPause() { super.onPause(); saver.stop() }
@@ -419,6 +436,7 @@ class MorningActivity : Activity() {
 
     private fun rebuild() {
         if (isFinishing) return
+        Scenes.scale = 1f; Scenes.ink = Ui.INK; Scenes.clockStyle = 0
         holder.removeAllViews()
         holder.addView(Scenes.morningView(this, true))
     }

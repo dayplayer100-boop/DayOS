@@ -223,7 +223,7 @@ class ChartView(ctx: Context) : View(ctx) {
     private val gridP = Paint().apply { color = Ui.LINE; strokeWidth = 1f }
     private val txtP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.MUT; textSize = sp(11f) }
     private val lblP = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = sp(10f) }
-    private val wickP = Paint().apply { strokeWidth = max(1f, ctx.dpf(1f)) }
+    private val wickP = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = max(1f, ctx.dpf(1f)) }
     private val bodyP = Paint()
     private val volP = Paint()
     private val lineP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ctx.dpf(2f) }
@@ -1963,8 +1963,8 @@ class ChartView(ctx: Context) : View(ctx) {
     private fun drawTag(cv: Canvas, y: Float, v: Double, color: Int, W: Float) {
         if (y < 0 || y > priceH) return
         val th = dp(18f)
-        tagP.color = color
-        cv.drawRect(plotW + 2f, y - th / 2, W, y + th / 2, tagP)
+        tagP.color = color; tagP.isAntiAlias = true
+        cv.drawRoundRect(plotW + 2f, y - th / 2, W - dp(2f), y + th / 2, dp(5f), dp(5f), tagP)
         tagTxtP.textAlign = Paint.Align.LEFT
         cv.drawText(Ui.price(v), plotW + 6f, y + tagTxtP.textSize / 3, tagTxtP)
     }

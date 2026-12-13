@@ -129,6 +129,8 @@ class App : Application() {
     private val idle = object : Runnable {
         override fun run() {
             try { checkSaver() } catch (e: Exception) { }
+            // Abend/Nacht auch in Chart, Einstellungen usw. pünktlich umschalten
+            try { resumed?.let { Sys.applyEvening(it) } } catch (e: Exception) { }
             idleH.postDelayed(this, 10_000)
         }
     }
@@ -140,6 +142,7 @@ class App : Application() {
         if (a is ScreensaverActivity) return
         if (System.currentTimeMillis() - lastTouch < p.getInt("saverMin", 5) * 60_000L) return
         if (!saverAllowed(p)) return
+        if (p.getBoolean("saverCharging", false) && Sys.power(this)?.plugged != true) return
         saverOpen = true
         a.startActivity(android.content.Intent(a, ScreensaverActivity::class.java))
     }

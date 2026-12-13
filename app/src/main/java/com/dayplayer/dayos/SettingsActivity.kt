@@ -386,7 +386,7 @@ class SettingsActivity : Activity() {
     // ---------- Abendmodus ----------
 
     private fun evening() {
-        title("Abendmodus", "Wärmeres, dunkleres Bild am Abend – von Hand oder nach Uhrzeit")
+        title("Abendmodus", "Wärmeres, etwas dunkleres Bild am Abend – von Hand oder nach Uhrzeit")
         val c = card("Schalten")
         toggle(c, "Abendmodus jetzt an", "Gleich wie der 🌆-Knopf auf dem Startbildschirm", "eveOn", false) { Sys.applyEvening(this) }
         toggle(c, "Automatisch nach Uhrzeit", null, "eveAuto", false) { Sys.applyEvening(this) }
@@ -394,7 +394,7 @@ class SettingsActivity : Activity() {
         stepper(c, "Endet um", null, "eveTo", 22, 0, 23, ::hour) { Sys.applyEvening(this) }
 
         val l = card("Aussehen")
-        slider(l, "Helligkeit am Abend", prefs.getInt("eveBright", 40), 255, { "${it * 100 / 255} %" }) {
+        slider(l, "Helligkeit am Abend", prefs.getInt("eveBright", 110), 255, { "${it * 100 / 255} %" }) {
             prefs.edit().putInt("eveBright", it).apply()
             if (Sys.eveningActive(this)) Sys.setBrightness(this, it)
         }
@@ -407,15 +407,25 @@ class SettingsActivity : Activity() {
     // ---------- Nachtmodus ----------
 
     private fun night() {
-        title("Nachtmodus", "Schwarzer Bildschirm mit gedimmter Uhr – wie ein Wecker")
+        title("Nachtmodus", "Nachts dunkler – du entscheidest, wie stark")
         val c = card("Zeitplan")
-        toggle(c, "Nachtmodus", "Tippen auf den schwarzen Bildschirm weckt 60 s", "night", resources.getBoolean(R.bool.is_tablet))
+        toggle(c, "Nachtmodus", null, "night", resources.getBoolean(R.bool.is_tablet))
         stepper(c, "Beginnt um", null, "nightFrom", 22, 0, 23, ::hour)
         stepper(c, "Endet um", null, "nightTo", 6, 0, 23, ::hour)
-        val l = card("Anzeige")
-        toggle(l, "BTC-Preis nachts zeigen", null, "nightPrice", true)
-        slider(l, "Helligkeit nachts", prefs.getInt("nightDim", 2), 30, { "$it %" }) { prefs.edit().putInt("nightDim", it.coerceAtLeast(1)).apply() }
-        button(l, "Nachtmodus 10 Sekunden testen", true) { setResult(RES_NIGHT_TEST); finish() }
+        val m = card("Art")
+        val modeBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val clockBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun vis() { val dim = prefs.getInt("nightMode", 0) == 0; modeBox.visibility = if (dim) View.VISIBLE else View.GONE; clockBox.visibility = if (dim) View.GONE else View.VISIBLE }
+        Sheet.chips(m, listOf("Gedimmt – alles sichtbar", "Schwarz mit Uhr"), prefs.getInt("nightMode", 0)) { i -> prefs.edit().putInt("nightMode", i).apply(); vis() }
+        m.addView(modeBox); m.addView(clockBox)
+        slider(modeBox, "Helligkeit nachts", prefs.getInt("nightBright", 20), 100, { "$it %" }) { prefs.edit().putInt("nightBright", it.coerceAtLeast(3)).apply(); Sys.applyNightDim(this) }
+        slider(modeBox, "Zusätzlich abdunkeln", prefs.getInt("nightShade", 25), 70, { if (it == 0) "aus" else "$it %" }) { prefs.edit().putInt("nightShade", it).apply(); Sys.applyNightDim(this) }
+        Sheet.note(modeBox, "Gilt in ganz DayOS (Startbildschirm, Chart, Einstellungen). Alles bleibt bedienbar.")
+        toggle(clockBox, "BTC-Preis nachts zeigen", null, "nightPrice", true)
+        slider(clockBox, "Helligkeit der Uhr", prefs.getInt("nightDim", 5), 30, { "$it %" }) { prefs.edit().putInt("nightDim", it.coerceAtLeast(1)).apply() }
+        Sheet.note(clockBox, "Antippen weckt den Bildschirm für 60 Sekunden.")
+        vis()
+        button(m, "Nachtmodus 10 Sekunden testen", true) { setResult(RES_NIGHT_TEST); finish() }
     }
 
     // ---------- Startbildschirm ----------
@@ -541,6 +551,7 @@ class SettingsActivity : Activity() {
         Sheet.note(c, "Startet nach … ohne Berührung")
         val mins = listOf(1, 2, 5, 10, 15, 30, 60)
         Sheet.chips(c, mins.map { "$it Min" }, mins.indexOf(prefs.getInt("saverMin", 5))) { i -> prefs.edit().putInt("saverMin", mins[i]).apply() }
+        toggle(c, "Nur beim Laden", "läuft nur, wenn das Ladekabel steckt", "saverCharging", false)
         toggle(c, "Rund um die Uhr", "aus = nur im Zeitfenster unten", "saverAlways", true)
         stepper(c, "Von", null, "saverFrom", 8, 0, 23, ::hour)
         stepper(c, "Bis", null, "saverTo", 22, 0, 23, ::hour)
@@ -606,7 +617,26 @@ class SettingsActivity : Activity() {
         val tfs = listOf("15m", "1h", "4h", "1T")
         Sheet.chips(s, tfs, tfs.indexOf(prefs.getString("saverTf", "1h"))) { i -> prefs.edit().putString("saverTf", tfs[i]).apply(); re() }
 
+        val sc = card("Szenen im Detail")
+        Sheet.note(sc, "🕐 Uhr")
+        Sheet.note(sc, "Schriftart der Uhr")
+        Sheet.chips(sc, listOf("Dünn", "Normal", "Fett", "Digital"), prefs.getInt("saverClockStyle", 0)) { i -> prefs.edit().putInt("saverClockStyle", i).apply(); re() }
+        toggle(sc, "Datum unter der Uhr", null, "saverClockDate", true) { re() }
+        toggle(sc, "Kurs unter der Uhr", null, "saverClockBtc", true) { re() }
+        toggle(sc, "Wetter unter der Uhr", null, "saverClockWx", true) { re() }
+        Sheet.note(sc, "📋 Favoriten: Anzahl Coins")
+        val cn = listOf(4, 6, 8)
+        Sheet.chips(sc, cn.map { "$it" }, cn.indexOf(prefs.getInt("saverCoinsN", 8))) { i -> prefs.edit().putInt("saverCoinsN", cn[i]).apply(); re() }
+        toggle(sc, "📈 Chart: EMA-Linien", null, "saverChartEma", true) { re() }
+        toggle(sc, "₿ Kurs: 24-Stunden-Verlauf", null, "saverSpark", true) { re() }
+        toggle(sc, "🌤 Wetter: Stundenverlauf", null, "saverWxHourly", true) { re() }
+
         val l = card("Aussehen")
+        Sheet.note(l, "Schriftgröße")
+        val scs = listOf(70, 85, 100, 115, 130)
+        Sheet.chips(l, listOf("70 %", "85 %", "100 %", "115 %", "130 %"), scs.indexOf(prefs.getInt("saverScale", 100))) { i -> prefs.edit().putInt("saverScale", scs[i]).apply(); re() }
+        Sheet.note(l, "Textfarbe")
+        Sheet.chips(l, listOf("Weiß", "Akzent", "Grau", "Warm"), prefs.getInt("saverInk", 0)) { i -> prefs.edit().putInt("saverInk", i).apply(); re() }
         Sheet.note(l, "Übergang")
         Sheet.chips(l, listOf("Überblenden", "Schieben", "Zoomen", "Keiner"), prefs.getInt("saverAnim", 0)) { i -> prefs.edit().putInt("saverAnim", i).apply(); re() }
         Sheet.note(l, "Hintergrund")

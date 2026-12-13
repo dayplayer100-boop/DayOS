@@ -109,8 +109,60 @@ object Sys {
         return if (from > to) (h >= from || h < to) else (h in from until to)
     }
 
-    /** Warmer Farbfilter über DayOS + (wenn erlaubt) Android-Nachtlicht für alle Apps. */
+    // ---------- Nacht (gedimmt) ----------
+
+    /** Bis wann der Nachtmodus durch Antippen ausgesetzt ist. */
+    @Volatile var nightWakeUntil = 0L
+    @Volatile var nightTestUntil = 0L
+
+    /** 0 = gedimmt (alles bleibt sichtbar), 1 = schwarzer Bildschirm mit Uhr. */
+    fun nightMode(ctx: Context) = prefs(ctx).getInt("nightMode", 0)
+
+    /** Liegt jetzt im Nacht-Zeitfenster (und ist eingeschaltet)? */
+    fun nightWindow(ctx: Context): Boolean {
+        val p = prefs(ctx)
+        if (System.currentTimeMillis() < nightTestUntil) return true
+        if (!p.getBoolean("night", ctx.resources.getBoolean(R.bool.is_tablet))) return false
+        if (System.currentTimeMillis() < nightWakeUntil) return false
+        val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val from = p.getInt("nightFrom", 22); val to = p.getInt("nightTo", 6)
+        return if (from > to) (h >= from || h < to) else (h in from until to)
+    }
+
+    fun nightDimActive(ctx: Context) = nightWindow(ctx) && nightMode(ctx) == 0
+
+    /** Warmer Farbfilter über DayOS + (wenn erlaubt) Android-Nachtlicht für alle Apps; nachts zusätzlich leicht abdunkeln. */
     fun applyEvening(a: Activity, refresh: Boolean = false) {
+        applyNightDim(a)
+        applyEveningTint(a, refresh)
+    }
+
+    /** Nachts (Art „gedimmt“): dunkler Schleier + geringere Helligkeit, Inhalt bleibt gut sichtbar. */
+    fun applyNightDim(a: Activity) {
+        val on = nightDimActive(a)
+        val root = a.window.decorView as ViewGroup
+        var shade = root.findViewWithTag<View>("nightShade")
+        val p = prefs(a)
+        val alpha = (p.getInt("nightShade", 25) * 255 / 100).coerceIn(0, 200)
+        if (on) {
+            if (shade == null) {
+                shade = View(a).apply { tag = "nightShade"; isClickable = false; isFocusable = false }
+                root.addView(shade, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            }
+            shade.setBackgroundColor(alpha shl 24)
+            val b = p.getInt("nightBright", 20).coerceIn(3, 100) / 100f
+            if (a.window.attributes.screenBrightness != b) a.window.attributes = a.window.attributes.apply { screenBrightness = b }
+            root.setTag(R.id.dayos_dimmed, true)
+        } else {
+            if (shade != null) root.removeView(shade)
+            if (root.getTag(R.id.dayos_dimmed) == true) {
+                root.setTag(R.id.dayos_dimmed, false)
+                a.window.attributes = a.window.attributes.apply { screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+            }
+        }
+    }
+
+    private fun applyEveningTint(a: Activity, refresh: Boolean) {
         val on = eveningActive(a)
         val root = a.window.decorView as ViewGroup
         var tint = root.findViewWithTag<View>("eveTint")
@@ -141,7 +193,7 @@ object Sys {
         if (on == was) return
         if (on) {
             p.edit().putInt("dayBright", brightness(a)).putBoolean("eveApplied", true).apply()
-            setBrightness(a, p.getInt("eveBright", 40))
+            setBrightness(a, p.getInt("eveBright", 110))
         } else {
             p.edit().putBoolean("eveApplied", false).apply()
             setBrightness(a, p.getInt("dayBright", 160))

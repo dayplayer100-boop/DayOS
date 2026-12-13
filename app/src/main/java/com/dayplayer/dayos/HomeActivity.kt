@@ -415,13 +415,7 @@ class HomeActivity : Activity() {
 
     // ---------- Nachtmodus ----------
 
-    private fun nightWanted(): Boolean {
-        if (!prefs.getBoolean("night", resources.getBoolean(R.bool.is_tablet))) return false
-        if (System.currentTimeMillis() < wakeUntil) return false
-        val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val from = prefs.getInt("nightFrom", 22); val to = prefs.getInt("nightTo", 6)
-        return if (from > to) (h >= from || h < to) else (h in from until to)
-    }
+    private fun nightWanted(): Boolean = Sys.nightWindow(this) && System.currentTimeMillis() >= wakeUntil
 
     private fun checkNight() {
         val on = nightWanted()
@@ -432,6 +426,13 @@ class HomeActivity : Activity() {
 
     private fun setNight(on: Boolean) {
         isNight = on
+        if (Sys.nightMode(this) == 0) {
+            // gedimmt: alles bleibt sichtbar, nur dunkler (Schleier + Helligkeit)
+            Sys.nightNow = false
+            nightView.visibility = View.GONE
+            Sys.applyNightDim(this)
+            return
+        }
         Sys.nightNow = on
         nightView.visibility = if (on) View.VISIBLE else View.GONE
         nightBtc.visibility = if (prefs.getBoolean("nightPrice", true)) View.VISIBLE else View.GONE
@@ -579,7 +580,9 @@ class HomeActivity : Activity() {
         if (req != 7) return
         when (res) {
             SettingsActivity.RES_NIGHT_TEST -> main.postDelayed({
-                setNight(true); main.postDelayed({ setNight(false); checkNight() }, 10_000)
+                Sys.nightTestUntil = System.currentTimeMillis() + 10_000
+                setNight(true)
+                main.postDelayed({ Sys.nightTestUntil = 0L; setNight(false); Sys.applyNightDim(this); checkNight() }, 10_200)
             }, 300)
             SettingsActivity.RES_RECREATE -> recreate()
         }

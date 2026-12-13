@@ -158,7 +158,7 @@ object Sync {
                 val body = http("GET", url(id), null).first
                 if (body.isBlank() || body.trim() == "null") throw RuntimeException("Code nicht gefunden")
                 val o = JSONObject(body)
-                val cnt = apply(c, o.getJSONObject("data"))
+                val cnt = apply(c, o.optJSONObject("data") ?: JSONObject())
                 sp(c).edit().putString("code", id).putLong("applied", o.optLong("ts")).apply()
                 remember(c); ok(c); cnt
             } catch (e: Exception) { fail(c, e); -1 }
@@ -196,7 +196,7 @@ object Sync {
                     val ts = o.optLong("ts")
                     val p = sp(c)
                     if (ts > p.getLong("applied", 0L) && o.optString("dev") != dev(c)) {
-                        apply(c, o.getJSONObject("data"))
+                        o.optJSONObject("data")?.let { apply(c, it) }
                         p.edit().putLong("applied", ts).apply()
                         remember(c)
                         main.post { changed() }

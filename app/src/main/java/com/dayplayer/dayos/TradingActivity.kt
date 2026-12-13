@@ -372,6 +372,8 @@ class TradingActivity : Activity() {
             Sheet.section(p, "Anzeigen")
             fun t(k: String, n: String, sub: String?) = Sheet.toggle(p, n, sub, prefs.getBoolean(k, true)) { prefs.edit().putBoolean(k, it).apply(); chart.loadLook() }
             t("chCd", "Countdown bis Kerzenschluss", "unter dem Preis rechts")
+            t("chSess", "Aktuelle Sitzung anzeigen", "Asien / London / New York / Wochenende, mit Restzeit")
+            t("chSessBg", "Sitzungen im Chart einfärben", "bis 1h-Kerzen: Asien blau, London grün, NY orange, Überschneidung lila")
             t("chOhlc", "OHLC-Zeile oben", "Eröffnung, Hoch, Tief, Schluss der aktuellen Kerze")
             t("chWm", "Wasserzeichen", "Coin und Zeiteinheit groß im Hintergrund")
             t("chGrid", "Raster", null)

@@ -539,6 +539,8 @@ class ChartView(ctx: Context) : View(ctx) {
     var showCountdown = true
     var showGrid = true
     var showOhlc = true
+    var showSession = true
+    var sessionBg = true
     private var upC = Ui.UP
     private var dnC = Ui.DN
     private var bgTop = Ui.BG
@@ -559,6 +561,7 @@ class ChartView(ctx: Context) : View(ctx) {
         theme = p.getInt("chTheme", 0); candleStyle = p.getInt("chStyle", 0)
         showWatermark = p.getBoolean("chWm", true); showCountdown = p.getBoolean("chCd", true)
         showGrid = p.getBoolean("chGrid", true); showOhlc = p.getBoolean("chOhlc", true)
+        showSession = p.getBoolean("chSess", true); sessionBg = p.getBoolean("chSessBg", true)
         when (theme) {
             1 -> { bgTop = 0xFF000000.toInt(); bgBot = 0xFF000000.toInt(); upC = 0xFF00E676.toInt(); dnC = 0xFFFF1744.toInt(); gridP.color = 0x12FFFFFF }
             2 -> { bgTop = 0xFF0D0726.toInt(); bgBot = 0xFF020108.toInt(); upC = 0xFF00F0FF.toInt(); dnC = 0xFFFF2BD6.toInt(); gridP.color = 0x1CB388FF }
@@ -1383,6 +1386,18 @@ class ChartView(ctx: Context) : View(ctx) {
             wmP.textSize = min(plotW / max(4, watermark.length) * 1.5f, sp(64f)); wmP.color = 0x0EFFFFFF
             cv.drawText(watermark, plotW / 2, priceH / 2 + wmP.textSize / 3, wmP)
         }
+        // Sitzungen als zarte Farbfelder (Asien blau, London grün, New York orange, Überschneidung lila)
+        if (sessionBg && !compact && interval() <= 3_600_000L) {
+            for (i in i0..i1) {
+                val sc = Sessions.color(candles[i].t)
+                if (sc == 0) continue
+                val xx = xOfIdx(i.toFloat())
+                fillP.color = (0x10 shl 24) or (sc and 0xFFFFFF)
+                cv.drawRect(xx - cw / 2, 0f, xx + cw / 2, mainH, fillP)
+                fillP.color = (0x99 shl 24) or (sc and 0xFFFFFF)
+                cv.drawRect(xx - cw / 2, mainH - dp(3f), xx + cw / 2, mainH, fillP)
+            }
+        }
         // Raster + Preisachse
         txtP.textAlign = Paint.Align.LEFT
         for (j in 0..5) {
@@ -1565,6 +1580,17 @@ class ChartView(ctx: Context) : View(ctx) {
                 cv.drawText(cd, plotW + 6f, y0 + th / 2 + tagTxtP.textSize / 3, tagTxtP)
             }
             if (!inLoupe) postInvalidateDelayed(1000)
+        }
+        // aktuelle Sitzung oben rechts im Chart
+        if (showSession && !compact && !inLoupe) {
+            val (st, sc) = Sessions.badge()
+            lblP.textAlign = Paint.Align.RIGHT
+            val tw = lblP.measureText(st)
+            fillP.color = 0xCC0B0F17.toInt()
+            cv.drawRoundRect(plotW - tw - dp(14f), dp(3f), plotW - dp(4f), dp(19f), dp(6f), dp(6f), fillP)
+            fillP.color = sc; cv.drawRoundRect(plotW - tw - dp(14f), dp(3f), plotW - tw - dp(11f), dp(19f), dp(2f), dp(2f), fillP)
+            lblP.color = Ui.INK; cv.drawText(st, plotW - dp(8f), dp(15f), lblP)
+            lblP.textAlign = Paint.Align.LEFT
         }
         // OHLC-Zeile der aktuellen Kerze (wie TradingView)
         if (showOhlc && !compact && cross == null && tool == null) {

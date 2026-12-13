@@ -41,6 +41,12 @@ object Ui {
         else -> NumberFormat.getIntegerInstance(Locale.GERMANY).format(v)
     }
 
+    /** Edle Karte: feiner vertikaler Verlauf + zarter Rand (dezent-elegant). */
+    fun tile(radius: Float): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF18222F.toInt(), 0xFF0E1621.toInt())).apply {
+            cornerRadius = radius; setStroke(2, 0xFF243247.toInt())
+        }
+
     fun bg(color: Int, radius: Float, stroke: Int = 0, strokePx: Int = 3): GradientDrawable =
         GradientDrawable().apply {
             setColor(color)

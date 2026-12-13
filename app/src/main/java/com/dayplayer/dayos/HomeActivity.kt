@@ -432,7 +432,7 @@ class HomeActivity : Activity() {
 
     private fun dashCard(title: String, click: (() -> Unit)?): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = Ui.bg(Ui.CARD, dpf(14f), Ui.LINE, 2)
+        background = Ui.tile(dpf(14f))
         setPadding(dp(12), dp(8), dp(12), dp(8))
         addView(TextView(this@HomeActivity).apply { text = title; textSize = if (big) 14f else 12f; setTextColor(Ui.MUT) })
         if (click != null) setOnClickListener { click() }
@@ -446,7 +446,7 @@ class HomeActivity : Activity() {
     /** BTC-Mini-Chart rechts neben der Uhr, Zeiteinheit oben wählbar. */
     private fun buildMiniChart(): View {
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; background = Ui.bg(Ui.CARD, dpf(16f), Ui.LINE, 2); setPadding(dp(8), dp(6), dp(8), dp(6))
+            orientation = LinearLayout.VERTICAL; background = Ui.tile(dpf(16f)); setPadding(dp(8), dp(6), dp(8), dp(6))
         }
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         miniInfo = TextView(this).apply { textSize = if (big) 16f else 13f; setTextColor(Ui.INK); typeface = Typeface.DEFAULT_BOLD; text = "BTC" }
@@ -623,7 +623,7 @@ class HomeActivity : Activity() {
                 textSize = if (big) 16f else 13.5f
                 gravity = Gravity.CENTER
                 setTextColor(Ui.INK)
-                background = Ui.bg(Ui.CARD, dpf(14f), Ui.LINE)
+                background = Ui.tile(dpf(16f))
                 setPadding(dp(4), dp(6), dp(4), dp(6))
             }
             when {

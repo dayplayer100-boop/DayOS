@@ -148,7 +148,7 @@ class HomeActivity : Activity() {
 
         clock = TextClock(this).apply {
             format24Hour = "HH:mm"; format12Hour = "HH:mm"
-            textSize = if (land) 60f else 64f
+            textSize = if (land) 52f else 60f
             setTextColor(Ui.INK)
             typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
             setOnLongClickListener { settings(); true }
@@ -279,6 +279,16 @@ class HomeActivity : Activity() {
     private var dashSessTv: TextView? = null
     private var dashAt = 0L
 
+    /** Kartentext, der automatisch kleiner wird, damit nichts abgeschnitten ist. */
+    private fun dashBody(c: LinearLayout, maxSp: Int, bold: Boolean = false): TextView {
+        val t = TextView(this).apply {
+            setTextColor(Ui.INK); if (bold) typeface = Typeface.DEFAULT_BOLD
+            setAutoSizeTextTypeUniformWithConfiguration(7, maxSp, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
+        c.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        return t
+    }
+
     private fun dashCard(title: String, click: (() -> Unit)?): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         background = Ui.bg(Ui.CARD, dpf(14f), Ui.LINE, 2)
@@ -339,16 +349,16 @@ class HomeActivity : Activity() {
         val small = resources.configuration.smallestScreenWidthDp < 600
         fun add(v: View) = row.addView(v, LinearLayout.LayoutParams(0, dp(if (small) 74 else 80), 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
         val c2 = dashCard("🧭 Trend BTC") { openBuiltIn("chart") }
-        dashTrendTv = TextView(this).apply { textSize = if (small) 11f else 12.5f; setTextColor(Ui.INK) }; c2.addView(dashTrendTv); add(c2)
+        dashTrendTv = dashBody(c2, 13); add(c2)
         val c6 = dashCard("😨 Angst & Gier") { openBuiltIn("market") }
-        dashFngTv = TextView(this).apply { textSize = if (small) 15f else 18f; setTextColor(Ui.INK); typeface = Typeface.DEFAULT_BOLD }; c6.addView(dashFngTv); add(c6)
+        dashFngTv = dashBody(c6, 18, true); add(c6)
         val c3 = dashCard("📅 Termin") { startActivity(Intent(this, NewsActivity::class.java)) }
-        dashEvTv = TextView(this).apply { textSize = if (small) 11f else 12.5f; setTextColor(Ui.INK); maxLines = 3 }; c3.addView(dashEvTv); add(c3)
+        dashEvTv = dashBody(c3, 13); add(c3)
         val c4 = dashCard("📒 Journal") { startActivity(Intent(this, JournalActivity::class.java)) }
-        dashJnTv = TextView(this).apply { textSize = if (small) 11f else 12.5f; setTextColor(Ui.INK) }; c4.addView(dashJnTv); add(c4)
+        dashJnTv = dashBody(c4, 13); add(c4)
         if (!small || resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
             val c5 = dashCard("🌍 Sitzung", null)
-            dashSessTv = TextView(this).apply { textSize = if (small) 11f else 12.5f; setTextColor(Ui.INK); maxLines = 3 }; c5.addView(dashSessTv); add(c5)
+            dashSessTv = dashBody(c5, 13); add(c5)
         }
         row.tag = "dashBox"
         root.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
@@ -363,7 +373,7 @@ class HomeActivity : Activity() {
         val j = Journal.load(this)
         val done = j.filter { it.status == 1 || it.status == -1 || it.status == 2 }
         val w = done.count { it.status == 1 }; val l = done.count { it.status == -1 }
-        dashJnTv?.text = if (j.isEmpty()) "Noch keine Trades.\nIm Chart: ✓ Check → Journal" else
+        dashJnTv?.text = if (j.isEmpty()) "Noch keine Trades" else
             "${j.size} Trades · " + (if (w + l > 0) "${w * 100 / (w + l)} % Treffer" else "–") + "\n" +
             String.format(java.util.Locale.GERMANY, "%+.1f R", done.sumOf { it.r }) + " · ${j.count { it.status == 0 }} offen"
         val now = System.currentTimeMillis()
@@ -399,11 +409,12 @@ class HomeActivity : Activity() {
                     val sb = android.text.SpannableStringBuilder()
                     for ((t, d) in tr) {
                         val st = sb.length
-                        sb.append(t).append(if (d > 0) " ▲  " else if (d < 0) " ▼  " else " ■  ")
+                        if (t == "1T") sb.append("\n")
+                        sb.append(t).append(if (d > 0) "▲ " else if (d < 0) "▼ " else "■ ")
                         sb.setSpan(android.text.style.ForegroundColorSpan(if (d > 0) Ui.UP else if (d < 0) Ui.DN else Ui.MUT), st, sb.length, 0)
                     }
                     val s = tr.sumOf { it.second }
-                    sb.append("\n").append(when { s >= 3 -> "Long-lastig"; s <= -3 -> "Short-lastig"; else -> "gemischt" })
+                    sb.append("· ").append(when { s >= 3 -> "Long"; s <= -3 -> "Short"; else -> "gemischt" })
                     dashTrendTv?.text = sb
                 }
             }
@@ -496,6 +507,16 @@ class HomeActivity : Activity() {
                 GridLayout.spec(GridLayout.UNDEFINED, 1f)
             ).apply { width = 0; height = h; setMargins(dp(5), dp(5), dp(5), dp(5)) }
             grid.addView(t, lp)
+        }
+        grid.post {
+            val avail = (grid.parent as? View)?.height ?: return@post
+            val rows = (grid.childCount + grid.columnCount - 1) / grid.columnCount
+            if (rows <= 0 || avail <= 0) return@post
+            val fit = avail / rows - dp(10)
+            if (fit in dp(36) until h) for (i in 0 until grid.childCount) {
+                val c = grid.getChildAt(i); val p = c.layoutParams; p.height = fit; c.layoutParams = p
+                (c as? TextView)?.textSize = if (fit < dp(50)) 12f else 13.5f
+            }
         }
     }
 

@@ -408,9 +408,9 @@ class TradingActivity : Activity() {
             t("chWm", "Wasserzeichen", "Coin und Zeiteinheit groß im Hintergrund")
             t("chGrid", "Raster", null)
             Sheet.section(p, "Chart folgt dem Kurs")
-            Sheet.note(p, "Nach Verschieben/Zoomen springt der Chart von selbst zur aktuellen Kerze zurück (Preisskala wieder automatisch)")
+            Sheet.note(p, "Der Chart läuft immer mit der Zeit nach rechts weiter. Zusätzlich: wer in die Vergangenheit gescrollt hat, springt nach dieser Zeit zurück zur aktuellen Kerze (Zoom und Preisskala bleiben).")
             val fs = listOf(0, 15, 30, 60, 180)
-            Sheet.chips(p, listOf("Aus", "15 s", "30 s", "1 Min", "3 Min"), fs.indexOf(prefs.getInt("chFollow", 30))) { i -> prefs.edit().putInt("chFollow", fs[i]).apply(); chart.loadLook() }
+            Sheet.chips(p, listOf("Aus", "15 s", "30 s", "1 Min", "3 Min"), fs.indexOf(prefs.getInt("chFollow", 0))) { i -> prefs.edit().putInt("chFollow", fs[i]).apply(); chart.loadLook() }
             t("chSessLbl", "Sitzungsnamen im Chart", "kleine Beschriftung Asien / London / NY an den Farbfeldern")
             Sheet.section(p, "Bedienung")
             Sheet.note(p, "• Wischen und loslassen = Chart läuft weich nach\n• ⇥ unten rechts = zurück zur aktuellen Kerze\n• Zwei Finger = nur Zeit strecken/stauchen\n• Rechts an der Preisskala ziehen = Preis strecken · Doppeltipp dort = Auto\n• Lange drücken = Fadenkreuz mit OHLC\n• Zeichnen: Finger aufsetzen, mit Lupe hinziehen, loslassen")

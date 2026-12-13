@@ -266,7 +266,11 @@ class ChartView(ctx: Context) : View(ctx) {
             }
         }
         while (l.size > 1500) l.removeAt(0)
-        if (added > 0 && offset > 1f) offset += added
+        // Chart läuft mit der Zeit nach rechts weiter (gleiche Lage auf dem Bildschirm);
+        // nur wer weit in die Vergangenheit gescrollt hat, bleibt dort stehen
+        if (added > 0 && offset > visible * 0.9f) offset += added
+        // Preisskala von Hand eingestellt: mit dem Kurs mitwandern statt neu auszurichten
+        if (!yAuto && candles.isNotEmpty()) yCenter += l.last().c - candles.last().c
         candles = l
         autoFollow()
         recalc(added > 0)
@@ -278,8 +282,7 @@ class ChartView(ctx: Context) : View(ctx) {
         if (followSec <= 0 || compact) return
         if (System.currentTimeMillis() - lastUser < followSec * 1000L) return
         if (tool != null || selected != null || cross != null || pending.isNotEmpty()) return
-        if (abs(offset) > 0.5f) jumpToNow()
-        if (!yAuto) yAuto = true
+        if (offset > 3f) jumpToNow()
     }
 
     fun clear() {
@@ -591,7 +594,7 @@ class ChartView(ctx: Context) : View(ctx) {
         showGrid = p.getBoolean("chGrid", true); showOhlc = p.getBoolean("chOhlc", true)
         showSession = false;   // Sitzung steht jetzt oben in der Leiste neben den Zeiteinheiten
         sessionBg = p.getBoolean("chSessBg", true)
-        sessionLbl = p.getBoolean("chSessLbl", true); followSec = p.getInt("chFollow", 30)
+        sessionLbl = p.getBoolean("chSessLbl", true); followSec = p.getInt("chFollow", 0)
         when (theme) {
             1 -> { bgTop = 0xFF000000.toInt(); bgBot = 0xFF000000.toInt(); upC = 0xFF00E676.toInt(); dnC = 0xFFFF1744.toInt(); gridP.color = 0x12FFFFFF }
             2 -> { bgTop = 0xFF0D0726.toInt(); bgBot = 0xFF020108.toInt(); upC = 0xFF00F0FF.toInt(); dnC = 0xFFFF2BD6.toInt(); gridP.color = 0x1CB388FF }

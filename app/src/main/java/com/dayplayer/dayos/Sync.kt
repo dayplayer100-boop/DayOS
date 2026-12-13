@@ -37,7 +37,7 @@ object Sync {
     /** Bleibt pro Gerät: Kachel-Anordnung, Größen, Drehung, zuletzt offener Chart, Journal, interne Merker. */
     private val LOCAL = setOf(
         "tiles", "cols", "tileH2", "clockSize", "rotMode", "lockView", "stayOn", "eveBright", "eveOn",
-        "lastBackup", "askedVer", "sel", "tf", "journal"
+        "lastBackup", "askedVer", "sel", "tf", "journal", "tpTools", "tpWatch", "tpHead"
     )
     private fun local(k: String) = k in LOCAL || k.startsWith("seen") || k.startsWith("mig") || k.startsWith("use:")
 

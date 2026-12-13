@@ -100,6 +100,8 @@ class TradingActivity : Activity() {
     private var full = false
     private lateinit var headBox: LinearLayout
     private lateinit var toolCol: android.view.View
+    private lateinit var bodyRow: LinearLayout
+    private lateinit var chartFrame: android.view.View
     private lateinit var magBtn: TextView
     private lateinit var exBtn: TextView
 
@@ -285,6 +287,7 @@ class TradingActivity : Activity() {
             undoB.alpha = if (u) 1f else 0.35f; redoB.alpha = if (r) 1f else 0.35f
         }
         body.addView(frame, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        bodyRow = body; chartFrame = frame
         buildReplayBar(frame)
         chart.onSignal = { k, key, t -> signal(k, key, t) }
         panel.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(4) })
@@ -311,6 +314,7 @@ class TradingActivity : Activity() {
         body.addView(watchBox, LinearLayout.LayoutParams(dp(if (narrow) 140 else 180), MATCH_PARENT).apply { leftMargin = dp(6) })
 
         root.addView(panel, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        arrangePanels()
         setContentView(withTopBar(root))
         buildList()
         updMain()
@@ -318,6 +322,45 @@ class TradingActivity : Activity() {
             Toast.makeText(this, "Zeichnung antippen = auswählen, ziehen = verschieben, Punkte ziehen = ändern · Preisachse/Zeitleiste ziehen = strecken", Toast.LENGTH_LONG).show()
             prefs.edit().putBoolean("hint4", true).apply()
         }
+    }
+
+    /** Anordnung: Werkzeuge links/rechts, Watchlist rechts/links, Kopfleiste oben/unten. */
+    private fun arrangePanels() {
+        val toolsRight = prefs.getInt("tpTools", 0) == 1
+        val watchLeft = prefs.getInt("tpWatch", 0) == 1
+        val headBottom = prefs.getInt("tpHead", 0) == 1
+        for (v in listOf(toolCol, watchBox, chartFrame)) bodyRow.removeView(v)
+        val seq = ArrayList<android.view.View>()
+        if (!toolsRight) seq.add(toolCol)
+        if (watchLeft) seq.add(watchBox)
+        seq.add(chartFrame)
+        if (!watchLeft) seq.add(watchBox)
+        if (toolsRight) seq.add(toolCol)
+        for (v in seq) {
+            val lp = when (v) {
+                chartFrame -> LinearLayout.LayoutParams(0, MATCH_PARENT, 1f)
+                watchBox -> LinearLayout.LayoutParams(dp(if (resources.configuration.smallestScreenWidthDp < 600) 140 else 180), MATCH_PARENT)
+                else -> LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT)
+            }
+            if (v !== chartFrame) { if (seq.indexOf(v) < seq.indexOf(chartFrame)) lp.rightMargin = dp(6) else lp.leftMargin = dp(6) }
+            bodyRow.addView(v, lp)
+        }
+        panel.removeView(headBox)
+        if (headBottom) panel.addView(headBox) else panel.addView(headBox, 0)
+        (bodyRow.layoutParams as? LinearLayout.LayoutParams)?.let { it.topMargin = if (headBottom) 0 else dp(4); it.bottomMargin = if (headBottom) dp(4) else 0 }
+    }
+
+    private fun pickArrangement() {
+        val opts = arrayOf(
+            "✎ Werkzeuge: " + (if (prefs.getInt("tpTools", 0) == 1) "rechts" else "links"),
+            "☰ Watchlist: " + (if (prefs.getInt("tpWatch", 0) == 1) "links" else "rechts"),
+            "▭ Kopfleiste: " + (if (prefs.getInt("tpHead", 0) == 1) "unten" else "oben"))
+        android.app.AlertDialog.Builder(this, R.style.DayDialog).setTitle("▦ Anordnung · antippen = wechseln")
+            .setItems(opts) { _, w ->
+                val k = arrayOf("tpTools", "tpWatch", "tpHead")[w]
+                prefs.edit().putInt(k, 1 - prefs.getInt(k, 0)).apply()
+                arrangePanels(); pickArrangement()
+            }.setPositiveButton("Fertig", null).show()
     }
 
     /** Vollbild: nur noch der Chart, ohne Leisten. */
@@ -348,7 +391,8 @@ class TradingActivity : Activity() {
                 Triple("🧪", "Backtest") { openBacktest() }, Triple("🔍", "Scanner") { startActivity(android.content.Intent(this, ScannerActivity::class.java)) },
                 Triple("🧩", "Vorlagen") { pickTemplates() }, Triple("🎨", "Design") { pickLook() },
                 Triple("✎", "Werkzeuge ein/aus") { toggleTools() }, Triple("📒", "Journal") { startActivity(android.content.Intent(this, JournalActivity::class.java)) },
-                Triple("📰", "Termine & News") { startActivity(android.content.Intent(this, NewsActivity::class.java)) }
+                Triple("📰", "Termine & News") { startActivity(android.content.Intent(this, NewsActivity::class.java)) },
+                Triple("▦", "Anordnung") { pickArrangement() }
             )
             for (row in items.chunked(3)) {
                 val r = LinearLayout(this)

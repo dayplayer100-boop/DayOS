@@ -186,6 +186,10 @@ class TradingActivity : Activity() {
             text = "↶"; gravity = Gravity.CENTER; setPadding(0, dp(7), 0, dp(7))
             background = Ui.bg(Ui.BG, dpf(8f), Ui.LINE); setOnClickListener { chart.undo() }
         }, LinearLayout.LayoutParams(dp(toolW), WRAP_CONTENT).apply { bottomMargin = dp(4) })
+        tcol.addView(label(17f, Ui.INK, true).apply {
+            text = "↷"; gravity = Gravity.CENTER; setPadding(0, dp(7), 0, dp(7))
+            background = Ui.bg(Ui.BG, dpf(8f), Ui.LINE); setOnClickListener { chart.redo() }
+        }, LinearLayout.LayoutParams(dp(toolW), WRAP_CONTENT).apply { bottomMargin = dp(4) })
         tcol.addView(label(17f, Ui.DN, true).apply {
             text = "🗑"; gravity = Gravity.CENTER; setPadding(0, dp(7), 0, dp(7))
             background = Ui.bg(Ui.BG, dpf(8f), Ui.LINE); setOnClickListener { confirmClear() }
@@ -247,7 +251,7 @@ class TradingActivity : Activity() {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; setMargins(dp(90), 0, dp(90), dp(24))
         })
         // ↶ Zurück / ↷ Wiederholen – erscheint, sobald es etwas rückgängig zu machen gibt
-        val hist = LinearLayout(this).apply { visibility = android.view.View.GONE }
+        val hist = LinearLayout(this)
         fun hb(t: String, click: () -> Unit) = label(15f, Ui.INK, true).apply {
             text = t; gravity = Gravity.CENTER
             background = Ui.bg(Sheet.GLASS, dpf(10f), Ui.LINE)
@@ -255,14 +259,15 @@ class TradingActivity : Activity() {
             setOnClickListener { click() }
         }
         val undoB = hb("↶ Zurück") { chart.undo() }
-        val redoB = hb("↷") { chart.redo() }
+        val redoB = hb("↷ Vor") { chart.redo() }
         hist.addView(undoB); hist.addView(redoB, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(6) })
         frame.addView(hist, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
             gravity = Gravity.BOTTOM or Gravity.START; setMargins(dp(6), 0, 0, dp(30))
         })
+        undoB.alpha = 0.35f; redoB.alpha = 0.35f
         chart.onHistory = { u, r ->
-            hist.visibility = if (u || r) android.view.View.VISIBLE else android.view.View.GONE
-            undoB.alpha = if (u) 1f else 0.35f; redoB.visibility = if (r) android.view.View.VISIBLE else android.view.View.GONE
+            // immer sichtbar; ausgegraut, wenn es nichts zurückzunehmen bzw. zu wiederholen gibt
+            undoB.alpha = if (u) 1f else 0.35f; redoB.alpha = if (r) 1f else 0.35f
         }
         body.addView(frame, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         panel.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(4) })

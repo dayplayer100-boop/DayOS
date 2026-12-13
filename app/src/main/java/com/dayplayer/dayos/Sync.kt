@@ -39,7 +39,7 @@ object Sync {
         "tiles", "cols", "tileH2", "clockSize", "rotMode", "lockView", "stayOn", "eveBright", "eveOn",
         "lastBackup", "askedVer", "sel", "tf", "journal"
     )
-    private fun local(k: String) = k in LOCAL || k.startsWith("seen") || k.startsWith("mig")
+    private fun local(k: String) = k in LOCAL || k.startsWith("seen") || k.startsWith("mig") || k.startsWith("use:")
 
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())

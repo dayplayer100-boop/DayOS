@@ -490,17 +490,41 @@ class HomeActivity : Activity() {
         val small = resources.configuration.smallestScreenWidthDp < 600
         fun add(v: View) = row.addView(v, LinearLayout.LayoutParams(0, dp(if (big) 104 else if (small) 74 else 80), 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
         val txt = if (big) 17 else 13
+        val cards = LinkedHashMap<String, View>()
         val c2 = dashCard("🧭 Trend BTC") { openBuiltIn("chart") }
-        dashTrendTv = dashBody(c2, txt); add(c2)
+        dashTrendTv = dashBody(c2, txt); cards["trend"] = c2
         val c6 = dashCard("😨 Angst & Gier") { openBuiltIn("market") }
-        dashFngTv = dashBody(c6, if (big) 24 else 18, true); add(c6)
+        dashFngTv = dashBody(c6, if (big) 24 else 18, true); cards["fng"] = c6
         val c3 = dashCard("📅 Termin") { startActivity(Intent(this, NewsActivity::class.java)) }
-        dashEvTv = dashBody(c3, txt); add(c3)
+        dashEvTv = dashBody(c3, txt); cards["ev"] = c3
         val c4 = dashCard("📒 Journal") { startActivity(Intent(this, JournalActivity::class.java)) }
-        dashJnTv = dashBody(c4, txt); add(c4)
+        dashJnTv = dashBody(c4, txt); cards["jn"] = c4
         if (!small || resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
             val c5 = dashCard("🌍 Sitzung", null)
-            dashSessTv = dashBody(c5, txt); add(c5)
+            dashSessTv = dashBody(c5, txt); cards["sess"] = c5
+        }
+        // Anordnung: gespeicherte Reihenfolge, lange drücken + ziehen zum Umsortieren
+        val order = (prefs.getString("dashOrder", "") ?: "").split("|").filter { it in cards }
+        for (k in order + cards.keys.filter { it !in order }) {
+            val v = cards[k]!!; v.tag = k; add(v)
+            v.setOnLongClickListener { it.startDragAndDrop(null, View.DragShadowBuilder(it), it, 0); true }
+            v.setOnDragListener { tv, e ->
+                val src = e.localState as? View
+                if (src == null || src.parent !== row) return@setOnDragListener false
+                when (e.action) {
+                    android.view.DragEvent.ACTION_DRAG_ENTERED -> tv.alpha = 0.5f
+                    android.view.DragEvent.ACTION_DRAG_EXITED, android.view.DragEvent.ACTION_DRAG_ENDED -> tv.alpha = 1f
+                    android.view.DragEvent.ACTION_DROP -> {
+                        tv.alpha = 1f
+                        if (src !== tv) {
+                            val lp = src.layoutParams; val to = row.indexOfChild(tv)
+                            row.removeView(src); row.addView(src, to, lp)
+                            prefs.edit().putString("dashOrder", (0 until row.childCount).joinToString("|") { row.getChildAt(it).tag.toString() }).apply()
+                        }
+                    }
+                }
+                true
+            }
         }
         row.tag = "dashBox"
         root.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
@@ -635,7 +659,7 @@ class HomeActivity : Activity() {
                     val (icon, name) = builtIn[id]!!
                     t.text = "$icon\n$name"
                     t.setOnClickListener { openBuiltIn(id) }
-                    t.setOnLongClickListener { tileMenu(id, name); true }
+                    dragTile(t, id, name)
                     if (id == "market") { marketTile = t; if (marketText.isNotEmpty()) t.text = marketText }
                 }
                 else -> {
@@ -649,7 +673,7 @@ class HomeActivity : Activity() {
                     t.setCompoundDrawables(null, ic, null, null)
                     t.compoundDrawablePadding = dp(4)
                     t.setOnClickListener { launch(cn) }
-                    t.setOnLongClickListener { tileMenu(id, name); true }
+                    dragTile(t, id, name)
                 }
             }
             val lp = GridLayout.LayoutParams(
@@ -679,6 +703,24 @@ class HomeActivity : Activity() {
                     else -> 13.5f
                 }
             }
+        }
+    }
+
+    /** Anordnung: Kachel lange drücken und auf eine andere ziehen = verschieben; auf sich selbst loslassen = Menü. */
+    private fun dragTile(t: View, id: String, name: String) {
+        t.setOnLongClickListener { it.startDragAndDrop(null, View.DragShadowBuilder(it), id, 0); true }
+        t.setOnDragListener { v, e ->
+            val src = e.localState as? String ?: return@setOnDragListener false
+            when (e.action) {
+                android.view.DragEvent.ACTION_DRAG_ENTERED -> v.alpha = 0.5f
+                android.view.DragEvent.ACTION_DRAG_EXITED, android.view.DragEvent.ACTION_DRAG_ENDED -> v.alpha = 1f
+                android.view.DragEvent.ACTION_DROP -> {
+                    v.alpha = 1f
+                    if (src == id) tileMenu(id, name)
+                    else { val l = tileIds(); val to = l.indexOf(id); if (to >= 0 && l.remove(src)) { l.add(to, src); saveTiles(l) } }
+                }
+            }
+            true
         }
     }
 
@@ -735,6 +777,8 @@ class HomeActivity : Activity() {
     }
 
     private fun launch(cn: ComponentName) {
+        val k = "use:" + cn.flattenToString()
+        prefs.edit().putInt(k, prefs.getInt(k, 0) + 1).apply()
         try {
             startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(cn).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -754,6 +798,7 @@ class HomeActivity : Activity() {
     /** Alle Apps + entfernte DayOS-Kacheln. Antippen → öffnen oder auf den Startbildschirm legen. */
     private fun showApps() {
         val ids = tileIds()
+        val sort = prefs.getInt("appSort", 0)   // 0 A–Z · 1 meistgenutzt · 2 neueste zuerst
         val q = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val entries = ArrayList<Pair<String, String>>()   // (Anzeige, id)
         for ((id, v) in builtIn) if (id !in ids) entries.add("DayOS: ${v.second}" to id)
@@ -761,9 +806,17 @@ class HomeActivity : Activity() {
             .filter { it.activityInfo.packageName != packageName }
             .map { it.loadLabel(packageManager).toString() to "app:" + ComponentName(it.activityInfo.packageName, it.activityInfo.name).flattenToString() }
             .sortedBy { it.first.lowercase() }
+            .let { l -> when (sort) {
+                1 -> l.sortedByDescending { prefs.getInt("use:" + it.second.removePrefix("app:"), 0) }
+                2 -> l.sortedByDescending { e -> appComponent(e.second)?.let { try { packageManager.getPackageInfo(it.packageName, 0).firstInstallTime } catch (x: Exception) { 0L } } ?: 0L }
+                else -> l
+            } }
             .forEach { entries.add(it) }
         AlertDialog.Builder(this, R.style.DayDialog)
             .setTitle("Apps")
+            .setNeutralButton("Sortierung: " + arrayOf("A–Z", "meistgenutzt", "neueste")[sort.coerceIn(0, 2)]) { _, _ ->
+                prefs.edit().putInt("appSort", (sort + 1) % 3).apply(); showApps()
+            }
             .setItems(entries.map { (if (it.second in ids) "★ " else "") + it.first }.toTypedArray()) { _, i ->
                 val (name, id) = entries[i]
                 val pinned = id in ids

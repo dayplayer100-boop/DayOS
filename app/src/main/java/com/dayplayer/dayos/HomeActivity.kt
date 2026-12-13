@@ -59,6 +59,9 @@ class HomeActivity : Activity() {
         }
     }
     private var updChip: TextView? = null
+    private var rotChip: TextView? = null
+    /** Großer Bildschirm (kleinste Seite ≥ 720 dp) → großes Layout */
+    private var big = false
     private var lastMarket = 0L
     private var isNight = false
 
@@ -96,7 +99,11 @@ class HomeActivity : Activity() {
         super.onCreate(b)
         prefs = getSharedPreferences("home", MODE_PRIVATE)
         systemMode()
+        if (!Sys.canWrite(this)) Sys.setRotMode(this, prefs.getInt("rotMode", 0))
         val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        // Großer Bildschirm (z. B. 10-Zoll-Tablet): großer Chart, größere Karten und Kacheln
+        big = minOf(resources.configuration.screenWidthDp, resources.configuration.screenHeightDp) >= 720
+        val scrH = resources.configuration.screenHeightDp
 
         val frame = FrameLayout(this)
         val root = LinearLayout(this).apply {
@@ -140,6 +147,21 @@ class HomeActivity : Activity() {
             setOnClickListener { runUpdate() }
         }
         topBar.addRight(updChip!!)
+        rotChip = TextView(this).apply {
+            textSize = 14f; gravity = Gravity.CENTER
+            setTextColor(Ui.INK); background = Ui.bg(Ui.BG, dpf(8f), Ui.LINE)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setOnClickListener {
+                val next = (Sys.rotModeShown(this@HomeActivity) + 1) % 3
+                Sys.setRotMode(this@HomeActivity, next)
+                markRot()
+                Toast.makeText(this@HomeActivity, when (next) {
+                    0 -> "Bildschirm dreht sich automatisch"; 1 -> "Fest im Hochformat"; else -> "Fest im Querformat"
+                }, Toast.LENGTH_SHORT).show()
+            }
+        }
+        topBar.addRight(rotChip!!)
+        markRot()
         topBar.addRight(TextView(this).apply {
             text = "⚙"; textSize = 22f; setTextColor(Ui.MUT)
             setPadding(dp(10), 0, dp(6), 0)
@@ -163,15 +185,32 @@ class HomeActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, dp(4), 0, dp(4))
         }
-        val narrowP = resources.configuration.smallestScreenWidthDp < 600 && !land
-        val topRow = LinearLayout(this).apply { orientation = if (narrowP) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-        left.addView(clock); left.addView(date); left.addView(btc)
-        topRow.addView(left, if (narrowP) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.42f))
-        topRow.addView(buildMiniChart(), if (narrowP) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(170))
-            else LinearLayout.LayoutParams(0, dp(if (land) 175 else 190), 0.58f))
-        root.addView(topRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        if (big && !land) {
+            // Großes Hochformat: Uhr links, Preis rechts – darunter ein großer Chart über die volle Breite
+            btc.textSize = 26f
+            date.textSize = 18f
+            val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            left.addView(clock); left.addView(date)
+            head.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            btc.gravity = Gravity.END
+            head.addView(btc)
+            root.addView(head, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+            root.addView(buildMiniChart(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp((scrH * 0.40f).toInt()))
+                .apply { bottomMargin = dp(10) })
+        } else {
+            if (big) { btc.textSize = 24f; date.textSize = 18f }
+            val narrowP = resources.configuration.smallestScreenWidthDp < 600 && !land
+            val topRow = LinearLayout(this).apply { orientation = if (narrowP) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+            left.addView(clock); left.addView(date); left.addView(btc)
+            val chartH = if (big) (scrH * 0.45f).toInt() else if (land) 175 else 190
+            topRow.addView(left, if (narrowP) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, if (big) 0.30f else 0.42f))
+            topRow.addView(buildMiniChart(), if (narrowP) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(170))
+                else LinearLayout.LayoutParams(0, dp(chartH), if (big) 0.70f else 0.58f))
+            root.addView(topRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        }
         buildDash(root)
 
         grid = GridLayout(this).apply { columnCount = if (land) 4 else 3 }
@@ -246,6 +285,17 @@ class HomeActivity : Activity() {
         } catch (e: Exception) { }
     }
 
+    /** Dreh-Knopf oben beschriften: ⟳ automatisch, ▯ Hochformat, ▭ Querformat. */
+    private fun markRot() {
+        val m = Sys.rotModeShown(this)
+        val wide = resources.configuration.screenWidthDp >= 700
+        rotChip?.text = when (m) {
+            0 -> if (wide) "⟳ Auto" else "⟳"
+            1 -> if (wide) "▯ Hoch" else "▯"
+            else -> if (wide) "▭ Quer" else "▭"
+        }
+    }
+
     private fun leaveSystemMode() {
         val d = dpm() ?: return
         if (!d.isDeviceOwnerApp(packageName)) {
@@ -294,7 +344,7 @@ class HomeActivity : Activity() {
         orientation = LinearLayout.VERTICAL
         background = Ui.bg(Ui.CARD, dpf(14f), Ui.LINE, 2)
         setPadding(dp(12), dp(8), dp(12), dp(8))
-        addView(TextView(this@HomeActivity).apply { text = title; textSize = 12f; setTextColor(Ui.MUT) })
+        addView(TextView(this@HomeActivity).apply { text = title; textSize = if (big) 14f else 12f; setTextColor(Ui.MUT) })
         if (click != null) setOnClickListener { click() }
     }
 
@@ -309,20 +359,20 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.VERTICAL; background = Ui.bg(Ui.CARD, dpf(16f), Ui.LINE, 2); setPadding(dp(8), dp(6), dp(8), dp(6))
         }
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        miniInfo = TextView(this).apply { textSize = 13f; setTextColor(Ui.INK); typeface = Typeface.DEFAULT_BOLD; text = "BTC" }
+        miniInfo = TextView(this).apply { textSize = if (big) 16f else 13f; setTextColor(Ui.INK); typeface = Typeface.DEFAULT_BOLD; text = "BTC" }
         head.addView(miniInfo, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val tfs = listOf("15m", "1h", "4h", "1T")
         val chips = ArrayList<TextView>()
         fun mark() { val cur = prefs.getString("homeTf", "1h"); chips.forEachIndexed { i, c -> val on = tfs[i] == cur
             c.setTextColor(if (on) Ui.BG else Ui.INK); c.background = Ui.bg(if (on) Ui.ACC else 0, dpf(7f), if (on) Ui.ACC else Ui.LINE, 1) } }
         for (t in tfs) {
-            val c = TextView(this).apply { text = t; textSize = 11.5f; gravity = Gravity.CENTER; setPadding(dp(7), dp(2), dp(7), dp(2))
+            val c = TextView(this).apply { text = t; textSize = if (big) 14f else 11.5f; gravity = Gravity.CENTER; setPadding(dp(if (big) 10 else 7), dp(if (big) 4 else 2), dp(if (big) 10 else 7), dp(if (big) 4 else 2))
                 setOnClickListener { prefs.edit().putString("homeTf", t).apply(); mark(); miniAt = 0L; loadMini() } }
             chips.add(c); head.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(4) })
         }
         mark()
         box.addView(head)
-        val ch = ChartView(this).apply { compact = true; showVol = false; showEma = true }
+        val ch = ChartView(this).apply { compact = true; showVol = big; showEma = true }
         miniChart = ch
         box.addView(ch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         return box
@@ -333,7 +383,7 @@ class HomeActivity : Activity() {
         miniAt = System.currentTimeMillis()
         val tf = prefs.getString("homeTf", "1h") ?: "1h"
         io.execute {
-            val cs = try { Api.klinesEx("Binance", "BTC", tf, 120) } catch (e: Exception) { emptyList() }
+            val cs = try { Api.klinesEx("Binance", "BTC", tf, if (big) 160 else 120) } catch (e: Exception) { emptyList() }
             main.post {
                 if (cs.size > 2) {
                     miniChart?.set(cs, tf == "1T", true)
@@ -348,18 +398,19 @@ class HomeActivity : Activity() {
     private fun buildDash(root: LinearLayout) {
         val row = LinearLayout(this)
         val small = resources.configuration.smallestScreenWidthDp < 600
-        fun add(v: View) = row.addView(v, LinearLayout.LayoutParams(0, dp(if (small) 74 else 80), 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+        fun add(v: View) = row.addView(v, LinearLayout.LayoutParams(0, dp(if (big) 104 else if (small) 74 else 80), 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+        val txt = if (big) 17 else 13
         val c2 = dashCard("🧭 Trend BTC") { openBuiltIn("chart") }
-        dashTrendTv = dashBody(c2, 13); add(c2)
+        dashTrendTv = dashBody(c2, txt); add(c2)
         val c6 = dashCard("😨 Angst & Gier") { openBuiltIn("market") }
-        dashFngTv = dashBody(c6, 18, true); add(c6)
+        dashFngTv = dashBody(c6, if (big) 24 else 18, true); add(c6)
         val c3 = dashCard("📅 Termin") { startActivity(Intent(this, NewsActivity::class.java)) }
-        dashEvTv = dashBody(c3, 13); add(c3)
+        dashEvTv = dashBody(c3, txt); add(c3)
         val c4 = dashCard("📒 Journal") { startActivity(Intent(this, JournalActivity::class.java)) }
-        dashJnTv = dashBody(c4, 13); add(c4)
+        dashJnTv = dashBody(c4, txt); add(c4)
         if (!small || resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
             val c5 = dashCard("🌍 Sitzung", null)
-            dashSessTv = dashBody(c5, 13); add(c5)
+            dashSessTv = dashBody(c5, txt); add(c5)
         }
         row.tag = "dashBox"
         root.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
@@ -469,13 +520,13 @@ class HomeActivity : Activity() {
         grid.removeAllViews()
         marketTile = null
         val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val h = dp(prefs.getInt("tileH2", if (land) 62 else 72))
+        val h = dp(prefs.getInt("tileH2", if (big) (if (land) 84 else 96) else if (land) 62 else 72))
         val cols = prefs.getInt("cols", 0)
         grid.columnCount = if (cols > 0) cols else if (land) 6 else 4
         val ids = tileIds()
         for (id in ids + listOf("+")) {
             val t = TextView(this).apply {
-                textSize = 13.5f
+                textSize = if (big) 16f else 13.5f
                 gravity = Gravity.CENTER
                 setTextColor(Ui.INK)
                 background = Ui.bg(Ui.CARD, dpf(14f), Ui.LINE)
@@ -518,9 +569,21 @@ class HomeActivity : Activity() {
             val rows = (grid.childCount + grid.columnCount - 1) / grid.columnCount
             if (rows <= 0 || avail <= 0) return@post
             val fit = avail / rows - dp(10)
-            if (fit in dp(36) until h) for (i in 0 until grid.childCount) {
-                val c = grid.getChildAt(i); val p = c.layoutParams; p.height = fit; c.layoutParams = p
-                (c as? TextView)?.textSize = if (fit < dp(50)) 12f else 13.5f
+            // zu wenig Platz: Kacheln kleiner; viel Platz frei: Kacheln wachsen mit (höchstens 1,8-fach)
+            val target = when {
+                fit in dp(36) until h -> fit
+                fit > h -> minOf(fit, (h * 1.8f).toInt())
+                else -> -1
+            }
+            if (target > 0 && target != h) for (i in 0 until grid.childCount) {
+                val c = grid.getChildAt(i); val p = c.layoutParams; p.height = target; c.layoutParams = p
+                (c as? TextView)?.textSize = when {
+                    target < dp(50) -> 12f
+                    big && target > dp(120) -> 19f
+                    big -> 16f
+                    target > dp(100) -> 15f
+                    else -> 13.5f
+                }
             }
         }
     }
@@ -825,7 +888,7 @@ class HomeActivity : Activity() {
     /** Uhr, BTC-Zeile und Nachtmodus nach den Einstellungen ausrichten. */
     private fun applyHomePrefs() {
         val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        clock.textSize = prefs.getInt("clockSize", if (land) 60 else 64).toFloat()
+        clock.textSize = prefs.getInt("clockSize", if (big) (if (land) 76 else 84) else if (land) 60 else 64).toFloat()
         val f = if (prefs.getBoolean("clockSec", false)) "HH:mm:ss" else "HH:mm"
         clock.format24Hour = f; clock.format12Hour = f
         btc.visibility = if (prefs.getBoolean("homeBtc", true)) View.VISIBLE else View.GONE

@@ -95,6 +95,55 @@ object Sys {
         a.window.attributes = lp
     }
 
+    // ---------- Bildschirm drehen ----------
+
+    /** 0 = automatisch drehen, 1 = fest Hochformat, 2 = fest Querformat */
+    fun rotMode(ctx: Context): Int {
+        val cr = ctx.contentResolver
+        val auto = try { Settings.System.getInt(cr, Settings.System.ACCELEROMETER_ROTATION) == 1 } catch (e: Exception) { true }
+        if (auto) return 0
+        val r = try { Settings.System.getInt(cr, Settings.System.USER_ROTATION) } catch (e: Exception) { 0 }
+        val quarter = r == android.view.Surface.ROTATION_90 || r == android.view.Surface.ROTATION_270
+        return if (naturalPortrait(ctx) != quarter) 1 else 2
+    }
+
+    /** Angezeigter Drehmodus (ohne Systemrecht: der in DayOS gemerkte). */
+    fun rotModeShown(ctx: Context): Int = if (canWrite(ctx)) rotMode(ctx) else prefs(ctx).getInt("rotMode", 0)
+
+    /** Hält das Gerät in Grundstellung (Drehung 0) hochkant? */
+    private fun naturalPortrait(ctx: Context): Boolean {
+        @Suppress("DEPRECATION")
+        val rot = (ctx.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.rotation
+        val portrait = ctx.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+        val quarter = rot == android.view.Surface.ROTATION_90 || rot == android.view.Surface.ROTATION_270
+        return portrait != quarter
+    }
+
+    /** Drehmodus setzen (systemweit, braucht WRITE_SETTINGS). Ohne Recht: nur DayOS selbst festhalten. */
+    fun setRotMode(a: Activity, mode: Int) {
+        prefs(a).edit().putInt("rotMode", mode).apply()
+        if (canWrite(a)) {
+            try {
+                val cr = a.contentResolver
+                if (mode == 0) {
+                    Settings.System.putInt(cr, Settings.System.ACCELEROMETER_ROTATION, 1)
+                } else {
+                    val wantPortrait = mode == 1
+                    Settings.System.putInt(cr, Settings.System.ACCELEROMETER_ROTATION, 0)
+                    Settings.System.putInt(cr, Settings.System.USER_ROTATION,
+                        if (wantPortrait == naturalPortrait(a)) android.view.Surface.ROTATION_0 else android.view.Surface.ROTATION_90)
+                }
+                a.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                return
+            } catch (e: Exception) { }
+        }
+        a.requestedOrientation = when (mode) {
+            1 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            2 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
     // ---------- Abendmodus ----------
 
     fun prefs(ctx: Context) = ctx.getSharedPreferences("home", Context.MODE_PRIVATE)

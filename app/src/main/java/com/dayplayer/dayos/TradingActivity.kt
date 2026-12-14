@@ -145,7 +145,10 @@ class TradingActivity : Activity() {
             setOnClickListener { if (Api.isInstr(ex)) pickCme() else openPicker() }
         }
         exBtn = chip(Api.exLabel(ex) + " ▾", false) { pickExchange() }
-        priceTv = label(if (narrow) 16f else 22f, Ui.INK, true).apply { setPadding(dp(if (narrow) 6 else 10), 0, dp(6), 0) }
+        priceTv = label(if (narrow) 16f else 22f, Ui.INK, true).apply {
+            setPadding(dp(if (narrow) 6 else 10), 0, dp(6), 0)
+            setOnClickListener { if (Api.isCme(ex)) Cme.sheet(this@TradingActivity, sel) }
+        }
         chgTv = label(if (narrow) 12f else 15f, Ui.INK, true)
         head.addView(home); head.addView(dot); head.addView(symTv)
         head.addView(exBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(6) })
@@ -432,6 +435,13 @@ class TradingActivity : Activity() {
 
     /** CME-Futures wie bei FundedNext (Kurse ca. 10 Min verzögert, kostenlos). */
     private fun pickCme() {
+        if (Api.isCme(ex)) {
+            Cme.picker(this, sel) { k ->
+                if (Api.instr("CME")?.containsKey(sel) != true && Api.tradfi[sel] == null) prefs.edit().putString("selCrypto", sel).apply()
+                sel = ""; select(k)
+            }
+            return
+        }
         val m = Api.instr(ex) ?: return
         val keys = m.keys.toList()
         AlertDialog.Builder(this, R.style.DayDialog)

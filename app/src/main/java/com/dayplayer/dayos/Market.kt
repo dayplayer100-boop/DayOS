@@ -181,10 +181,7 @@ object Api {
     }
 
     /** CME-Kontrakte, wie bei FundedNext Futures handelbar (Micros MES/MNQ … haben denselben Kurs). */
-    val cme = linkedMapOf(
-        "ES" to "S&P 500 · ES / MES", "NQ" to "Nasdaq 100 · NQ / MNQ", "YM" to "Dow Jones · YM / MYM",
-        "RTY" to "Russell 2000 · RTY / M2K", "GC" to "Gold · GC / MGC", "SI" to "Silber · SI / SIL",
-        "CL" to "Rohöl WTI · CL / MCL", "NG" to "Erdgas · NG", "6E" to "Euro · 6E / M6E", "ZB" to "US-Anleihe 30J · ZB")
+    val cme: Map<String, String> get() = Cme.names
     fun isCme(ex: String) = ex == "CME"
 
     /** Rund um die Uhr handelbare Perps auf Rohstoffe und Indizes (Binance Futures, Live-Kurse). */

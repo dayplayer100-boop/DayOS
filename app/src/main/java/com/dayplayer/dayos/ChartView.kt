@@ -1966,9 +1966,10 @@ class ChartView(ctx: Context) : View(ctx) {
 
         val tgOn = elOn("tag"); val tgX = elX("tag", W, plotW); val tgS = elS("tag")
         if (tgOn) drawTag(cv, ly, last.c, col, W, tgX, tgS)
-        if (tgOn && showCountdown && !compact) countdown()?.let { cd ->
-            val th = dp(16f) * tgS; val y0 = ly + dp(9f) * tgS
-            if (y0 + th < priceH) {
+        if (tgOn && showCountdown) countdown()?.let { cd ->
+            val th = dp(16f) * tgS
+            val y0 = if (ly + dp(9f) * tgS + th < priceH) ly + dp(9f) * tgS else ly - dp(9f) * tgS - th
+            if (y0 >= 0) {
                 tagP.color = (0xCC shl 24) or (col and 0xFFFFFF)
                 cv.drawRect(tgX + 2f, y0, tgX + (W - plotW), y0 + th, tagP)
                 tagTxtP.textAlign = Paint.Align.LEFT; tagTxtP.textSize = sp(11f) * tgS

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <!-- Handy: DayOS ist eine normale App → in „Zuletzt verwendet“ sichtbar, Zustand bleibt beim Verlassen erhalten -->
+        <activity
+            android:name="com.dayplayer.dayos.HomeActivity"
+            tools:remove="android:excludeFromRecents,android:stateNotNeeded" />
+    </application>
+</manifest>

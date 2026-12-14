@@ -491,6 +491,9 @@ class SettingsActivity : Activity() {
         }
         check()
         toggle(u, "Automatisch suchen", "Beim Öffnen und stündlich – neue Version wird direkt angeboten", "autoUpd", true)
+        toggle(u, "Im Hintergrund offen halten", "Dezente Benachrichtigung „DayOS läuft“ – Android beendet die App beim Verlassen nicht", "keepAlive", true) { on ->
+            if (on) KeepAlive.start(this) else stopService(android.content.Intent(this, KeepAlive::class.java))
+        }
 
         val s = card("Systemmodus")
         val dpm = getSystemService(DevicePolicyManager::class.java)

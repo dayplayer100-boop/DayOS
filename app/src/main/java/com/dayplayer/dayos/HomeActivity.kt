@@ -1098,6 +1098,7 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        KeepAlive.start(this)
         Ui.immersive(this)
         buildTiles()
         applyHomePrefs()

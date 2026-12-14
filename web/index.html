@@ -46,7 +46,7 @@ button.on{background:var(--acc);color:#000;border-color:var(--acc);font-weight:7
 </div>
 
 <div class="view" id="chartv">
- <div class="bar"><select id="sym"></select><span id="px">–</span><span id="chg"></span><span class="grow"></span><span id="tfs"></span></div>
+ <div class="bar"><select id="sym"></select><span id="px">–</span><span id="chg"></span><span id="cd" class="m" style="margin-left:10px;font-variant-numeric:tabular-nums" title="Zeit bis Kerzen-Schluss"></span><span class="grow"></span><span id="tfs"></span></div>
  <div class="bar" id="inds"></div>
  <div id="wrap">
   <div id="cv"></div>
@@ -168,6 +168,9 @@ $("tgt").onchange=async()=>{const t=$("tgt").value;if(t=="pc"||!code)return;cons
 $("send").onclick=async()=>{const t=$("tgt").value;if(t=="pc"){$("emsg").textContent="✓ Lokal gespeichert.";return}if(!code){$("emsg").textContent="Erst Sync-Code verbinden.";return}
  const p=t=="all"?"shared":"overrides/"+t,tr={layout:{t:"s",v:JSON.stringify(lay)}};if(lay.wm&&lay.wm.s)tr.wmSize={t:"i",v:lay.wm.s};if(lay.wm)tr.chWm={t:"b",v:lay.wm.on!==false};
  try{await fb(p+"/data/trading","PATCH",tr);await fb(p,"PATCH",{ts:Date.now(),dev:"pc"});$("emsg").textContent="✓ Gesendet – Geräte übernehmen es beim nächsten Abgleich (≤1 min)."}catch(e){$("emsg").textContent="⚠ Senden fehlgeschlagen."}};
+const TMS={"1m":6e4,"5m":3e5,"15m":9e5,"1h":36e5,"4h":144e5,"1d":864e5,"1w":6048e5},p2=v=>String(v).padStart(2,"0");
+setInterval(()=>{const k=K[K.length-1];if(!k)return;const q=Math.floor(Math.max(0,k.t+TMS[S.tf]-Date.now())/1e3),d=Math.floor(q/86400),h=Math.floor(q%86400/3600);
+ $("cd").textContent="⏱ "+(d?d+"d ":"")+(h||d?h+":":"")+p2(Math.floor(q%3600/60))+":"+p2(q%60)},250);
 load();
 </script>
 </body>

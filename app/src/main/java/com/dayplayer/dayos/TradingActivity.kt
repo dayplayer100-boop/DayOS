@@ -1510,6 +1510,7 @@ class TradingActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        KeepAlive.start(this)
         if (full) setFull(true) else Ui.immersive(this)
         main.removeCallbacks(loop); main.post(loop)
         Updater.autoCheck(this)

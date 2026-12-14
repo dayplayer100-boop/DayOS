@@ -97,12 +97,15 @@ object Sync {
         pull(c, changed)
     }
 
-    private fun snapshot(c: Context): JSONObject {
+    /** Nur das PC-Terminal (Master) gibt Element-Positionen für alle Geräte vor. */
+    private val MASTER_ONLY = setOf("layout")
+
+    private fun snapshot(c: Context, forAll: Boolean = false): JSONObject {
         val data = JSONObject()
         for (st in STORES) {
             val so = JSONObject()
             for ((k, v) in c.getSharedPreferences(st, Context.MODE_PRIVATE).all) {
-                if (local(k)) continue
+                if (local(k) || (forAll && k in MASTER_ONLY)) continue
                 val t = when (v) { is Boolean -> "b"; is Int -> "i"; is Long -> "l"; is Float -> "f"; is String -> "s"; else -> continue }
                 if (v is String && v.length > 20_000) continue
                 so.put(k, JSONObject().put("t", t).put("v", v))
@@ -195,7 +198,10 @@ object Sync {
         val id = code(c); if (id.isEmpty()) { done(false); return }
         io.execute {
             val r = try {
-                http("PUT", url(id), snapshot(c).toString()); ok(c); true
+                // PATCH statt PUT: vom Master gesetztes Layout bleibt erhalten
+                val s = snapshot(c, forAll = true); val d = s.getJSONObject("data")
+                for (st in STORES) d.optJSONObject(st)?.let { http("PATCH", "$DB/dayos/$id/shared/data/$st.json", it.toString()) }
+                http("PATCH", url(id), JSONObject().put("ts", s.getLong("ts")).put("dev", s.getString("dev")).toString()); ok(c); true
             } catch (e: Exception) { fail(c, e); false }
             main.post { done(r) }
         }

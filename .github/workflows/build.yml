@@ -37,6 +37,7 @@ jobs:
           for i in 1 2 3; do ./gradlew assembleTabletDebug assemblePhoneDebug --no-daemon && break; echo "Versuch $i fehlgeschlagen – warte"; sleep 90; done
           cp app/build/outputs/apk/tablet/debug/app-tablet-debug.apk DayOS.apk
           cp app/build/outputs/apk/phone/debug/app-phone-debug.apk DayOS-Handy.apk
+          cp web/index.html DayOS-Web.html
           echo $((1000 + GITHUB_RUN_NUMBER)) > version.txt
 
       - name: Release veroeffentlichen
@@ -49,3 +50,4 @@ jobs:
             DayOS.apk
             DayOS-Handy.apk
             version.txt
+            DayOS-Web.html

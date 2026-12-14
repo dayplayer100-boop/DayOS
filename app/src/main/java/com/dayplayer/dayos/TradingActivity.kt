@@ -161,6 +161,7 @@ class TradingActivity : Activity() {
         head.addView(chip("★", false) { toggleFav() }, lp())
         magBtn = chip("🧲", prefs.getBoolean("magnet", true)) { toggleMagnet() }
         head.addView(magBtn, lp())
+        head.addView(chip("✎", false) { openEdit() }, lp())
         head.addView(chip("⋯ Mehr", false) { openMore() }, lp())
         head.addView(chip("⛶", false) { setFull(true) })
         val portraitPhone = narrow && resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -218,6 +219,10 @@ class TradingActivity : Activity() {
         chart.showVol = prefs.getBoolean("vol", true)
         chart.showVwap = prefs.getBoolean("vwap", false)
         chart.showRsi = prefs.getBoolean("rsi", false)
+        chart.showBb = prefs.getBoolean("bb", false)
+        chart.showSma = prefs.getBoolean("sma", false)
+        chart.showMacd = prefs.getBoolean("macd", false)
+        chart.showStoch = prefs.getBoolean("stoch", false)
         chart.showQqe = prefs.getBoolean("qqe", false)
         chart.showLor = prefs.getBoolean("lor", false)
         chart.zones = prefs.getBoolean("zones", true)
@@ -452,6 +457,57 @@ class TradingActivity : Activity() {
             }.show()
     }
 
+    /** ✎ Bearbeiten-Modus am Gerät: Elemente ein/aus + Größe. Position setzt nur das PC-Terminal (Master). */
+    private fun openEdit() {
+        chart.editLayout = true
+        val els = listOf("legend" to "Legende", "ohlc" to "OHLC-Zeile", "wm" to "Wasserzeichen", "sess" to "Sitzungs-Label",
+            "tag" to "Preis-Tag + Countdown", "axis" to "Preisachse", "dash" to "AIO-Box", "osc" to "Oszillator-Bereich")
+        val lay = try { org.json.JSONObject(prefs.getString("layout", "{}") ?: "{}") } catch (e: Exception) { org.json.JSONObject() }
+        fun save() { prefs.edit().putString("layout", lay.toString()).apply(); chart.loadLook() }
+        Sheet.open(this, "✎ Bearbeiten") { p, d ->
+            d.setOnDismissListener { chart.editLayout = false }
+            Sheet.note(p, "Am Gerät: ein/aus und Größe. Verschieben und Vorgaben für alle Geräte → PC-Terminal (Master).")
+            for ((id, name) in els) {
+                val o = lay.optJSONObject(id) ?: org.json.JSONObject().also { lay.put(id, it) }
+                if (id == "wm") {
+                    Sheet.toggle(p, name, null, prefs.getBoolean("chWm", true)) { on -> prefs.edit().putBoolean("chWm", on).apply(); chart.loadLook() }
+                    continue
+                }
+                Sheet.toggle(p, name, null, o.optBoolean("on", true)) { on -> o.put("on", on); save() }
+                val s = o.optInt("s", 100).let { if (it <= 0) 100 else it }.coerceIn(30, 300)
+                Sheet.slider(p, "Größe", s - 30, 270, { "${it + 30} %" }) { v -> o.put("s", v + 30); save() }
+            }
+            Sheet.chips(p, listOf("Alles zurücksetzen"), -1) { _ ->
+                for ((id, _) in els) lay.optJSONObject(id)?.let { it.remove("s"); it.remove("on") }
+                save(); d.dismiss()
+            }
+        }
+    }
+
+    // ---------- Echtzeit: Binance-WebSocket (Spot + TradFi-Perps), sonst REST-Abfrage ----------
+    private var streamKey = ""
+    @Volatile private var wsAt = 0L
+    @Volatile private var wsPending: Candle? = null
+    private val wsFlush = Runnable {
+        val c = wsPending ?: return@Runnable
+        wsPending = null
+        if (replayOn || loadedKey != streamKey) return@Runnable
+        chart.merge(listOf(c))
+        if (ticks[sel] == null || ex != "Binance") { priceTv.text = Ui.price(c.c) }
+    }
+    private fun ensureStream() {
+        val key = ex + sel + tf
+        if (key == streamKey) return
+        Stream.stop(); streamKey = key; wsAt = 0L
+        if (ex != "Binance" && ex != "TradFi") return
+        Stream.start(ex == "TradFi", sel, tf) { c ->
+            wsAt = System.currentTimeMillis()
+            val first = wsPending == null
+            wsPending = c
+            if (first) main.postDelayed(wsFlush, 250)
+        }
+    }
+
     /** Indikatoren als halbdurchsichtige Leiste rechts: jeder Schalter wirkt sofort, Chart bleibt sichtbar. */
     private fun pickIndicators() {
         Sheet.open(this, "Indikatoren") { p, d ->
@@ -461,9 +517,13 @@ class TradingActivity : Activity() {
             Sheet.section(p, "Trend")
             t("ema", "EMA 20 / 50", null, true) { chart.showEma = it }
             t("vwap", "VWAP-Bänder ±1/2/3", "Hoss-Prinzip, Tages-Reset") { chart.showVwap = it }
+            t("sma", "SMA 50 / 200", null) { chart.showSma = it }
+            t("bb", "Bollinger-Bänder 20 / 2", null) { chart.showBb = it }
             t("lor", "Lorentzian ML", "nach jdehorty – Kauf/Verkauf-Signale") { chart.showLor = it }
             Sheet.section(p, "Oszillatoren (unten)")
             t("rsi", "RSI 14", null) { chart.showRsi = it }
+            t("macd", "MACD 12 / 26 / 9", null) { chart.showMacd = it }
+            t("stoch", "Stochastik 14 / 3", null) { chart.showStoch = it }
             t("qqe", "QQE-Signale", "nach colinmck") { chart.showQqe = it }
             Sheet.section(p, "Volumen & Zonen")
             t("vol", "Volumen", null, true) { chart.showVol = it }
@@ -925,7 +985,8 @@ class TradingActivity : Activity() {
 
     private val indDefs = listOf(
         Triple("ema", "EMA", "EMA 20 / 50"), Triple("vwap", "VWAP", "VWAP-Bänder"), Triple("lor", "ML", "Lorentzian ML"),
-        Triple("rsi", "RSI", "RSI 14"), Triple("qqe", "QQE", "QQE-Signale"), Triple("vol", "Vol", "Volumen"),
+        Triple("rsi", "RSI", "RSI 14"), Triple("macd", "MACD", "MACD 12/26/9"), Triple("stoch", "Stoch", "Stochastik 14/3"),
+        Triple("bb", "BB", "Bollinger 20/2"), Triple("sma", "SMA", "SMA 50 / 200"), Triple("qqe", "QQE", "QQE-Signale"), Triple("vol", "Vol", "Volumen"),
         Triple("zones", "Zonen", "Zonen-Score"), Triple("lux", "Lux", "LuxAlgo-Stil"), Triple("aio", "AIO", "AIO + Wellenanker"),
         Triple("sk", "SK", "SK-Sequenzen GKL 50"), Triple("plan", "Plan", "Trade-Plan"), Triple("liq", "🔥 Heat", "Liq-Heatmap"),
         Triple("book", "Book", "Orderbuch-Heatmap"), Triple("liqlive", "● Liq", "Liquidationen live"), Triple("sf", "S/F", "Spot gegen Futures")
@@ -938,6 +999,7 @@ class TradingActivity : Activity() {
         when (k) {
             "ema" -> chart.showEma = on; "vwap" -> chart.showVwap = on; "lor" -> chart.showLor = on
             "rsi" -> chart.showRsi = on; "qqe" -> chart.showQqe = on; "vol" -> chart.showVol = on
+            "macd" -> chart.showMacd = on; "stoch" -> chart.showStoch = on; "bb" -> chart.showBb = on; "sma" -> chart.showSma = on
             "zones" -> chart.zones = on; "lux" -> chart.showLux = on
             "aio" -> { chart.showAio = on; aioKey = ""; if (on) loadAio() }
             "sk" -> chart.showSk = on
@@ -1391,6 +1453,7 @@ class TradingActivity : Activity() {
     }
 
     private fun refresh() {
+        ensureStream()
         loadAmpel(); loadWatch(); loadSf()
         loadOi()
         loadAio()
@@ -1418,7 +1481,8 @@ class TradingActivity : Activity() {
                 if (nt.isEmpty()) ok = false
             }
             var cnd: List<Candle>? = null
-            try {
+            // Läuft der WebSocket, kommen neue Kerzen von dort – REST nur für den vollen Verlauf
+            if (full || System.currentTimeMillis() - wsAt > 5000) try {
                 val lim = if (full) 1000 else 3
                 cnd = Api.klinesEx(exNow, s, t, lim)
             } catch (e: Exception) { ok = false }
@@ -1454,6 +1518,7 @@ class TradingActivity : Activity() {
     override fun onPause() {
         super.onPause()
         main.removeCallbacks(loop)
+        Stream.stop(); streamKey = ""
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

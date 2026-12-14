@@ -53,6 +53,17 @@ class ChartView(ctx: Context) : View(ctx) {
         set(v) { if (field == v) return; field = v; recalc(false); invalidate() }
     var showRsi = false
         set(v) { if (field == v) return; field = v; recalc(false); invalidate() }
+    var showBb = false
+        set(v) { if (field == v) return; field = v; recalc(false); invalidate() }
+    var showSma = false
+        set(v) { if (field == v) return; field = v; recalc(false); invalidate() }
+    var showMacd = false
+        set(v) { if (field == v) return; field = v; recalc(false); invalidate() }
+    var showStoch = false
+        set(v) { if (field == v) return; field = v; recalc(false); invalidate() }
+    /** Bearbeiten-Modus (✎): Rahmen um den Chart, Elemente werden im Blatt angepasst. */
+    var editLayout = false
+        set(v) { field = v; invalidate() }
     var showQqe = false
         set(v) { if (field == v) return; field = v; recalc(false); invalidate() }
     var showLor = false
@@ -230,6 +241,12 @@ class ChartView(ctx: Context) : View(ctx) {
     private var ema20 = DoubleArray(0)
     private var ema50 = DoubleArray(0)
     private var rsiA = DoubleArray(0)
+    private var bbA: Array<DoubleArray>? = null
+    private var sma50 = DoubleArray(0)
+    private var sma200 = DoubleArray(0)
+    private var macdA: Array<DoubleArray>? = null
+    private var stochA: Array<DoubleArray>? = null
+    private var haCache: List<Candle>? = null
     private var qqe: Ind.Qqe? = null
     private var vw: Ind.Vwap? = null
     private var lor: Ind.Lorentz? = null
@@ -358,6 +375,12 @@ class ChartView(ctx: Context) : View(ctx) {
         rsiA = if (showRsi || showQqe) Ind.rsi(c, 14) else DoubleArray(0)
         qqe = if (showQqe && n > 50) Ind.qqe(c) else null
         vw = if (showVwap && n > 2) Ind.vwapDev(candles, daily) else null
+        bbA = if (showBb) Ind.bollinger(c) else null
+        sma50 = if (showSma) Ind.sma(c, 50) else DoubleArray(0)
+        sma200 = if (showSma) Ind.sma(c, 200) else DoubleArray(0)
+        macdA = if (showMacd) Ind.macd(c) else null
+        stochA = if (showStoch) Ind.stoch(DoubleArray(n) { candles[it].h }, DoubleArray(n) { candles[it].l }, c) else null
+        haCache = null
         if (heavy) requestHeavy()
     }
 
@@ -739,6 +762,7 @@ class ChartView(ctx: Context) : View(ctx) {
     }
 
     private fun heikin(): List<Candle> {
+        haCache?.let { if (it.size == candles.size) return it }
         val out = ArrayList<Candle>(candles.size)
         var po = 0.0; var pc = 0.0
         for ((i, k) in candles.withIndex()) {
@@ -746,6 +770,7 @@ class ChartView(ctx: Context) : View(ctx) {
             val o = if (i == 0) (k.o + k.c) / 2 else (po + pc) / 2
             out.add(Candle(k.t, o, max(k.h, max(o, c)), min(k.l, min(o, c)), c, k.v)); po = o; pc = c
         }
+        haCache = out
         return out
     }
 
@@ -1631,8 +1656,10 @@ class ChartView(ctx: Context) : View(ctx) {
     private val loupeRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val loupePath = Path()
 
+    private val editP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Ui.ACC; pathEffect = DashPathEffect(floatArrayOf(12f, 8f), 0f) }
     override fun onDraw(cv: Canvas) {
         drawAll(cv)
+        if (editLayout) { editP.color = Ui.ACC; editP.strokeWidth = dp(2f); cv.drawRect(dp(1f), dp(1f), width - dp(1f), height - dp(1f), editP) }
         val lp = loupe ?: return
         if (!loupeOn || candles.size < 2) return
         val r = dp(64f); val z = loupeZoom
@@ -1680,7 +1707,7 @@ class ChartView(ctx: Context) : View(ctx) {
         plotW = W - rW
         plotH = H - bH
         val aioOk = showAio && aio != null && aio!!.wave.size == n
-        val osc = (showRsi || showQqe || aioOk) && elOn("osc")
+        val osc = (showRsi || showQqe || showMacd || showStoch || aioOk) && elOn("osc")
         oscH = if (osc) min(plotH * 0.7f, plotH * (if (aioOk) 0.32f else 0.24f) * elS("osc")) else 0f
         mainH = plotH - oscH
         oscTop = mainH + if (osc) dp(4f) else 0f
@@ -1860,6 +1887,8 @@ class ChartView(ctx: Context) : View(ctx) {
             drawSeries(cv, ema20, i0, i1, 0xFFFFD54F.toInt())
             drawSeries(cv, ema50, i0, i1, 0xFFB388FF.toInt())
         }
+        if (showSma) { drawSeries(cv, sma50, i0, i1, 0xFF4FC3F7.toInt()); drawSeries(cv, sma200, i0, i1, 0xFFFF8A65.toInt()) }
+        bbA?.let { b -> drawSeries(cv, b[1], i0, i1, 0x9990CAF9.toInt()); drawSeries(cv, b[0], i0, i1, 0x6690CAF9); drawSeries(cv, b[2], i0, i1, 0x9990CAF9.toInt()) }
 
         // Lorentzian: Kernel-Linie + Signale
         lor?.let { L ->
@@ -1982,6 +2011,8 @@ class ChartView(ctx: Context) : View(ctx) {
             var lx = dp(6f)
             fun leg(t: String, c: Int) { lblP.color = c; cv.drawText(t, lx, dp(14f), lblP); lx += lblP.measureText(t) + dp(10f) }
             if (showEma) { leg("EMA 20", 0xFFFFD54F.toInt()); leg("EMA 50", 0xFFB388FF.toInt()) }
+            if (showSma) { leg("SMA 50", 0xFF4FC3F7.toInt()); leg("SMA 200", 0xFFFF8A65.toInt()) }
+            if (showBb) leg("BB 20/2", 0xFF90CAF9.toInt())
             if (showVwap) leg("VWAP ±1/2/3", Ui.INK)
             if (showLor) leg("Lorentzian ML", 0xFF00E5A0.toInt())
             if (showQqe) leg("QQE", Ui.UP)
@@ -2133,11 +2164,28 @@ class ChartView(ctx: Context) : View(ctx) {
             }
         }
         if (showRsi) series(rsiA, 0xFFB388FF.toInt())
+        stochA?.let { series(it[0], 0xFF4FC3F7.toInt()); series(it[1], 0xFFFF8A65.toInt()) }
+        macdA?.let { m ->
+            // MACD um die 50er-Linie, auf den sichtbaren Bereich skaliert
+            var mx = 1e-12
+            for (i in i0..i1) mx = max(mx, max(Math.abs(m[0][i]), Math.abs(m[2][i])))
+            val hy = { v: Double -> y(50 + v / mx * 45) }
+            val bw = max(1f, cw * 0.6f)
+            for (i in i0..i1) {
+                fillP.color = if (m[2][i] >= 0) 0x8822C55E.toInt() else 0x88EF4444.toInt()
+                val x = xOfIdx(i.toFloat()); cv.drawRect(x - bw / 2, min(hy(m[2][i]), y(50.0)), x + bw / 2, max(hy(m[2][i]), y(50.0)), fillP)
+            }
+            for ((arr, col) in arrayOf(m[0] to 0xFF2E9BFF.toInt(), m[1] to 0xFFFF9800.toInt())) {
+                path.reset(); for (i in i0..i1) { val xx = xOfIdx(i.toFloat()); val yy = hy(arr[i]); if (i == i0) path.moveTo(xx, yy) else path.lineTo(xx, yy) }
+                emaP.color = col; cv.drawPath(path, emaP)
+            }
+        }
         qqe?.let { series(it.rsiMa, 0xFFFFD54F.toInt()); series(it.trail, 0xAAFFFFFF.toInt()) }
         cv.restore()
         lblP.color = Ui.MUT; lblP.textAlign = Paint.Align.LEFT
         cv.drawText((if (showAio && aio != null) "Spot (grün) · Futures (orange) · Wellenanker (Säulen/weiß) · Signal (gelb)  " else "") +
-            (if (showRsi) "RSI 14  " else "") + (if (showQqe) "QQE (gelb) · Trail (weiß)" else ""), dp(6f), top + lblP.textSize + dp(2f), lblP)
+            (if (showRsi) "RSI 14  " else "") + (if (showStoch) "Stoch 14 (blau/orange)  " else "") + (if (showMacd) "MACD 12/26/9  " else "") +
+            (if (showQqe) "QQE (gelb) · Trail (weiß)" else ""), dp(6f), top + lblP.textSize + dp(2f), lblP)
         val last = if (showRsi && rsiA.isNotEmpty()) rsiA.last() else qqe?.rsiMa?.lastOrNull()
         if (last != null) {
             tagP.color = 0xFFB388FF.toInt()
@@ -2221,10 +2269,11 @@ class ChartView(ctx: Context) : View(ctx) {
     }
 
 
+    private val dashTxtP = Paint(Paint.ANTI_ALIAS_FLAG)
     private fun drawDash(cv: Canvas) {
         val a = aio ?: return
         if (a.dash.isEmpty()) return
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = sp(10.5f) }
+        val p = dashTxtP.apply { textSize = sp(10.5f); textAlign = Paint.Align.LEFT; color = Ui.INK }
         val lh = p.textSize * 1.4f
         var wK = 0f; var wV = 0f
         for ((k, v) in a.dash) { wK = max(wK, p.measureText(k)); wV = max(wV, p.measureText(v.first)) }

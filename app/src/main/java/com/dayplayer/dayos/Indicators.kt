@@ -32,6 +32,36 @@ object Ind {
         return out
     }
 
+    /** Bollinger-Bänder: (Mitte, Oben, Unten). */
+    fun bollinger(c: DoubleArray, p: Int = 20, k: Double = 2.0): Array<DoubleArray> {
+        val mid = sma(c, p); val up = DoubleArray(c.size); val lo = DoubleArray(c.size)
+        var s2 = 0.0
+        for (i in c.indices) {
+            s2 += c[i] * c[i]; if (i >= p) s2 -= c[i - p] * c[i - p]
+            val n = min(i + 1, p); val sd = Math.sqrt(maxOf(0.0, s2 / n - mid[i] * mid[i]))
+            up[i] = mid[i] + k * sd; lo[i] = mid[i] - k * sd
+        }
+        return arrayOf(mid, up, lo)
+    }
+
+    /** MACD 12/26/9: (Linie, Signal, Histogramm). */
+    fun macd(c: DoubleArray, f: Int = 12, s: Int = 26, sig: Int = 9): Array<DoubleArray> {
+        val a = ema(c, f); val b = ema(c, s)
+        val m = DoubleArray(c.size) { a[it] - b[it] }; val sg = ema(m, sig)
+        return arrayOf(m, sg, DoubleArray(c.size) { m[it] - sg[it] })
+    }
+
+    /** Stochastik %K 14 (geglättet 3) und %D 3. */
+    fun stoch(h: DoubleArray, l: DoubleArray, c: DoubleArray, p: Int = 14): Array<DoubleArray> {
+        val raw = DoubleArray(c.size)
+        for (i in c.indices) {
+            var hi = -Double.MAX_VALUE; var lo = Double.MAX_VALUE
+            for (j in maxOf(0, i - p + 1)..i) { if (h[j] > hi) hi = h[j]; if (l[j] < lo) lo = l[j] }
+            raw[i] = if (hi > lo) (c[i] - lo) / (hi - lo) * 100 else 50.0
+        }
+        val k = sma(raw, 3); return arrayOf(k, sma(k, 3))
+    }
+
     /** RSI nach Wilder. */
     fun rsi(c: DoubleArray, p: Int): DoubleArray {
         val n = c.size

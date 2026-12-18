@@ -812,7 +812,7 @@ class SettingsActivity : Activity() {
 
     // ---------- Sicherung ----------
 
-    private val stores = listOf("home", "trading", "split")
+    private val stores = listOf("home", "trading", "split", "demo")
 
     private fun backup() {
         title("Sicherung", "Alle Einstellungen, Kacheln, Favoriten und Zeichnungen in einer Datei")

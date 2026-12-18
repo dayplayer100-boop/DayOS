@@ -27,8 +27,10 @@ import kotlin.math.abs
 object Journal {
     class E(var id: Long, var t: Long, var coin: String, var long: Boolean, var entry: Double, var sl: Double, var tp: Double,
             var risk: Double, var rulesOk: Boolean, var status: Int, var tags: MutableSet<String>, var note: String) {
-        /** Ergebnis in R: Gewinn = CRV, Verlust = −1, Breakeven = 0. */
-        val r: Double get() = when (status) {
+        // nur Demo-Trades: echtes Ergebnis inkl. Gebühren
+        var demo = false; var filled = true; var real: Double? = null; var pnl = 0.0; var exit = 0.0; var tEnd = 0L; var tf = ""; var lev = 0.0; var reason = ""
+        /** Ergebnis in R: Gewinn = CRV, Verlust = −1, Breakeven = 0; Demo = tatsächlich erreicht. */
+        val r: Double get() = real ?: when (status) {
             1 -> abs(tp - entry) / abs(entry - sl).coerceAtLeast(1e-12)
             -1 -> -1.0
             else -> 0.0
@@ -50,7 +52,12 @@ object Journal {
                 val tg = o.optJSONArray("tags")
                 out.add(E(o.getLong("id"), o.getLong("t"), o.getString("coin"), o.getBoolean("long"), o.getDouble("entry"), o.getDouble("sl"),
                     o.getDouble("tp"), o.optDouble("risk", 0.0), o.optBoolean("rulesOk", false), o.optInt("status", 0),
-                    (0 until (tg?.length() ?: 0)).map { tg!!.getString(it) }.toMutableSet(), o.optString("note", "")))
+                    (0 until (tg?.length() ?: 0)).map { tg!!.getString(it) }.toMutableSet(), o.optString("note", "")).apply {
+                    if (o.optBoolean("demo", false)) {
+                        demo = true; filled = o.optBoolean("filled", true); real = if (o.has("real")) o.getDouble("real") else null; pnl = o.optDouble("pnl", 0.0)
+                        exit = o.optDouble("exit", 0.0); tEnd = o.optLong("tEnd", 0L); tf = o.optString("tf", ""); lev = o.optDouble("lev", 0.0); reason = o.optString("reason", "")
+                    }
+                })
             }
         } catch (e: Exception) { }
         return out
@@ -60,9 +67,15 @@ object Journal {
         val a = JSONArray()
         for (e in l) a.put(JSONObject().put("id", e.id).put("t", e.t).put("coin", e.coin).put("long", e.long).put("entry", e.entry)
             .put("sl", e.sl).put("tp", e.tp).put("risk", e.risk).put("rulesOk", e.rulesOk).put("status", e.status)
-            .put("tags", JSONArray(e.tags.toList())).put("note", e.note))
+            .put("tags", JSONArray(e.tags.toList())).put("note", e.note).apply {
+                if (e.demo) { put("demo", true).put("filled", e.filled).put("pnl", e.pnl).put("exit", e.exit).put("tEnd", e.tEnd).put("tf", e.tf).put("lev", e.lev).put("reason", e.reason)
+                    e.real?.let { put("real", it) } }
+            })
         p(ctx).edit().putString("journal", a.toString()).apply()
     }
+
+    /** Einen Eintrag frisch laden, ändern und speichern. */
+    fun update(ctx: Context, id: Long, f: (E) -> Unit) { val l = load(ctx); l.firstOrNull { it.id == id }?.let { f(it); save(ctx, l) } }
 
     fun add(ctx: Context, e: E) { val l = load(ctx); l.add(0, e); save(ctx, l) }
 
@@ -87,16 +100,18 @@ class JournalActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor()
     private lateinit var box: LinearLayout
     private var filter = 0
+    private var demo = false
     private val df = SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY)
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        demo = intent.getBooleanExtra("demo", false)
         box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(24)) }
         setContentView(withTopBar(ScrollView(this).apply { addView(box) }))
-        build()
     }
 
-    override fun onResume() { super.onResume(); Ui.immersive(this) }
+    override fun onResume() { super.onResume(); Ui.immersive(this); Demo.onChange = { build() }; build(); Demo.sync(this) }
+    override fun onPause() { super.onPause(); Demo.onChange = null }
 
     private fun tv(s: Float, c: Int, t: String, bold: Boolean = false) = TextView(this).apply {
         textSize = s; setTextColor(c); text = t; if (bold) typeface = Typeface.DEFAULT_BOLD
@@ -109,14 +124,17 @@ class JournalActivity : Activity() {
 
     private fun build() {
         box.removeAllViews()
-        val all = Journal.load(this)
+        val all = Journal.load(this).filter { it.demo == demo }
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         head.addView(tv(24f, Ui.INK, "📒 Trading-Journal", true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(tv(14f, Ui.BG, "⟳ Offene prüfen", true).apply {
-            background = Ui.bg(Ui.ACC, dpf(10f)); setPadding(dp(12), dp(8), dp(12), dp(8)); setOnClickListener { checkOpen() }
+        head.addView(tv(14f, Ui.BG, if (demo) "📊 Analyse" else "⟳ Offene prüfen", true).apply {
+            background = Ui.bg(Ui.ACC, dpf(10f)); setPadding(dp(12), dp(8), dp(12), dp(8))
+            setOnClickListener { if (demo) startActivity(android.content.Intent(this@JournalActivity, DemoStatsActivity::class.java)) else checkOpen() }
         })
         box.addView(head)
-        box.addView(tv(13f, Ui.MUT, "Neue Einträge: im Chart „✓ Check“ → „📒 Ins Journal“. Ziel: 50–100 Trades mit gleichen Regeln."))
+        val kind = LinearLayout(this); box.addView(kind)
+        Sheet.chips(kind, listOf("Echt", "🎮 Demo"), if (demo) 1 else 0) { i -> demo = i == 1; build() }
+        box.addView(tv(13f, Ui.MUT, if (demo) "Demo-Trades trägt DayOS selbst ein, Ergebnis inkl. Gebühren. Fehler kannst du antippen." else "Neue Einträge: im Chart „✓ Check“ → „📒 Ins Journal“. Ziel: 50–100 Trades mit gleichen Regeln."))
 
         val done = all.filter { it.status == 1 || it.status == -1 || it.status == 2 }
         val wins = done.count { it.status == 1 }; val loss = done.count { it.status == -1 }
@@ -147,23 +165,26 @@ class JournalActivity : Activity() {
         Sheet.chips(fl, listOf("Alle", "Offen", "Abgeschlossen"), filter) { i -> filter = i; build() }
         val shown = when (filter) { 1 -> all.filter { it.status == 0 }; 2 -> all.filter { it.status != 0 }; else -> all }
         if (shown.isEmpty()) box.addView(tv(15f, Ui.MUT, "Noch keine Einträge.").apply { setPadding(0, dp(16), 0, 0) })
-        for (e in shown) box.addView(entryView(e, all), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        for (e in shown) box.addView(entryView(e), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
     }
 
-    private fun entryView(e: Journal.E, all: MutableList<Journal.E>): View {
+    private fun edit(e: Journal.E, f: (Journal.E) -> Unit) { Journal.update(this, e.id, f); build() }
+
+    private fun entryView(e: Journal.E): View {
         val c = card()
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(tv(17f, if (e.long) Ui.UP else Ui.DN, (if (e.long) "LONG " else "SHORT ") + e.coin, true))
         top.addView(tv(13f, Ui.MUT, "   " + df.format(Date(e.t)) + "   1:" + String.format(Locale.GERMANY, "%.1f", e.crv()) +
             (if (e.risk > 0) String.format(Locale.GERMANY, "   Risiko %.2f $", e.risk) else "") + if (e.rulesOk) "   ✓ Checkliste" else "   ✗ Checkliste"),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val st = Journal.STATUS[e.status] ?: ""
+        val st = if (e.demo && e.status == 0 && !e.filled) "Limit wartet" else if (e.demo && e.status == 1 || e.demo && e.status == -1) e.reason else Journal.STATUS[e.status] ?: ""
         top.addView(tv(14f, when (e.status) { 1 -> Ui.UP; -1 -> Ui.DN; else -> Ui.MUT }, if (e.status == 1 || e.status == -1 || e.status == 2) String.format(Locale.GERMANY, "%s %+.1f R", st, e.r) else st, true))
         c.addView(top)
-        c.addView(tv(13f, Ui.INK, "Einstieg ${Ui.price(e.entry)}   SL ${Ui.price(e.sl)}   Ziel ${Ui.price(e.tp)}").apply { setPadding(0, dp(4), 0, dp(4)) })
+        c.addView(tv(13f, Ui.INK, "Einstieg ${Ui.price(e.entry)}   SL ${Ui.price(e.sl)}   Ziel ${Ui.price(e.tp)}" +
+            (if (e.demo) "\n${e.lev.toInt()}x · ${e.tf}" + (if (e.real != null) "   Ausstieg ${Ui.price(e.exit)}   ${Demo.money(e.pnl, true)}" else "") else "")).apply { setPadding(0, dp(4), 0, dp(4)) })
         val sl = LinearLayout(this); c.addView(sl)
         val codes = listOf(1, -1, 2, 0)
-        Sheet.chips(sl, listOf("✓ Gewinn", "✗ Verlust", "○ BE", "offen"), codes.indexOf(e.status)) { i -> e.status = codes[i]; Journal.save(this, all); build() }
+        if (!e.demo) Sheet.chips(sl, listOf("✓ Gewinn", "✗ Verlust", "○ BE", "offen"), codes.indexOf(e.status)) { i -> edit(e) { it.status = codes[i] } }
         val tags = LinearLayout(this).apply { setPadding(0, dp(2), 0, dp(2)) }
         val hs = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tags) }
         for (t in Journal.TAGS) {
@@ -171,7 +192,7 @@ class JournalActivity : Activity() {
             tags.addView(tv(12f, if (on) Ui.BG else Ui.INK, t).apply {
                 background = Ui.bg(if (on) (if (t.startsWith("✓")) Ui.UP else Ui.DN) else 0x33000000, dpf(8f), Ui.LINE, 1)
                 setPadding(dp(8), dp(5), dp(8), dp(5))
-                setOnClickListener { if (t in e.tags) e.tags.remove(t) else e.tags.add(t); Journal.save(this@JournalActivity, all); build() }
+                setOnClickListener { edit(e) { if (t in it.tags) it.tags.remove(t) else it.tags.add(t) } }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(5) })
         }
         c.addView(hs)
@@ -180,15 +201,15 @@ class JournalActivity : Activity() {
             setOnClickListener {
                 val ed = EditText(this@JournalActivity).apply { setText(e.note); setTextColor(Ui.INK); hint = "Was lief gut, was nicht?"; setHintTextColor(Ui.MUT) }
                 AlertDialog.Builder(this@JournalActivity, R.style.DayDialog).setTitle("Notiz").setView(ed)
-                    .setPositiveButton("Speichern") { _, _ -> e.note = ed.text.toString(); Journal.save(this@JournalActivity, all); build() }
+                    .setPositiveButton("Speichern") { _, _ -> edit(e) { it.note = ed.text.toString() } }
                     .setNegativeButton("Abbrechen", null).show()
             }
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        bottom.addView(tv(16f, Ui.DN, "🗑").apply {
+        if (!e.demo || e.status != 0) bottom.addView(tv(16f, Ui.DN, "🗑").apply {
             setPadding(dp(10), dp(4), dp(4), dp(4))
             setOnClickListener {
                 AlertDialog.Builder(this@JournalActivity, R.style.DayDialog).setTitle("Eintrag löschen?")
-                    .setPositiveButton("Löschen") { _, _ -> all.removeAll { it.id == e.id }; Journal.save(this@JournalActivity, all); build() }
+                    .setPositiveButton("Löschen") { _, _ -> Journal.save(this@JournalActivity, Journal.load(this@JournalActivity).filter { it.id != e.id }); build() }
                     .setNegativeButton("Abbrechen", null).show()
             }
         })
@@ -198,7 +219,7 @@ class JournalActivity : Activity() {
 
     private fun checkOpen() {
         val all = Journal.load(this)
-        val open = all.filter { it.status == 0 }
+        val open = all.filter { it.status == 0 && !it.demo }
         if (open.isEmpty()) { Toast.makeText(this, "Keine offenen Trades", Toast.LENGTH_SHORT).show(); return }
         Toast.makeText(this, "Prüfe ${open.size} offene Trades an echten Kerzen …", Toast.LENGTH_SHORT).show()
         io.execute {

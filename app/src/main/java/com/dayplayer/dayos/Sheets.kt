@@ -25,7 +25,7 @@ import java.util.Locale
 object Sheet {
     const val GLASS = 0xB3121922.toInt()     // 70 % deckend
 
-    fun open(a: Activity, title: String, side: Boolean = true, widthDp: Int = 380, build: (LinearLayout, Dialog) -> Unit): Dialog {
+    fun open(a: Activity, title: String, side: Boolean = true, widthDp: Int = 380, solid: Boolean = false, build: (LinearLayout, Dialog) -> Unit): Dialog {
         val d = Dialog(a, R.style.DaySheet)
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
@@ -43,7 +43,7 @@ object Sheet {
         val sc = ScrollView(a).apply { isVerticalScrollBarEnabled = false; addView(content) }
         box.addView(head)
         box.addView(sc, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (side) 0 else ViewGroup.LayoutParams.WRAP_CONTENT, if (side) 1f else 0f))
-        box.background = Ui.bg(GLASS, a.dpf(18f), 0x33FFFFFF, a.dp(1))
+        box.background = Ui.bg(if (solid) 0xF5121922.toInt() else GLASS, a.dpf(18f), 0x33FFFFFF, a.dp(1))
         d.setContentView(box)
         build(content, d)
         d.window?.let { w ->

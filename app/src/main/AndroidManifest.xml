@@ -63,6 +63,9 @@
             android:name=".JournalActivity"
             android:exported="false" />
         <activity
+            android:name=".DemoStatsActivity"
+            android:exported="false" />
+        <activity
             android:name=".NewsActivity"
             android:exported="false" />
         <activity

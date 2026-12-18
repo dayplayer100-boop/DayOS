@@ -1358,6 +1358,9 @@ class ChartView(ctx: Context) : View(ctx) {
 
     fun selectedDrawing(): Drawing? = selected
 
+    /** Demo-Trading: Einstieg, Stop und Ziel der offenen Demo-Positionen (Preis, Farbe, Text). */
+    var demoLines: List<Triple<Double, Int, String>> = emptyList(); set(v) { if (v != field) { field = v; invalidate() } }
+
     fun canUndo() = pending.isNotEmpty() || undoStack.isNotEmpty()
 
     fun undo() {
@@ -1961,6 +1964,7 @@ class ChartView(ctx: Context) : View(ctx) {
             cv.drawText("⇥", bx, by + dp(5f), lblP); lblP.textAlign = Paint.Align.LEFT
             nowRect = RectF(bx - dp(22f), by - dp(22f), bx + dp(22f), by + dp(22f))
         }
+        for ((p, c, t) in demoLines) level(cv, 0f, p, c, t)
         drawHiLo(cv)
         cv.restore()
 

@@ -1,6 +1,6 @@
 # DayOS
 
-Eigener Startbildschirm für das K07-Tablet: Einzel-Chart, Multi-Chart, Markt, Geteilt, Konsole, YouTube, Nacht- und Abendmodus.
+Eigener Startbildschirm für das K07-Tablet: Einzel-Chart, Demo-Trading (Spielgeld, Journal, Analyse), Multi-Chart, Markt, Geteilt, Konsole, YouTube, Nacht- und Abendmodus.
 
 ## Updates
 - Jeder Push auf `main` baut die App bei GitHub (Actions) und veröffentlicht `DayOS.apk` + `version.txt` als Release.

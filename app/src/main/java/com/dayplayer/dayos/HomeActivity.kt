@@ -68,6 +68,7 @@ class HomeActivity : Activity() {
     /** Eingebaute Kacheln: id → (Symbol, Name). Apps werden als "app:paket/klasse" gespeichert. */
     private val builtIn = linkedMapOf(
         "charts" to ("📈" to "Charts"),
+        "demo" to ("🎮" to "Demo-\u200BTrading"),
         "market" to ("🧭" to "Markt"),
         "morning" to ("☕" to "Morgen"),
         "journal" to ("📒" to "Journal"),
@@ -537,7 +538,7 @@ class HomeActivity : Activity() {
         if (dashRow == null || !prefs.getBoolean("dash", true)) return
         // schnell: Sitzung, Journal, Termin
         dashSessTv?.text = Sessions.badge().first
-        val j = Journal.load(this)
+        val j = Journal.load(this).filter { !it.demo }
         val done = j.filter { it.status == 1 || it.status == -1 || it.status == 2 }
         val w = done.count { it.status == 1 }; val l = done.count { it.status == -1 }
         dashJnTv?.text = if (j.isEmpty()) "Noch keine Trades" else
@@ -627,6 +628,10 @@ class HomeActivity : Activity() {
         if (!prefs.getBoolean("seenSync", false)) {
             if ("sync" !in l) l.add(l.size, "sync")
             prefs.edit().putBoolean("seenSync", true).putString("tiles", l.joinToString("|")).apply()
+        }
+        if (!prefs.getBoolean("seenDemo", false)) {
+            if ("demo" !in l) l.add(minOf(l.indexOf("charts") + 1, l.size), "demo")
+            prefs.edit().putBoolean("seenDemo", true).putString("tiles", l.joinToString("|")).apply()
         }
         return l
     }
@@ -763,6 +768,7 @@ class HomeActivity : Activity() {
     private fun openBuiltIn(id: String) {
         when (id) {
             "charts" -> pickChart()
+            "demo" -> Demo.menu(this)
             "chart" -> startActivity(Intent(this, TradingActivity::class.java))
             "split" -> startActivity(Intent(this, SplitActivity::class.java))
             "multi" -> startActivity(Intent(this, MultiChartActivity::class.java))

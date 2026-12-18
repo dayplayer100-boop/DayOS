@@ -299,6 +299,7 @@ class TradingActivity : Activity() {
         buildReplayBar(frame)
         chart.onSignal = { k, key, t -> signal(k, key, t) }
         panel.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(4) })
+        if (demo) buildDemoBar()
         loadDrawings()
         refreshFav()
         intent.getStringExtra("coin")?.let { c ->
@@ -1452,8 +1453,68 @@ class TradingActivity : Activity() {
         }
     }
 
+    // ---------- Demo-Trading (Kachel „Demo-Trading“): gleicher Chart plus Long/Short mit Spielgeld ----------
+
+    private val demo by lazy { intent.getBooleanExtra("demo", false) }
+    private var demoTv: TextView? = null
+    private var demoPosTv: TextView? = null
+    private var demoAt = 0L
+
+    private fun buildDemoBar() {
+        val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(2)) }
+        demoTv = label(if (narrow) 12f else 14f, Ui.INK, true).apply { maxLines = 2; setPadding(dp(6), 0, dp(4), 0); setOnClickListener { Demo.account(this@TradingActivity) { updDemo() } } }
+        bar.addView(demoTv, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        fun b(t: String, col: Int, click: () -> Unit) = label(if (narrow) 13f else 15f, if (col == 0) Ui.INK else Ui.BG, true).apply {
+            text = t; gravity = Gravity.CENTER; maxLines = 1; setPadding(dp(if (narrow) 10 else 18), dp(9), dp(if (narrow) 10 else 18), dp(9))
+            background = if (col == 0) Ui.bg(Ui.BG, dpf(10f), Ui.LINE) else Ui.bg(col, dpf(10f)); setOnClickListener { click() }
+            bar.addView(this, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(5) })
+        }
+        b("📊", 0) { startActivity(android.content.Intent(this, DemoStatsActivity::class.java)) }
+        demoPosTv = b("Offen 0", 0) { Demo.positions(this, { demoPrice(it) }) { updDemo() } }
+        b("▲ Long", Ui.UP) { demoOrder(true) }
+        b("▼ Short", Ui.DN) { demoOrder(false) }
+        panel.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (Demo.acc(this) == null) main.post { if (!isFinishing) Demo.account(this) { updDemo() } }
+        updDemo()
+    }
+
+    /** Läuft gerade der passende Chart, dessen Kurs nehmen, sonst den zuletzt geprüften. */
+    private fun demoPrice(p: DemoEngine.Pos): Double =
+        if (!replayOn && p.coin == sel && p.ex == ex && loadedKey == ex + sel + tf) chart.candles.lastOrNull()?.c ?: p.last else p.last
+
+    private fun demoOrder(long: Boolean) {
+        if (replayOn) { Toast.makeText(this, "Erst Replay beenden – Demo läuft auf dem aktuellen Kurs", Toast.LENGTH_SHORT).show(); return }
+        val px = chart.candles.lastOrNull()?.c
+        if (px == null || loadedKey != ex + sel + tf) { Toast.makeText(this, "Kurs lädt noch …", Toast.LENGTH_SHORT).show(); return }
+        Demo.ticket(this, ex, sel, tf, long, px, chart.selectedDrawing()) { demoAt = 0L; updDemo() }
+    }
+
+    private fun updDemo() {
+        val a = Demo.acc(this)
+        if (a == null) { demoTv?.text = "🎮 Konto anlegen"; chart.demoLines = emptyList(); return }
+        val open = a.pos.filter { it.open }.sumOf { it.pnl(demoPrice(it)) }
+        demoTv?.text = "🎮 ${Demo.money(a.bal + open)} ⚙" + (if (a.pos.any { it.open }) "\noffen ${Demo.money(open, true)}" else "")
+        demoTv?.setTextColor(if (a.pos.none { it.open }) Ui.INK else if (open >= 0) Ui.UP else Ui.DN)
+        demoPosTv?.text = "Offen ${a.pos.size}"
+        chart.demoLines = if (replayOn) emptyList() else a.pos.filter { it.coin == sel && it.ex == ex }.flatMap { p ->
+            listOf(Triple(p.entry, Ui.INK, (if (p.long) "▲ Demo-Long" else "▼ Demo-Short") + if (p.open) "" else " Limit"), Triple(p.sl, Ui.DN, "Demo-Stop"), Triple(p.tp, Ui.UP, "Demo-Ziel")) }
+    }
+
+    private fun demoTick() {
+        if (!demo) return
+        updDemo()
+        if (System.currentTimeMillis() - demoAt < 5000) return
+        demoAt = System.currentTimeMillis()
+        Demo.sync(this) { l ->
+            if (isFinishing) return@sync
+            for (t in l) Toast.makeText(this, "🎮 $t", Toast.LENGTH_LONG).show()
+            updDemo()
+        }
+    }
+
     private fun refresh() {
         ensureStream()
+        demoTick()
         loadAmpel(); loadWatch(); loadSf()
         loadOi()
         loadAio()

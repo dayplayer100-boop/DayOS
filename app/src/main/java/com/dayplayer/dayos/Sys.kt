@@ -269,7 +269,7 @@ class TopBar(ctx: Context) : LinearLayout(ctx) {
             format24Hour = "  EE d. MMM"; format12Hour = "  EE d. MMM"
             textSize = 13f; setTextColor(Ui.MUT)
         })
-        info = TextView(ctx).apply { textSize = 13f; setTextColor(Ui.MUT); setPadding(ctx.dp(14), 0, 0, 0) }
+        info = TextView(ctx).apply { textSize = 13f; maxLines = 1; setTextColor(Ui.MUT); setPadding(ctx.dp(14), 0, 0, 0) }
         addView(info, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
     }
 

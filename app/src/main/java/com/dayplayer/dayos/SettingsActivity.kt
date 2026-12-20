@@ -818,8 +818,9 @@ class SettingsActivity : Activity() {
         title("Sicherung", "Alle Einstellungen, Kacheln, Favoriten und Zeichnungen in einer Datei")
         // ---- Geräte-Sync ----
         val sy = card("🔄 Geräte-Sync")
-        Sheet.note(sy, "Alle Geräte mit demselben Sync-Code haben dieselben Einstellungen. Was du an einem Gerät änderst, " +
-            "übernehmen die anderen innerhalb einer Minute. Kacheln, Drehung, Zeichnungen und Journal bleiben pro Gerät.")
+        Sheet.note(sy, "Alle Geräte mit demselben Sync-Code teilen Einstellungen, Zeichnungen, Journal und Demo-Konto. " +
+            "Läuft DayOS Master am PC im selben WLAN, kommt jede Änderung sofort an; sonst übers Internet in ca. 15 s. " +
+            "Aussehen gilt je Gerätetyp (Handy/Tablet) und lässt sich am PC im Geräte-Studio einstellen. Kacheln und Drehung bleiben pro Gerät.")
         val code = Sync.code(this)
         if (code.isEmpty()) {
             button(sy, "➕ Neue Sync-Gruppe erstellen (dieses Gerät ist die Vorlage)", true) {
@@ -857,6 +858,17 @@ class SettingsActivity : Activity() {
                 ok > 0 -> "✓ zuletzt " + java.text.SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY).format(java.util.Date(ok))
                 else -> "wartet …"
             }, null)
+            row(sy, "Verbindung", Sync.status(this), null)
+            button(sy, "🖥 PC-Adresse" + Sync.hubAddr(this).let { if (it.isEmpty()) " (automatisch)" else ": $it" }) {
+                val inp = android.widget.EditText(this).apply {
+                    hint = "leer = automatisch, z. B. 192.168.1.20"; setText(Sync.hubAddr(this@SettingsActivity)); setTextColor(Ui.INK); setHintTextColor(Ui.MUT)
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                }
+                android.app.AlertDialog.Builder(this, R.style.DayDialog)
+                    .setTitle("PC-Adresse (DayOS Master)").setView(inp)
+                    .setPositiveButton("Speichern") { _, _ -> Sync.setHubAddr(this, inp.text.toString()); show("backup") }
+                    .setNegativeButton("Abbrechen", null).show()
+            }
             button(sy, "⬆ Dieses Gerät an alle senden", true) {
                 Sync.push(this, true) { r -> Toast.makeText(this, if (r) "✓ An alle gesendet" else "✗ " + Sync.lastErr(this), Toast.LENGTH_LONG).show(); show("backup") }
             }

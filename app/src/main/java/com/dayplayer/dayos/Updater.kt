@@ -199,7 +199,9 @@ class App : Application() {
             try {
                 Sync.tick(this@App) {
                     val a = resumed
-                    if (a is HomeActivity && System.currentTimeMillis() - lastTouch > 20_000) a.recreate()
+                    // Neue Werte vom PC/anderen Gerät sichtbar machen – nicht mitten in einer Eingabe
+                    val idle = System.currentTimeMillis() - lastTouch
+                    if ((a is HomeActivity && idle > 5_000) || (a is TradingActivity && idle > 3_000)) a.recreate()
                 }
             } catch (e: Exception) { }
             // Abend/Nacht auch in Chart, Einstellungen usw. pünktlich umschalten

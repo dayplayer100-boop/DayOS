@@ -7,7 +7,7 @@ const URL = 'https://github.com/dayplayer100-boop/DayOS/releases/latest/download
 const dir = () => app.getPath('userData')
 const cache = () => path.join(dir(), 'DayOS-Web.html')
 const winFile = () => path.join(dir(), 'fenster.json')
-let win
+let win, hub
 
 function page() { return fs.existsSync(cache()) ? cache() : path.join(__dirname, 'app.html') }
 
@@ -95,10 +95,14 @@ else {
       h['Access-Control-Allow-Origin'] = ['*']
       cb({ responseHeaders: h })
     })
+    // PC-Hub: Sync-Zentrale für Handy/Tablet im WLAN + gebündelte Live-Marktdaten (Port 8787)
+    try { hub = await require('./hub/server').createHub({ dir: path.join(dir(), 'hub'), port: 8787, version: app.getVersion(), log: (...a) => console.log('[hub]', ...a) }) }
+    catch (e) { console.error('[hub] Start fehlgeschlagen:', e.message) }
     create()
     if (await update() && win) win.loadFile(page())                       // beim Start: neue Version sofort zeigen
     setInterval(() => update(), 60 * 60 * 1000)                          // danach stündlich laden, aktiv ab F5 oder Neustart
     setTimeout(checkProgram, 10000); setInterval(checkProgram, 60 * 60 * 1000)   // Programm-Update: nach 10 s, dann stündlich
   })
   app.on('window-all-closed', () => app.quit())
+  app.on('before-quit', () => { if (hub) hub.close() })
 }

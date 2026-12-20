@@ -63,7 +63,7 @@ button.L{background:#0b3d24;border-color:#11643a}button.S{background:#4a0d18;bor
 .mg{display:flex;gap:4px;align-items:center;padding:2px 0}.mg input[type=number]{width:52px;padding:3px 5px}.mg select{padding:3px 4px}
 .pos{border-top:1px solid var(--line);padding:6px 0;font-size:13px;font-variant-numeric:tabular-nums}.pos:first-of-type{border-top:0}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#16202b;border:1px solid #2a3644;padding:8px 14px;border-radius:10px;display:none;z-index:40}
-#multi{flex-direction:column}#grid{flex:1;display:grid;gap:4px;padding:4px;min-height:0}
+#multi{flex-direction:column}#dev{gap:10px;padding:10px;min-height:0}#devL{flex:1;overflow:auto;min-width:420px}#pvBox{flex:1;display:flex;align-items:center;justify-content:center;background:#05080c;border-radius:12px;min-height:0}#pvC{border-radius:18px;box-shadow:0 0 0 6px #1A222D,0 10px 40px #000}#devP label{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}#devP table{width:100%;border-collapse:collapse;font-size:12px}#devP td,#devP th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left}.chip{display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px 9px;margin:2px}#devTabs{margin:8px 0}#grid{flex:1;display:grid;gap:4px;padding:4px;min-height:0}
 .cell{position:relative;border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column;min-height:0}
 .cell .hd{display:flex;gap:4px;padding:4px;align-items:center;font-variant-numeric:tabular-nums}.cell .hd select{padding:2px 5px;font-size:12px}.cell .c{flex:1;position:relative;min-height:0}
 #jour{flex-direction:column;overflow:auto;padding:14px;gap:12px}
@@ -73,8 +73,8 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
 </head>
 <body>
 <header>
- <span class="logo">◆ DayOS</span><button data-v="home" class="on">Start</button><button data-v="trade">Trading</button><button data-v="multi">Multi-Chart</button><button data-v="jour">Journal</button>
- <span class="grow"></span><button id="uiB" title="Oberfläche anpassen: ein/aus, verschieben, Farben, Größe, Import vom Handy">🎛 Oberfläche</button><span class="m" id="st">offline</span>
+ <span class="logo">◆ DayOS</span><button data-v="home" class="on">Start</button><button data-v="trade">Trading</button><button data-v="multi">Multi-Chart</button><button data-v="jour">Journal</button><button data-v="dev" title="Sync-Zentrale: Geräte, Aussehen je Gerät, alle Einstellungen, Journal, API-Schlüssel">📱 Geräte</button>
+ <span class="grow"></span><button id="uiB" title="Oberfläche anpassen: ein/aus, verschieben, Farben, Größe, Import vom Handy">🎛 Oberfläche</button><span id="hubSt" class="m"></span><span class="m" id="st">offline</span>
  <input id="code" placeholder="Sync-Code" style="width:110px"><button id="conn">Verbinden</button><span class="clock" id="clk"></span>
 </header>
 
@@ -84,6 +84,17 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
  <div class="tile"><h3>Rohstoffe & Indizes · 24/7 (Binance TradFi-Perps)</h3><div id="hTf"></div></div>
  <div class="tile" data-v2="trade"><h3>Demo-Konto</h3><div id="hDemo"></div></div>
  <div class="tile"><h3>Geräte · Master-Steuerung</h3><div id="hDev" class="m">Sync-Code oben eingeben.</div></div>
+ <div class="tile"><h3>Stimmung · Fear &amp; Greed</h3><div id="hFng">–</div></div>
+ <div class="tile"><h3>Nachrichten</h3><div id="hNews" style="max-height:260px;overflow:auto">–</div></div>
+ <div class="tile"><h3>Wirtschaftstermine (wichtig)</h3><div id="hCal">–</div></div>
+ <div class="tile"><h3>Makro USA (FRED)</h3><div id="hMacro">–</div></div>
+</div>
+<div class="view" id="dev">
+ <div id="devL"><div id="devSt" class="m"></div>
+  <div class="seg" id="devTabs"><button data-st="look">🎨 Aussehen je Gerät</button><button data-st="all">⚙ Alle Einstellungen</button><button data-st="jn">📓 Journal</button><button data-st="keys">🔑 API-Schlüssel</button></div>
+  <div style="display:flex;gap:10px;align-items:center;margin:6px 0"><label><input type="checkbox" id="autoS"> Auto-Sync (sofort senden)</label><button id="pushB">⬆ An Geräte senden</button></div>
+  <div id="devP"></div></div>
+ <div id="pvBox"><canvas id="pvC"></canvas></div>
 </div>
 
 <div class="view" id="trade">
@@ -93,7 +104,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
   <div class="bar">
    <div id="srch"><input id="q" placeholder="🔍 Coin suchen (z. B. CYSUSDT, ES, Gold)" autocomplete="off"><div id="res"></div></div>
    <button id="fav" title="Zur Watchlist">☆</button><b id="nm"></b><span id="px">–</span><span id="chg"></span>
-   <span id="cd" class="m" style="font-variant-numeric:tabular-nums" title="Zeit bis Kerzen-Schluss"></span><span id="sess"></span><span class="grow"></span><span id="tfs"></span>
+   <span id="cd" class="m" style="font-variant-numeric:tabular-nums" title="Zeit bis Kerzen-Schluss"></span><span id="sess"></span><span id="lat" class="m" style="font-variant-numeric:tabular-nums;margin-left:8px" title="Börse → Bildschirm: Verzögerung der letzten Kursänderung"></span><span class="grow"></span><span id="tfs"></span>
   </div>
   <div class="bar" id="indbar"><span id="inds"></span><span class="grow"></span>
    <button class="L" id="bL">🎮 Long</button><button class="S" id="bS">🎮 Short</button>
@@ -110,7 +121,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
    <div id="epanel">
     <b>✎ Bearbeiten (Master)</b><div class="m">Elemente ziehen, Ecke ◢ = Größe.</div>
     <label>Legende <input type="checkbox" data-on="legend"></label><label>OHLC-Zeile <input type="checkbox" data-on="ohlc"></label><label>Wasserzeichen <input type="checkbox" data-on="wm"></label>
-    <label>Ziel <select id="tgt"><option value="pc">Nur dieser PC</option><option value="all">Alle Geräte</option></select></label>
+    <label>Ziel <select id="tgt"><option value="pc">Nur dieser PC</option><option value="all">Alle Handys + Tablets</option><option value="phone">Nur Handys</option><option value="tablet">Nur Tablets</option></select></label>
     <div style="display:flex;gap:6px;margin-top:6px"><button id="send" class="on">Senden</button><button id="rst">Zurücksetzen</button></div><div class="m" id="emsg"></div>
    </div>
   </div><div id="obk"><div class="oh"><b>Orderbuch</b> <span id="obSrc" class="m"></span></div><div id="obRows"></div></div></div>
@@ -173,13 +184,14 @@ const exLabel=k=>{const[e,c]=split(k);return e=="Binance Futures"&&TF[c]?"TradFi
 const toast=t=>{const e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",3500)};
 setInterval(()=>$("clk").textContent=new Date().toLocaleTimeString("de-DE"),500);
 document.querySelectorAll("header [data-v]").forEach(b=>b.onclick=()=>show(b.dataset.v));
-function show(v){document.querySelectorAll(".view").forEach(e=>e.classList.toggle("act",e.id==v));document.querySelectorAll("header [data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
+function show(v){if(v=="dev")setTimeout(()=>studio(),0);document.querySelectorAll(".view").forEach(e=>e.classList.toggle("act",e.id==v));document.querySelectorAll("header [data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
  if(v=="multi")multi();else stopMulti();if(v=="jour")journal();if(v=="trade")requestAnimationFrame(fit)}
 
 // ---------- Daten: alle Börsen (im PC-Programm ohne CORS-Sperre) ----------
 const J=async u=>{const r=await fetch(u);if(!r.ok)throw Error(r.status);return r.json()};
 const kc=c=>c=="BTC"?"XBT":c=="DOGE"?"XDG":c,num=a=>a.map(Number);
 async function kl(ex,c,tf,lim=1000,from){let a;
+ if(!from&&typeof HUB!="undefined"&&HUB.ok&&["Binance","Binance Futures","Bybit","CME"].includes(ex))try{const r=await hubGet(`/api/klines?ex=${encodeURIComponent(ex)}&sym=${c}&tf=${tf}&limit=${lim}`);if(r.bars&&r.bars.length){if(r.stale)toast("⚠ Offline – Kerzen aus dem Zwischenspeicher");return r.bars}}catch(e){}
  if(ex=="Binance"||ex=="Binance Futures"){const b=ex=="Binance"?"https://api.binance.com/api/v3":"https://fapi.binance.com/fapi/v1";
   a=(await J(`${b}/klines?symbol=${c}USDT&interval=${tf}&limit=${Math.min(lim,ex=="Binance"?1000:1500)}${from?"&startTime="+from:""}`)).map(k=>({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[7]}))}
  else if(ex=="OKX"){const bar={"1h":"1H","4h":"4H","1d":"1Dutc","1w":"1Wutc"}[tf]||tf;a=(await J(`https://www.okx.com/api/v5/market/candles?instId=${c}-USDT&bar=${bar}&limit=${Math.min(lim,300)}`)).data.map(k=>{const x=num(k);return{t:x[0],o:x[1],h:x[2],l:x[3],c:x[4],v:x[7]}})}
@@ -195,12 +207,13 @@ async function kl(ex,c,tf,lim=1000,from){let a;
 /** Live-Kerzen: Binance per WebSocket, andere Börsen alle paar Sekunden abfragen. Gibt eine Stopp-Funktion zurück. */
 function feed(key,tf,onAll,onBar){const[ex,c]=split(key);let stop=false,ws=null,tm=null;
  kl(ex,c,tf).then(a=>{if(!stop)onAll(a)}).catch(()=>{if(!stop)onAll(null)});
+ if((ex=="Binance"||ex=="Binance Futures")&&typeof HUB!="undefined"&&HUB.ok){const un=hubSub(ex,c,tf,b=>{if(!stop){liveMark(HUB.last.lat,"Hub"+(HUB.last.src=="Bybit"?" (Bybit)":""));onBar({...b})}});return()=>{stop=true;un()}}
  if(ex=="Binance"||ex=="Binance Futures"){const url=(ex=="Binance"?"wss://stream.binance.com:9443/ws/":"wss://fstream.binance.com/ws/")+c.toLowerCase()+"usdt@kline_"+tf;let back=2e3;
   const sym=c.toLowerCase()+"usdt",surl=(ex=="Binance"?"wss://stream.binance.com:9443/stream?streams=":"wss://fstream.binance.com/stream?streams=")+sym+"@kline_"+tf+"/"+sym+"@aggTrade";let cur=null;
   const open=()=>{if(stop)return;ws=new WebSocket(surl);ws.onopen=()=>back=2e3;ws.onmessage=m=>{const d=JSON.parse(m.data).data;if(!d)return;
-   if(d.e=="aggTrade"){if(!cur)return;const p=+d.p,T=d.T;if(T<cur.t||T>=cur.t+TMS[tf])return;cur.c=p;if(p>cur.h)cur.h=p;if(p<cur.l)cur.l=p;cur.v+=p*d.q;onBar({...cur});return}
-   const k=d.k;if(!k)return;cur={t:k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.q};onBar({...cur})};ws.onclose=()=>{if(!stop){tm=setTimeout(open,back);back=Math.min(back*2,6e4)}}};open()}
- else{const iv=ex=="CME"?3e4:1500,poll=async()=>{try{const a=await kl(ex,c,tf,3);if(!stop)a.forEach(onBar)}catch(e){}if(!stop)tm=setTimeout(poll,iv)};tm=setTimeout(poll,iv)}
+   if(d.e=="aggTrade"){if(!cur)return;const p=+d.p,T=d.T;if(T<cur.t||T>=cur.t+TMS[tf])return;liveMark(Math.max(0,Date.now()-T),"direkt");cur.c=p;if(p>cur.h)cur.h=p;if(p<cur.l)cur.l=p;cur.v+=p*d.q;onBar({...cur});return}
+   const k=d.k;if(!k)return;liveMark(Math.max(0,Date.now()-d.E),"direkt");cur={t:k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.q};onBar({...cur})};ws.onclose=()=>{if(!stop){tm=setTimeout(open,back);back=Math.min(back*2,6e4)}}};open()}
+ else{const iv=ex=="CME"?3e4:1500,poll=async()=>{try{const a=await kl(ex,c,tf,3);if(!stop){a.forEach(onBar);liveMark(null,ex=="CME"?"":"alle 1,5 s")}}catch(e){}if(!stop)tm=setTimeout(poll,iv)};tm=setTimeout(poll,iv)}
  return()=>{stop=true;clearTimeout(tm);if(ws){ws.onclose=null;ws.close()}}}
 const last={};   // letzter Kurs je Markt
 
@@ -467,7 +480,7 @@ $("pos").onclick=e=>{const c=e.target.dataset.cl;if(!c)return;const p=A.pos.find
 // ---------- Chart (gleicher Funktionsumfang wie der Handy-Chart) ----------
 const LC=LightweightCharts;let ch=null,K=[],SER=[],cs=null,mk=null,stopF=null,gen=0,pend=null,drag=null,O={},H={},LO={};
 const THEMES=[["Mitternacht","#0B111B","#020306","#26D9A3","#FF4D6D","rgba(255,255,255,.08)"],["OLED-Schwarz","#000000","#000000","#00E676","#FF1744","rgba(255,255,255,.07)"],["Neon","#0D0726","#020108","#00F0FF","#FF2BD6","rgba(179,136,255,.11)"],["Klassisch","#0B0F17","#0B0F17","#16C784","#EA3943","#1A222D"]];
-const STYLES=["Kerzen","Hohl","Heikin-Ashi","Fläche"],TH=()=>{const t=(THEMES[S.look.theme]||THEMES[1]).slice(),c=S.ui&&S.ui.col||{};if(c.cu)t[3]=c.cu;if(c.cd)t[4]=c.cd;if(c.cbg)t[1]=t[2]=c.cbg;if(c.grid)t[5]=rgba(c.grid,.5);return t};let UP="#00E676",DN="#FF1744";
+const STYLES=["Kerzen","Hohl","Heikin-Ashi","Fläche"],TH=()=>{const t=(THEMES[S.look.theme]||THEMES[1]).slice(),c=S.ui&&S.ui.col||{};if(c.cu)t[3]=c.cu;if(c.cd)t[4]=c.cd;if(c.cbg)t[1]=t[2]=c.cbg;if(c.grid)t[5]=rgba(c.grid,.5);if(S.ui&&S.ui.hide&&S.ui.hide.grid)t[5]="rgba(0,0,0,0)";return t};let UP="#00E676",DN="#FF1744";
 const F11="11px Roboto,Segoe UI,sans-serif",FB="bold 10px Roboto,Segoe UI,sans-serif",clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rgba=(h,a)=>{const n=parseInt(h.slice(1),16);return`rgba(${n>>16&255},${n>>8&255},${n&255},${a})`};
 const vol=v=>v>=1e9?n2(v/1e9,1)+" Mrd":v>=1e6?n2(v/1e6,1)+" Mio":v>=1e3?n2(v/1e3,0)+"k":n2(v,0);
@@ -941,9 +954,11 @@ async function connect(){code=$("code").value.trim();if(!code)return;localStorag
  $("tgt").innerHTML=`<option value="pc">Nur dieser PC</option><option value="all">Alle Geräte</option>`+Object.entries(devs).map(([id,v])=>`<option value="${id}">📱 ${v.name||v.model||id.slice(0,6)}</option>`).join("");
  $("hDev").innerHTML=Object.values(devs).map(v=>{const on=Date.now()-(v.lastSeen||0)<120000;return`<div class="row"><span>${on?"🟢":"⚪"} ${v.name||v.model}</span><span class="m">v${v.version||"?"}</span></div>`}).join("")||"Keine Geräte."}
  catch(e){$("st").textContent="Firebase nicht erreichbar";$("st").className="d"}}
-$("conn").onclick=connect;if(code)connect();setInterval(()=>code&&connect(),20000);
-$("tgt").onchange=async()=>{const t=$("tgt").value;if(t=="pc"||!code)return;const p=t=="all"?"shared":"overrides/"+t;try{const v=await fb(p+"/data/trading/layout");if(v&&v.v){lay=Object.assign(JSON.parse(v.v),{});place()}}catch(e){}};
-$("send").onclick=async()=>{const t=$("tgt").value;if(t=="pc"){$("emsg").textContent="✓ Lokal gespeichert.";return}if(!code){$("emsg").textContent="Erst Sync-Code verbinden.";return}
+$("conn").onclick=()=>{connect();if(typeof hubTx=="function"){hubTx({type:"config",code});SYNC.doc=null;cloudPoll()}};if(code)connect();setInterval(()=>code&&connect(),20000);
+$("tgt").onchange=()=>{const t=$("tgt").value,d=HUB.doc||SYNC.doc;if(t=="pc"||!d)return;const e=d.profiles[t=="all"?"phone":t]["trading:layout"]||d.settings["trading:layout"];if(e&&e.v){try{lay=JSON.parse(e.v);place()}catch(er){}}};
+$("send").onclick=async()=>{const t=$("tgt").value;if(t=="pc"){$("emsg").textContent="✓ Lokal gespeichert.";return}if(!code&&!HUB.ok){$("emsg").textContent="Erst Sync-Code verbinden.";return}
+ {const p=emptyDoc(),u=Date.now(),E=(t_,v)=>({t:t_,v,u,d:PCDEV});(t=="all"?["phone","tablet"]:[t]).forEach(k=>{const o=p.profiles[k];o["trading:layout"]=E("s",JSON.stringify(lay));if(lay.wm){o["trading:chWm"]=E("b",lay.wm.on!==false);if(lay.wm.s)o["trading:wmSize"]=E("i",Math.round(lay.wm.s))}});
+  $("emsg").textContent=docPatch(p)?"✓ Gesendet – "+(HUB.ok?"Geräte im WLAN übernehmen es sofort.":"Geräte übernehmen es beim nächsten Abgleich (≤1 min)."):"⚠ Senden fehlgeschlagen.";return}
  const p=t=="all"?"shared":"overrides/"+t,tr={layout:{t:"s",v:JSON.stringify(lay)}};if(lay.wm&&lay.wm.s)tr.wmSize={t:"i",v:lay.wm.s};if(lay.wm)tr.chWm={t:"b",v:lay.wm.on!==false};
  try{await fb(p+"/data/trading","PATCH",tr);await fb(p,"PATCH",{ts:Date.now(),dev:"pc"});$("emsg").textContent="✓ Gesendet – Geräte übernehmen es beim nächsten Abgleich (≤1 min)."}catch(e){$("emsg").textContent="⚠ Senden fehlgeschlagen."}};
 
@@ -1057,8 +1072,9 @@ document.querySelectorAll("#side [data-p]>h3").forEach(h=>{h.parentNode.draggabl
 
 // Import vom Handy: Einstellungen, die das Handy per Sync-Code teilt (Firebase shared/data/trading)
 const hex=v=>{v=+v;if(!v)return null;return"#"+((v>>>0)&0xFFFFFF).toString(16).padStart(6,"0").toUpperCase()};
-async function phoneImport(){const m=$("uimsg")||{};if(!code){m.textContent="Erst oben den Sync-Code eingeben und verbinden.";return}m.textContent="Lade vom Handy …";
- let d;try{d=await fb("shared/data/trading")}catch(e){}if(!d){m.textContent="✗ Keine Handy-Daten gefunden. Am Handy: Einstellungen → Sync → „Alles hochladen“.";return}
+async function phoneImport(){const m=$("uimsg")||{};if(!code&&!HUB.ok){m.textContent="Erst oben den Sync-Code eingeben und verbinden.";return}m.textContent="Lade vom Handy …";
+ let d;const dv=HUB.doc||SYNC.doc||(code?normDoc(await fb("v2").catch(()=>null)):null);if(dv&&Object.keys(dv.settings).length){d={};for(const[k,e]of Object.entries({...dv.settings,...dv.profiles.phone}))if(k.startsWith("trading:"))d[k.slice(8)]=e}
+ if(!d)try{d=await fb("shared/data/trading")}catch(e){}if(!d){m.textContent="✗ Keine Handy-Daten gefunden. Am Handy: Einstellungen → Sync → „Alles hochladen“.";return}
  const v=k=>d[k]&&d[k].v,has=k=>d[k]!=null;let n=0;const set=(o,k,val)=>{if(val!=null&&val!==""&&!(typeof val=="number"&&isNaN(val))){o[k]=val;n++}};
  Object.keys(INDT).forEach(k=>has(k)&&set(S.ind,k,!!v(k)));
  set(S.sk,"len",has("skLen")?+v("skLen"):null);set(S.sk,"tgt",has("skTgt")?+v("skTgt"):null);has("skGood")&&set(S.sk,"good",!!v("skGood"));
@@ -1073,6 +1089,180 @@ async function phoneImport(){const m=$("uimsg")||{};if(!code){m.textContent="Ers
   a.forEach(o=>{const w={type:o.type,pts:o.pts,color:hex(o.color)||dcol(o.type),levels:o.levels||"",text:o.text||"",width:o.width||0,dash:!!o.dash};if(!seen.has(JSON.stringify([w.type,w.pts]))){cur.push(w);dn++}})}catch(e){}});
  save();mark();if(ch)build();wl();isetUi&&$("iset").classList.contains("open")&&isetUi();
  m.textContent=`✓ Vom Handy übernommen: ${n} Einstellungen, ${dn} Zeichnungen.`;toast(m.textContent)}
+
+// ---------- PC-Hub: Sync-Zentrale + Live-Daten (nur im PC-Programm bzw. lokal geöffnet) ----------
+// Schema v2 (desktop/hub/merge.js): Felder {t,v,u,d}; pro Feld gewinnt die neueste Änderung.
+const HUBH="127.0.0.1:8787",PCDEV=localStorage.dayosDev||(localStorage.dayosDev="pc-"+Math.random().toString(36).slice(2,10));
+const HUB={ws:null,ok:false,doc:null,rtt:null,devs:[],ips:[],port:8787,cloud:"",back:1000,subs:new Map(),last:{bar:0,lat:null,src:""}};
+const KINDS=["phone","tablet","desktop"],emptyDoc=()=>({schemaVersion:2,updatedAt:0,rev:0,settings:{},profiles:{phone:{},tablet:{},desktop:{}},journal:{items:{},del:{}},demo:null});
+const normDoc=d=>{const e=emptyDoc();if(!d)return e;e.updatedAt=d.updatedAt||0;e.rev=d.rev||0;e.settings=d.settings||{};KINDS.forEach(k=>e.profiles[k]=(d.profiles&&d.profiles[k])||{});
+ e.journal.items=(d.journal&&d.journal.items)||{};e.journal.del=(d.journal&&d.journal.del)||{};e.demo=d.demo||null;return e};
+const hubWanted=()=>IS_PC||location.protocol=="file:";
+function hubConnect(){if(!hubWanted()||HUB.ws)return;let ws;try{ws=new WebSocket(`ws://${HUBH}/ws`)}catch(e){return}HUB.ws=ws;
+ ws.onopen=()=>{HUB.ok=true;HUB.back=1000;hubTx({type:"config",code});hubTx({type:"hello",dev:PCDEV,kind:"desktop",name:"PC"});for(const[k,s]of HUB.subs)hubTx({type:"sub",ex:s.ex,sym:s.sym,tf:s.tf});hubUi();
+  if(!HUB.was){HUB.was=true;const e=split(S.key)[0];if(e=="Binance"||e=="Binance Futures")load()}};
+ ws.onmessage=m=>{let o;try{o=JSON.parse(m.data)}catch(e){return}
+  if(o.type=="doc"){HUB.doc=normDoc(o.doc);fromDoc(HUB.doc,true);studio()}
+  else if(o.type=="patch"){docMerge(HUB.doc||(HUB.doc=emptyDoc()),o.doc);fromDoc(o.doc,false);studio()}
+  else if(o.type=="bar"){const s=HUB.subs.get(o.key);HUB.last={bar:Date.now(),lat:o.lat,src:o.src};if(s)s.fns.forEach(f=>f(o.bar))}
+  else if(o.type=="pong")HUB.rtt=Date.now()-o.t;
+  else if(o.type=="devices"){HUB.devs=o.devices||[];HUB.ips=o.ips||[];HUB.port=o.port;HUB.cloud=o.cloud;studio(true)}
+  else if(o.type=="error")console.warn("Hub:",o.error);hubUi()};
+ ws.onclose=()=>{HUB.ws=null;HUB.ok=false;hubUi();setTimeout(hubConnect,HUB.back);HUB.back=Math.min(HUB.back*2,30000)};ws.onerror=()=>{}}
+const hubTx=o=>{if(HUB.ws&&HUB.ws.readyState==1){HUB.ws.send(JSON.stringify(o));return true}return false};
+setInterval(()=>hubTx({type:"ping",t:Date.now()}),5000);
+/** Live-Kerzen über den Hub (eine Börsen-Verbindung für alle Fenster/Geräte, gebündelt auf 10/s). */
+function hubSub(ex,sym,tf,fn){const k=`${ex}|${sym}|${tf}`;let s=HUB.subs.get(k);if(!s){s={ex,sym,tf,fns:new Set()};HUB.subs.set(k,s);hubTx({type:"sub",ex,sym,tf})}s.fns.add(fn);
+ return()=>{s.fns.delete(fn);if(!s.fns.size){HUB.subs.delete(k);hubTx({type:"unsub",key:k})}}}
+async function hubGet(p){const r=await fetch(`http://${HUBH}${p}`,{signal:AbortSignal.timeout(15000)});const j=await r.json();if(!r.ok)throw Error(j.error||r.status);return j}
+
+/** Live-Anzeige: „LIVE · 38 ms“ (Börse → Bildschirm), gelb/rot bei Verzug, „verzögert“ für CME. */
+let LIVE={t:0,lat:null,via:""};const liveMark=(lat,via)=>{LIVE={t:Date.now(),lat,via}};
+setInterval(()=>{const el=$("lat");if(!el)return;const[e]=split(S.key),age=Date.now()-LIVE.t;let t,c;
+ if(e=="CME"){t="VERZÖGERT ~10 Min";c="#FACC15"}else if(!LIVE.t||age>15000){t=LIVE.t?"KEINE DATEN · "+Math.round(age/1e3)+" s":"verbinde …";c="#EF4444"}
+ else{const l=LIVE.lat;t="LIVE"+(l!=null?` · ${l} ms`:"")+(LIVE.via?" · "+LIVE.via:"");c=l==null||l<400?"#22C55E":l<1500?"#FACC15":"#EF4444"}
+ el.textContent="● "+t;el.style.color=c},500);
+
+// ---------- Abbildung: PC-Einstellungen ⇄ Geräte-Einstellungen (gleiche Schlüssel wie am Handy) ----------
+const SMAP=[],sm=(sk,t,p)=>SMAP.push({sk,t,p});
+Object.keys(INDT).forEach(k=>sm("trading:"+k,"b","ind."+k));
+sm("trading:skLen","i","sk.len");sm("trading:skTgt","f","sk.tgt");sm("trading:skGood","b","sk.good");sm("trading:crv","f","plan.crv");sm("trading:tp1","b","plan.tp1");
+[["hpal","pal","i"],["hmin","min","i"],["hgain","gain","i"],["hwin","win","i"],["hbg","bg","b"],["hside","side","b"],["hleft","left","b"],["hlbl","lbl","b"]].forEach(([a,b,t])=>sm("trading:"+a,t,"heat."+b));
+["hl10","hl25","hl50","hl100"].forEach((a,i)=>sm("trading:"+a,"b","heat.lev."+i));sm("trading:bookMulti","b","bookMulti");sm("trading:walls","b","walls");sm("trading:magnet","b","magnet");
+const gp=p=>p.split(".").reduce((o,k)=>o==null?o:o[k],S),spth=(p,v)=>{const a=p.split("."),l=a.pop();a.reduce((o,k)=>o[k]??(o[k]={}),S)[l]=v};
+const cv_=(t,v)=>t=="b"?!!v:t=="i"?Math.round(+v):t=="f"?+v:v;
+const argb=h=>{const n=parseInt(String(h).slice(1),16);return(0xFF000000|n)|0},hexc=v=>v?"#"+((+v>>>0)&0xFFFFFF).toString(16).padStart(6,"0").toUpperCase():null;
+const phEx=()=>{const d=HUB.doc||SYNC.doc,e=d&&d.settings["trading:ex"];return e&&SHORT[e.v]?e.v:"Binance"};
+const drOut=a=>JSON.stringify(a.map(d=>({type:d.type,color:d.color?argb(d.color):0,levels:d.levels||"",text:d.text||"",width:d.width||0,dash:!!d.dash,pts:d.pts})));
+const drIn=s=>{try{return JSON.parse(s).map(o=>({type:o.type,pts:o.pts,color:hexc(o.color)||dcol(o.type),levels:o.levels||"",text:o.text||"",width:o.width||0,dash:!!o.dash}))}catch(e){return null}};
+/** Aktueller PC-Stand in Geräte-Schlüsseln. */
+function mapOut(){const o={};for(const m of SMAP){const v=gp(m.p);if(v!=null)o[m.sk]={t:m.t,v:cv_(m.t,v)}}const ex=phEx();
+ for(const[k,a]of Object.entries(S.dr)){const[e,c]=split(k);if(e==ex&&/^[A-Z0-9]{1,20}$/.test(c))o["trading:dr_"+c]={t:"s",v:drOut(a)}}
+ o["trading:coins"]={t:"s",v:S.fav.filter(k=>split(k)[0]==ex).map(k=>split(k)[1]).join(",")};
+ o["@desktop:web:ui"]={t:"j",v:{ui:S.ui,look:S.look,p:S.p||null,lay}};return o}
+const SYNC={sent:{},auto:localStorage.dayosAuto!="0",pend:0,doc:null};
+/** Fremde Werte übernehmen (vom Hub oder aus Firebase). */
+function fromDoc(d,full){if(!d||W)return;let n=0,ui=false;const st=d.settings||{},ex=phEx();
+ for(const m of SMAP){const e=st[m.sk];if(!e)continue;const v=cv_(m.t,e.v);SYNC.sent[m.sk]=JSON.stringify(v);if(JSON.stringify(gp(m.p))!==JSON.stringify(v)){spth(m.p,v);n++}}
+ for(const[k,e]of Object.entries(st)){if(k.startsWith("trading:dr_")){SYNC.sent[k]=JSON.stringify(e.v);const a=drIn(e.v);if(a){S.dr[ex+":"+k.slice(11)]=a;n++}}}
+ if(st["trading:coins"]){const e=st["trading:coins"];SYNC.sent["trading:coins"]=JSON.stringify(e.v);const want=String(e.v||"").split(",").filter(Boolean).map(c=>ex+":"+c);
+  const keep=S.fav.filter(k=>split(k)[0]!=ex||want.includes(k));want.forEach(k=>keep.includes(k)||keep.push(k));if(keep.join()!=S.fav.join()){S.fav=keep;n++}}
+ const w=d.profiles&&d.profiles.desktop&&d.profiles.desktop["web:ui"];
+ if(w&&w.v){SYNC.sent["@desktop:web:ui"]=JSON.stringify(w.v);const o=w.v;if(o.ui)S.ui=Object.assign(JSON.parse(JSON.stringify(UI0)),o.ui);if(o.look)S.look=Object.assign(S.look,o.look);if(o.p)S.p=o.p;if(o.lay){lay=o.lay;localStorage.dayosLay=JSON.stringify(lay)}ui=true;n++}
+ if(!n)return;save();mark();wl();if(ui){applyUi();if(typeof place=="function")place()}clearTimeout(SYNC.bt);SYNC.bt=setTimeout(()=>{if(ch)build()},150)}
+/** Eigene Änderungen (alle 0,5 s geprüft) an Hub bzw. Firebase. */
+function syncTick(force){if(W||!(HUB.ok?HUB.doc:code&&SYNC.doc))return;const o=mapOut(),p=emptyDoc(),t=Date.now();let n=0;
+ for(const[k,e]of Object.entries(o)){const j=JSON.stringify(e.v);if(!force&&SYNC.sent[k]===j)continue;const E={t:e.t,v:e.v,u:t,d:PCDEV};
+  if(k.startsWith("@desktop:"))p.profiles.desktop[k.slice(9)]=E;else p.settings[k]=E;n++}
+ if(!n)return;if(!SYNC.auto&&!force){SYNC.pend=n;hubUi();return}
+ if(docPatch(p)){for(const[k,e]of Object.entries(o))SYNC.sent[k]=JSON.stringify(e.v);SYNC.pend=0;hubUi()}}
+setInterval(()=>syncTick(false),500);
+/** Änderung an alle Geräte: über den Hub (sofort) oder direkt in Firebase (Mehrpfad-Update). */
+function docPatch(p){p.schemaVersion=2;if(HUB.ok){docMerge(HUB.doc||(HUB.doc=emptyDoc()),p);return hubTx({type:"patch",doc:p})}
+ if(!code)return false;const P={};let mx=0;const e=(k,v)=>{P[k]=v;mx=Math.max(mx,v&&v.u||0)};
+ Object.entries(p.settings).forEach(([k,v])=>e("settings/"+k,v));KINDS.forEach(kd=>Object.entries(p.profiles[kd]).forEach(([k,v])=>e(`profiles/${kd}/${k}`,v)));
+ Object.entries(p.journal.items).forEach(([k,v])=>e("journal/items/"+k,v));Object.entries(p.journal.del).forEach(([k,u])=>{P["journal/del/"+k]=u;P["journal/items/"+k]=null;mx=Math.max(mx,u)});
+ P.updatedAt=mx;P.schemaVersion=2;fb("v2","PATCH",P).catch(()=>{});if(SYNC.doc)docMerge(SYNC.doc,p);return true}
+/** Lokale Kopie wie merge.js nachführen (für die Anzeige im Studio). */
+function docMerge(d,p){const nw=(a,b)=>!a||b.u>a.u||(b.u==a.u&&String(b.d||"")>String(a.d||""));const mm=(dst,src)=>{for(const[k,e]of Object.entries(src||{}))if(nw(dst[k],e))dst[k]=e};
+ mm(d.settings,p.settings);KINDS.forEach(k=>mm(d.profiles[k]||(d.profiles[k]={}),p.profiles&&p.profiles[k]));mm(d.journal.items,p.journal&&p.journal.items);
+ for(const[id,u]of Object.entries((p.journal&&p.journal.del)||{})){d.journal.del[id]=Math.max(d.journal.del[id]||0,u);if(d.journal.items[id]&&d.journal.items[id].u<=u)delete d.journal.items[id]}
+ if(p.demo&&nw(d.demo,p.demo))d.demo=p.demo;d.updatedAt=Math.max(d.updatedAt||0,p.updatedAt||0)}
+// Ohne Hub (Browser): Firebase alle 20 s
+async function cloudPoll(){if(HUB.ok||!code)return;try{const u=await fb("v2/updatedAt");if(SYNC.doc&&u<=SYNC.doc.updatedAt)return;SYNC.doc=normDoc(await fb("v2"));fromDoc(SYNC.doc,true);studio()}catch(e){}}
+setInterval(cloudPoll,20000);
+
+function hubUi(){const el=$("hubSt");if(!el)return;const on=HUB.ok,nd=HUB.devs.filter(d=>d.online&&d.kind!="desktop").length;
+ el.innerHTML=on?`<span class="u">● Hub</span> <span class="m">${nd} Gerät${nd==1?"":"e"} live${HUB.rtt!=null?" · "+HUB.rtt+" ms":""}</span>`:code?`<span class="y">● Cloud</span>`:`<span class="m">● offline</span>`;
+ el.title=on?"PC-Hub läuft – Handy/Tablet im WLAN synchronisieren sofort":"Kein PC-Hub – Abgleich über das Internet (Firebase)";
+ const pb=$("pushB");if(pb){pb.textContent=SYNC.pend?`⬆ An Geräte senden (${SYNC.pend})`:"⬆ An Geräte senden";pb.classList.toggle("on",!!SYNC.pend)}}
+
+// ---------- Geräte-Studio: Aussehen je Gerät mit Live-Vorschau, alle Einstellungen, Journal, API-Schlüssel ----------
+const PF=[["home:accent","Akzentfarbe","c","#F7931A"],["trading:chTheme","Chart-Farbwelt","s",1,THEMES.map(t=>t[0])],["trading:chStyle","Kerzenstil","s",0,STYLES],
+ ["trading:chGrid","Gitter","b",true],["trading:gridColor","Gitterfarbe (aus = Farbwelt)","c0",0],["trading:gridW","Gitterstärke","r",1,[1,4,1]],["trading:chOhlc","OHLC-Zeile","b",true],
+ ["trading:chWm","Wasserzeichen","b",true],["trading:wmSize","Wasserzeichen-Größe (0 = auto)","r",0,[0,120,2]],["trading:wmAlpha","Wasserzeichen-Deckkraft","r",14,[0,80,1]],
+ ["trading:chCd","Kerzen-Countdown","b",true],["trading:chSessBg","Sitzungen als Farbfelder","b",true],["trading:chSessLbl","Sitzungsnamen","b",true],["trading:showTools","Werkzeugleiste","b",true],["trading:favBar","Favoriten-Leiste","b",true]];
+const ST={tab:"look",kind:"phone",q:""};
+function pv(kind,k,def){if(kind=="desktop"){const L=S.look,u=S.ui;switch(k){case"home:accent":return u.col.acc||"#F7931A";case"trading:chTheme":return L.theme;case"trading:chStyle":return L.style;
+  case"trading:chSessBg":return L.sessBg;case"trading:chSessLbl":return L.sessLbl;case"trading:showTools":return!u.hide.tools;case"trading:chGrid":return!u.hide.grid;case"trading:gridColor":return u.col.grid?argb(u.col.grid):0;
+  case"trading:chOhlc":return(lay.ohlc||{}).on!==false;case"trading:chWm":return(lay.wm||{}).on!==false;case"trading:chCd":return!u.hide.cd;case"trading:favBar":return!u.hide.inds;default:return def}}
+ const d=HUB.doc||SYNC.doc,e=d&&(d.profiles[kind][k]||d.settings[k]);return e?(k=="home:accent"?hexc(e.v):e.v):def}
+function setPf(kind,k,t,v){if(kind=="desktop"){const L=S.look,u=S.ui;switch(k){case"home:accent":u.col.acc=v;break;case"trading:chTheme":L.theme=v;break;case"trading:chStyle":L.style=v;break;case"trading:chSessBg":L.sessBg=v;break;
+  case"trading:chSessLbl":L.sessLbl=v;break;case"trading:showTools":u.hide.tools=!v;break;case"trading:chGrid":u.hide.grid=!v;break;case"trading:gridColor":if(v)u.col.grid=hexc(v);else delete u.col.grid;break;
+  case"trading:chOhlc":L_("ohlc").on=v;break;case"trading:chWm":L_("wm").on=v;break;case"trading:chCd":u.hide.cd=!v;break;case"trading:favBar":u.hide.inds=!v;break}save();applyUi();if(typeof place=="function")place();if(ch)build();studio();return}
+ const E={t:t=="c"||t=="c0"||t=="s"||t=="r"?"i":"b",v:t=="c"?argb(v):v,u:Date.now(),d:PCDEV},p=emptyDoc();p.profiles[kind][k]=E;
+ if(SYNC.auto)docPatch(p);else{SYNC.queue=SYNC.queue||emptyDoc();SYNC.queue.profiles[kind][k]=E;SYNC.pend++;docMerge(HUB.doc||SYNC.doc||(SYNC.doc=emptyDoc()),p);hubUi()}studio()}
+const L_=id=>lay[id]||(lay[id]={});
+function pushAll(){if(SYNC.queue){docPatch(SYNC.queue);SYNC.queue=null}syncTick(true);SYNC.pend=0;hubUi();toast(HUB.ok?"✓ An alle Geräte gesendet":"✓ Über das Internet gesendet")}
+
+/** Vorschau in Gerätegröße: Kopfzeile, Chart mit Farbwelt/Stil/Gitter/OHLC/Wasserzeichen/Sitzungen, Werkzeuge. */
+function preview(){const cv=$("pvC");if(!cv)return;const kind=ST.kind,dims={phone:[390,844],tablet:[1280,800],desktop:[1600,900]}[kind],box=$("pvBox"),sc=Math.min((box.clientWidth-20)/dims[0],(box.clientHeight-20)/dims[1],1),dpr=devicePixelRatio||1;
+ cv.style.width=dims[0]*sc+"px";cv.style.height=dims[1]*sc+"px";cv.width=dims[0]*sc*dpr;cv.height=dims[1]*sc*dpr;const x=cv.getContext("2d");x.scale(sc*dpr,sc*dpr);const W=dims[0],Hh=dims[1],g=k=>pv(kind,k,(PF.find(f=>f[0]==k)||[])[3]);
+ const th=THEMES[g("trading:chTheme")]||THEMES[1],up=th[3],dn=th[4],acc=g("home:accent")||"#F7931A",style=g("trading:chStyle")||0;
+ const bg=x.createLinearGradient(0,0,0,Hh);bg.addColorStop(0,th[1]);bg.addColorStop(1,th[2]);x.fillStyle=bg;x.fillRect(0,0,W,Hh);
+ const hd=kind=="phone"?56:48;x.fillStyle="rgba(15,20,27,.95)";x.fillRect(0,0,W,hd);x.fillStyle=acc;x.font="bold 20px Roboto,Segoe UI,sans-serif";x.fillText("◆ DayOS",14,hd/2+7);x.fillStyle="#E8EEF4";x.font="16px Roboto,Segoe UI,sans-serif";x.fillText("BTC/USDT  60.347,00",W-(kind=="phone"?200:260),hd/2+6);
+ const tl=g("trading:showTools")?(kind=="phone"?0:40):0,fb_=g("trading:favBar")?34:0,top=hd+fb_,bot=Hh-(kind=="phone"?70:30),cw=W-tl-60;
+ if(fb_){x.fillStyle="rgba(255,255,255,.04)";x.fillRect(0,hd,W,fb_);["EMA","Liq","SK","Fib","Long","Short"].forEach((t,i)=>{x.fillStyle=i<2?acc:"#1A222D";x.fillRect(10+i*62,hd+6,56,22);x.fillStyle=i<2?"#000":"#E8EEF4";x.font="12px Roboto,Segoe UI,sans-serif";x.fillText(t,18+i*62,hd+21)})}
+ if(tl){x.fillStyle="#05080c";x.fillRect(0,top,tl,bot-top);for(let i=0;i<10;i++){x.fillStyle="#1A222D";x.fillRect(6,top+8+i*34,28,28)}}
+ if(g("trading:chSessBg")){[["rgba(255,213,79,.06)",.1,.35],["rgba(46,155,255,.06)",.35,.65],["rgba(239,68,68,.06)",.65,.9]].forEach(([c,a,b],i)=>{x.fillStyle=c;x.fillRect(tl+cw*a,top,cw*(b-a),bot-top);if(g("trading:chSessLbl")){x.fillStyle="rgba(255,255,255,.35)";x.font="11px Roboto,Segoe UI,sans-serif";x.fillText(["Asien","London","New York"][i],tl+cw*a+4,bot-6)}})}
+ if(g("trading:chGrid")){const gc=g("trading:gridColor");x.strokeStyle=gc?hexc(gc):th[5];x.lineWidth=g("trading:gridW")||1;for(let i=1;i<6;i++){const yy=top+(bot-top)*i/6;x.beginPath();x.moveTo(tl,yy);x.lineTo(tl+cw,yy);x.stroke()}for(let i=1;i<8;i++){const xx=tl+cw*i/8;x.beginPath();x.moveTo(xx,top);x.lineTo(xx,bot);x.stroke()}}
+ if(g("trading:chWm")){const ws=g("trading:wmSize")||(kind=="phone"?30:64);x.fillStyle=`rgba(255,255,255,${Math.min(1,(g("trading:wmAlpha")??14)/255*3)})`;x.font=`800 ${ws}px Roboto,Segoe UI,sans-serif`;x.textAlign="center";x.fillText("BTC/USDT · 15m",tl+cw/2,(top+bot)/2+ws/3);x.textAlign="left"}
+ const n=kind=="phone"?40:80,bw=cw/n;let p=100,pts=[];for(let i=0;i<n;i++){const o=p;p=100+Math.sin(i/6)*8+Math.sin(i/1.7)*2.5;pts.push([o,p,Math.max(o,p)+1.5,Math.min(o,p)-1.5])}
+ const lo=Math.min(...pts.map(q=>q[3])),hi=Math.max(...pts.map(q=>q[2])),Y=v=>top+20+(bot-top-40)*(1-(v-lo)/(hi-lo));let ha=null;
+ pts.forEach((q,i)=>{let[o,c,h,l]=q;if(style==2){const hc=(o+c+h+l)/4,ho=ha?(ha[0]+ha[1])/2:o;ha=[ho,hc];o=ho;c=hc}const X=tl+bw*(i+.5),u=c>=o;x.strokeStyle=x.fillStyle=u?up:dn;
+  if(style==3)return;x.beginPath();x.moveTo(X,Y(h));x.lineTo(X,Y(l));x.stroke();const y1=Y(Math.max(o,c)),hh=Math.max(1,Y(Math.min(o,c))-y1);if(style==1&&u){x.lineWidth=1;x.strokeRect(X-bw*.32,y1,bw*.64,hh)}else x.fillRect(X-bw*.32,y1,bw*.64,hh)});
+ if(style==3){x.strokeStyle=up;x.lineWidth=2;x.beginPath();pts.forEach((q,i)=>{const X=tl+bw*(i+.5);i?x.lineTo(X,Y(q[1])):x.moveTo(X,Y(q[1]))});x.stroke();x.lineWidth=1}
+ if(g("trading:chOhlc")){x.fillStyle="#7F8C9B";x.font="12px Roboto,Segoe UI,sans-serif";x.fillText("O 59.400 H 60.500 L 59.300 C 60.347  +1,59 %",tl+8,top+16)}
+ if(g("trading:chCd")){x.fillStyle=up;x.fillRect(W-60,Y(pts[n-1][1])-9,58,18);x.fillStyle="#000";x.font="11px Roboto,Segoe UI,sans-serif";x.fillText("60.347",W-56,Y(pts[n-1][1])+4);x.fillStyle="#7F8C9B";x.fillText("03:22",W-56,Y(pts[n-1][1])+20)}
+ if(kind=="phone"){x.fillStyle="rgba(15,20,27,.95)";x.fillRect(0,bot,W,Hh-bot);["Chart","Markt","Demo","Journal"].forEach((t,i)=>{x.fillStyle=i?"#7F8C9B":acc;x.font="13px Roboto,Segoe UI,sans-serif";x.fillText(t,20+i*95,bot+40)})}}
+function studio(onlyStatus){const v=$("dev");if(!v||!v.classList.contains("act"))return;const d=HUB.doc||SYNC.doc;
+ $("devSt").innerHTML=(HUB.ok?`<b class="u">● PC-Hub läuft</b> · WLAN: ${HUB.ips.map(i=>i+":"+HUB.port).join(", ")||"–"} · Cloud: ${HUB.cloud||"–"}`:hubWanted()?`<b class="d">● PC-Hub nicht erreichbar</b> – Abgleich über Firebase`:`<b class="y">● Browser</b> – Abgleich über Firebase`)+
+  (code?` · Sync-Code <b>${code}</b>`:` · <span class="d">Sync-Code oben eingeben</span>`)+
+  `<div style="margin-top:6px">${HUB.devs.filter(x=>x.kind!="desktop").map(x=>`<span class="chip">${x.online?"🟢":"⚪"} ${x.kind=="tablet"?"📟":"📱"} ${x.name||x.dev.slice(0,6)} <small>${x.via=="lan"?"WLAN":x.via=="pc"?"lokal":"Internet"}</small></span>`).join("")||'<span class="m">Noch kein Gerät per WLAN verbunden. Handy: Einstellungen → Sicherung → Geräte-Sync, gleicher Code; PC-Adresse wird automatisch gefunden.</span>'}</div>`;
+ if(onlyStatus)return;document.querySelectorAll("#devTabs [data-st]").forEach(b=>b.classList.toggle("on",b.dataset.st==ST.tab));$("autoS").checked=SYNC.auto;const P=$("devP");$("pvBox").style.display=ST.tab=="look"?"":"none";
+ if(ST.tab=="look"){P.innerHTML=`<div class="seg">${KINDS.slice().reverse().map(k=>`<button data-kind="${k}" class="${k==ST.kind?"on":""}">${{desktop:"🖥 PC",tablet:"📟 Tablet",phone:"📱 Handy"}[k]}</button>`).join("")}</div>
+  <div class="m">${ST.kind=="desktop"?"Gilt für dieses PC-Programm (weitere Optionen: 🎛 Oberfläche).":"Gilt für alle "+(ST.kind=="phone"?"Handys":"Tablets")+" mit diesem Sync-Code – live, ohne Neustart."}</div>`+
+  PF.map(([k,n,t,def,o])=>{const v=pv(ST.kind,k,def);return`<label>${n}${t=="b"?`<input type="checkbox" data-pf="${k}" data-t="b" ${v?"checked":""}>`:t=="s"?`<select data-pf="${k}" data-t="s">${o.map((x,i)=>`<option value="${i}" ${i==v?"selected":""}>${x}</option>`).join("")}</select>`:
+   t=="r"?`<span><input type="range" min="${o[0]}" max="${o[1]}" step="${o[2]}" data-pf="${k}" data-t="r" value="${v}"> <small>${v}</small></span>`:t=="c0"?`<span><input type="color" data-pf="${k}" data-t="c0" value="${v?hexc(v):"#1A222D"}"> <button data-pf0="${k}" title="Farbwelt">↺</button></span>`:`<input type="color" data-pf="${k}" data-t="c" value="${v||"#F7931A"}">`}</label>`}).join("");preview()}
+ else if(ST.tab=="all"){const rows=[];if(d){for(const[k,e]of Object.entries(d.settings))rows.push(["Alle Geräte",k,e,"settings"]);KINDS.forEach(kd=>Object.entries(d.profiles[kd]).forEach(([k,e])=>rows.push([{phone:"📱 Handy",tablet:"📟 Tablet",desktop:"🖥 PC"}[kd],k,e,"profiles/"+kd])))}
+  const q=ST.q.toLowerCase(),f=rows.filter(r=>!q||r[1].toLowerCase().includes(q)).sort((a,b)=>a[1].localeCompare(b[1])).slice(0,400);
+  P.innerHTML=`<input id="stQ" placeholder="🔍 Einstellung suchen (z. B. ema, heat, accent)" value="${ST.q.replace(/"/g,"&quot;")}" style="width:100%;margin-bottom:6px"><div class="m">${rows.length} Werte · Ändern überträgt sofort an alle Geräte.</div>
+  <table><tr><th>Für</th><th>Einstellung</th><th>Wert</th><th>Geändert</th></tr>${f.map(([w,k,e,sec])=>{const id=encodeURIComponent(sec+"|"+k),val=e.t=="b"?`<input type="checkbox" data-se="${id}" data-t="b" ${e.v?"checked":""}>`:
+   e.t=="i"||e.t=="l"||e.t=="f"?`<input type="number" step="any" data-se="${id}" data-t="${e.t}" value="${e.v}" style="width:110px">`:e.t=="j"?`<span class="m">(Layout)</span>`:String(e.v).length>60?`<button data-sel="${id}">✎ ${String(e.v).length} Zeichen</button>`:`<input data-se="${id}" data-t="s" value="${String(e.v).replace(/"/g,"&quot;")}" style="width:160px">`;
+   return`<tr><td>${w}</td><td>${k}</td><td>${val}</td><td class="m">${e.u>1?new Date(e.u).toLocaleString("de-DE"):"–"}</td></tr>`}).join("")}</table>`}
+ else if(ST.tab=="jn"){const it=d?Object.entries(d.journal.items).map(([id,e])=>[id,e.v]).sort((a,b)=>(b[1].t||0)-(a[1].t||0)):[];const SS={0:"offen",1:"Gewinn",[-1]:"Verlust",2:"Breakeven",3:"nicht ausgelöst"};
+  P.innerHTML=`<div class="m">Journal aller Geräte (${it.length}). Status und Notiz hier ändern → sofort auf Handy/Tablet.</div><table><tr><th>Zeit</th><th>Markt</th><th>Seite</th><th>Einstieg</th><th>SL</th><th>TP</th><th>Status</th><th>Notiz</th><th></th></tr>${it.map(([id,o])=>
+   `<tr><td>${new Date(o.t).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"})}</td><td>${o.coin}${o.demo?" <small>Demo</small>":""}</td><td class="${o.long?"u":"d"}">${o.long?"Long":"Short"}</td><td>${fmt(o.entry)}</td><td>${fmt(o.sl)}</td><td>${fmt(o.tp)}</td>
+   <td><select data-jf="${id}" data-k="status">${Object.entries(SS).map(([s,n])=>`<option value="${s}" ${+s==o.status?"selected":""}>${n}</option>`).join("")}</select></td><td><input data-jf="${id}" data-k="note" value="${String(o.note||"").replace(/"/g,"&quot;")}" style="width:220px"></td><td><button data-jd="${id}" title="Löschen">🗑</button></td></tr>`).join("")}</table>`}
+ else if(ST.tab=="keys"){P.innerHTML=`<div class="m">Optional. Die Schlüssel bleiben nur auf diesem PC (nicht in der App, nicht in der Cloud). Kernfunktionen brauchen keine.</div>
+  ${[["fred","FRED (Makro: Zinsen, CPI, Arbeitslosigkeit) – kostenlos auf fred.stlouisfed.org"],["finnhub","Finnhub (Aktien/Forex-Kurse, 60/min frei)"],["twelvedata","Twelve Data (Forex/Indizes, 800/Tag frei)"]].map(([k,n])=>`<label style="display:block;margin:8px 0">${n}<br><input id="key_${k}" placeholder="Schlüssel einfügen" style="width:100%"></label>`).join("")}
+  <button id="keysSave" class="on">Speichern</button> <span id="keysMsg" class="m"></span>`;if(HUB.ok)hubGet("/api/keys").then(k=>Object.entries(k).forEach(([n,v])=>{const e=$("key_"+n);if(e)e.placeholder=v||"nicht gesetzt"})).catch(()=>{});else $("keysMsg").textContent="Nur im PC-Programm (Hub) verfügbar."}}
+$("dev").addEventListener("click",e=>{const t=e.target,d=t.dataset;if(d.st){ST.tab=d.st;studio()}else if(d.kind){ST.kind=d.kind;studio()}else if(d.pf0)setPf(ST.kind,d.pf0,"c0",0);
+ else if(d.jd){const p=emptyDoc();p.journal.del[d.jd]=Date.now();docPatch(p);studio()}
+ else if(d.sel){const[sec,k]=decodeURIComponent(d.sel).split("|"),dd=HUB.doc||SYNC.doc,o=sec=="settings"?dd.settings:dd.profiles[sec.split("/")[1]];ask(k,String(o[k].v),v=>setRaw(sec,k,"s",v))}
+ else if(t.id=="keysSave"){const b={};["fred","finnhub","twelvedata"].forEach(k=>{const v=$("key_"+k).value.trim();if(v)b[k]=v});fetch(`http://${HUBH}/api/keys`,{method:"POST",body:JSON.stringify(b)}).then(r=>r.json()).then(()=>{$("keysMsg").textContent="✓ Gespeichert";studio();extrasLoad()}).catch(()=>$("keysMsg").textContent="✗ Hub nicht erreichbar")}
+ else if(t.id=="pushB")pushAll()});
+$("dev").addEventListener("change",e=>{const t=e.target,d=t.dataset;if(t.id=="autoS"){SYNC.auto=t.checked;localStorage.dayosAuto=t.checked?"1":"0";if(t.checked)pushAll();return}
+ if(d.pf){const ty=d.t,v=ty=="b"?t.checked:ty=="c"?t.value:ty=="c0"?argb(t.value):+t.value;setPf(ST.kind,d.pf,ty,v)}
+ else if(d.se){const[sec,k]=decodeURIComponent(d.se).split("|");setRaw(sec,k,d.t,d.t=="b"?t.checked:d.t=="s"?t.value:+t.value)}
+ else if(d.jf){const dd=HUB.doc||SYNC.doc,o={...dd.journal.items[d.jf].v};o[d.k]=d.k=="status"?+t.value:t.value;const p=emptyDoc();p.journal.items[d.jf]={v:o,u:Date.now(),d:PCDEV};docPatch(p);toast("✓ Journal geändert")}});
+$("dev").addEventListener("input",e=>{const d=e.target.dataset;if(d.pf&&d.t=="r"){e.target.nextElementSibling.textContent=e.target.value;const k=d.pf;if(ST.kind!="desktop"){const dd=HUB.doc||SYNC.doc||(SYNC.doc=emptyDoc());dd.profiles[ST.kind][k]={t:"i",v:+e.target.value,u:Date.now(),d:PCDEV}}preview()}
+ if(e.target.id=="stQ"){ST.q=e.target.value;clearTimeout(ST.qt);ST.qt=setTimeout(()=>{studio();const q=$("stQ");q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)}});
+function setRaw(sec,k,t,v){const p=emptyDoc(),E={t,v:t=="i"||t=="l"?Math.round(v):v,u:Date.now(),d:PCDEV};if(sec=="settings")p.settings[k]=E;else p.profiles[sec.split("/")[1]][k]=E;docPatch(p);if(sec=="settings")fromDoc(p,false);toast("✓ "+k+" übertragen")}
+window.addEventListener("resize",()=>{if($("dev").classList.contains("act")&&ST.tab=="look")preview()});
+
+// ---------- Startseite: Stimmung, Nachrichten, Termine, Makro (über den Hub; F&G auch direkt) ----------
+async function extrasLoad(){const g=async(p,direct)=>HUB.ok?hubGet(p):direct?direct():null;
+ try{const f=await g("/api/feargreed",async()=>(await J("https://api.alternative.me/fng/?limit=30")).data.map(d=>({v:+d.value,txt:d.value_classification,t:+d.timestamp*1e3})));
+  if(f&&f.length){const v=f[0].v,c=v<25?"#EF4444":v<45?"#F7931A":v<56?"#FFD54F":v<75?"#8BC34A":"#22C55E";$("hFng").innerHTML=`<div class="big" style="color:${c}">${v}</div><div>${f[0].txt}</div><div class="m">gestern ${f[1]?f[1].v:"–"} · vor 1 Woche ${f[7]?f[7].v:"–"}</div>`}}catch(e){$("hFng").textContent="–"}
+ if(!HUB.ok){["hNews","hCal","hMacro"].forEach(i=>$(i).innerHTML='<span class="m">Nur im PC-Programm (Hub).</span>');return}
+ try{const n=await hubGet("/api/news");$("hNews").innerHTML=n.slice(0,12).map(x=>`<div class="row"><a href="${x.link}" target="_blank" style="color:var(--ink);text-decoration:none">${x.title.replace(/</g,"&lt;")}</a><span class="m">${x.src} · ${x.t?new Date(x.t).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}):""}</span></div>`).join("")}catch(e){$("hNews").textContent="Nachrichten nicht erreichbar"}
+ try{const c=await hubGet("/api/calendar"),now=Date.now(),up=c.filter(e=>e.t>now-36e5&&(e.impact=="High"||e.impact=="Medium")).slice(0,10);
+  $("hCal").innerHTML=up.map(e=>`<div class="row"><span>${e.impact=="High"?"🔴":"🟠"} ${e.cur} ${e.title.replace(/</g,"&lt;")}</span><span class="m">${new Date(e.t).toLocaleString("de-DE",{weekday:"short",hour:"2-digit",minute:"2-digit"})}</span></div>`).join("")||"Keine wichtigen Termine."}catch(e){$("hCal").textContent="Kalender nicht erreichbar"}
+ try{const m=await hubGet("/api/fred"),N={FEDFUNDS:"Leitzins USA",CPIAUCSL:"Verbraucherpreise (Index)",UNRATE:"Arbeitslosenquote",DGS10:"US 10J Rendite",DTWEXBGS:"Dollar-Index (breit)"};
+  $("hMacro").innerHTML=m.map(x=>`<div class="row"><span>${N[x.id]||x.id}</span><span>${n2(x.v)} <small class="${x.v>=x.prev?"u":"d"}">${x.v>=x.prev?"▲":"▼"}</small> <small class="m">${x.date}</small></span></div>`).join("")}catch(e){$("hMacro").innerHTML=`<span class="m">${String(e.message).replace(/</g,"&lt;")} → 📱 Geräte → API-Schlüssel</span>`}}
+setTimeout(extrasLoad,1500);setInterval(extrasLoad,3e5);
+hubConnect();setTimeout(()=>{if(!HUB.ok)cloudPoll()},2500);
 
 applyUi();tabsUi();side();mgUi();load();if(!W)demoTick();
 </script>

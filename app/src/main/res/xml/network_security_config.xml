@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Unverschlüsseltes ws:// nur nötig für den PC-Hub im eigenen WLAN (IP unbekannt, daher nicht per Domain eingrenzbar).
+     Alle Internet-Adressen der App sind https/wss; der Hub verlangt den Sync-Code. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

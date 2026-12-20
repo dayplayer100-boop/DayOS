@@ -4,53 +4,53 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
- * Geräte-Sync: Einstellungen an einem Gerät ändern → alle anderen übernehmen sie.
- * Alle Geräte mit demselben Sync-Code teilen sich einen Speicher in der Firebase Realtime Database.
- * Der Neueste gewinnt. Zeichnungen und Alarme werden mitsynchronisiert; nur Kacheln, Drehung und Journal bleiben lokal.
+ * Geräte-Sync (Schema v2, Regeln in SyncMerge / desktop/hub/merge.js).
+ *
+ * - Jedes Feld trägt Zeit + Gerät; pro Feld gewinnt die neueste Änderung (kein Überschreiben ganzer Einstellungs-Pakete mehr).
+ * - Läuft das PC-Programm (DayOS Master) im selben WLAN, verbindet sich das Gerät per WebSocket mit dem PC-Hub: Änderungen kommen in < 1 s an.
+ * - Sonst Firebase (dayos/{code}/v2) als Weg über das Internet. Der PC-Hub spiegelt beides.
+ * - Aussehen (Farben, Chart-Stil, Anzeige-Schalter) gilt je Gerätetyp: Profil "phone" bzw. "tablet".
+ * - Journal je Eintrag, Demo-Konto als Ganzes. Kacheln, Drehung, zuletzt offener Chart bleiben pro Gerät.
  */
 object Sync {
     private const val DB = "https://dayos-cd6f8-default-rtdb.europe-west1.firebasedatabase.app"
-    private fun url(code: String) = "$DB/dayos/$code/shared.json"
-    private fun ovUrl(code: String, id: String) = "$DB/dayos/$code/overrides/$id.json"
-
-    /** Dieses Gerät in der Gruppe anmelden, damit das PC-Terminal es sieht. */
-    fun heartbeat(c: Context) {
-        val id = code(c); if (id.isEmpty()) return
-        io.execute {
-            try {
-                val info = JSONObject()
-                    .put("model", android.os.Build.MODEL)
-                    .put("version", Updater.currentName(c))
-                    .put("lastSeen", System.currentTimeMillis())
-                c.getSharedPreferences("dev", Context.MODE_PRIVATE).getString("geom", null)?.let { info.put("chart", JSONObject(it)) }
-                c.getSharedPreferences("trading", Context.MODE_PRIVATE).let { t ->
-                    info.put("sel", t.getString("sel", "BTC")).put("tf", t.getString("tf", "15m")).put("ex", t.getString("ex", "Binance"))
-                }
-                http("PATCH", "$DB/dayos/$id/devices/${dev(c)}.json", info.toString())
-            } catch (e: Exception) { }
-        }
-    }
     val STORES = listOf("home", "trading", "split")
 
-    /** Bleibt pro Gerät: Kachel-Anordnung, Größen, Drehung, zuletzt offener Chart, Journal, interne Merker. */
+    /** Bleibt pro Gerät: Kachel-Anordnung, Größen, Drehung, zuletzt offener Chart, Journal (eigener Abschnitt), interne Merker. */
     private val LOCAL = setOf(
         "tiles", "cols", "tileH2", "clockSize", "rotMode", "lockView", "stayOn", "eveBright", "eveOn",
         "lastBackup", "askedVer", "sel", "tf", "journal", "tpTools", "tpWatch", "tpHead"
     )
     private fun local(k: String) = k in LOCAL || k.startsWith("seen") || k.startsWith("mig") || k.startsWith("use:")
 
+    /** Aussehen: je Gerätetyp eigenes Profil (am PC im Geräte-Studio einstellbar). */
+    val APPEAR = setOf(
+        "home:accent", "home:saverClockStyle", "home:saverBg", "home:saverInk",
+        "trading:chTheme", "trading:chStyle", "trading:chGrid", "trading:gridColor", "trading:gridW", "trading:chOhlc", "trading:chWm",
+        "trading:chCd", "trading:chSessBg", "trading:chSessLbl", "trading:wmSize", "trading:wmAlpha", "trading:wmPos",
+        "trading:showTools", "trading:favBar", "trading:layout"
+    )
+
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-    @Volatile private var applying = false
-    @Volatile private var lastPull = 0L
     private val listeners = ArrayList<SharedPreferences.OnSharedPreferenceChangeListener>()
     private lateinit var app: Context
+    /** Was der Sync selbst geschrieben hat – der Beobachter meldet es (verzögert) und darf es nicht zurückschicken. */
+    private val ownWrites = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private var onChanged: (() -> Unit)? = null
 
     private fun sp(c: Context) = c.getSharedPreferences("sync", Context.MODE_PRIVATE)
     fun code(c: Context): String = sp(c).getString("code", "") ?: ""
@@ -60,100 +60,339 @@ object Sync {
         val p = sp(c)
         return p.getString("dev", null) ?: java.util.UUID.randomUUID().toString().also { p.edit().putString("dev", it).apply() }
     }
+    private fun kind(c: Context) = if (c.resources.getBoolean(R.bool.is_tablet)) "tablet" else "phone"
+    private fun ok(c: Context) = sp(c).edit().putLong("ok", System.currentTimeMillis()).putString("err", "").apply()
+    private fun fail(c: Context, e: Exception) = sp(c).edit().putString("err", e.message ?: "Fehler").apply()
 
-    /** Beim App-Start: Änderungen beobachten. */
+    // ---------- Stempel je Feld (Zeit, Gerät) ----------
+    private var stamps: JSONObject? = null
+    private fun st(c: Context): JSONObject = stamps ?: JSONObject(sp(c).getString("kts", "{}") ?: "{}").also { stamps = it }
+    private fun stamp(c: Context, k: String): SyncMerge.Stamp? = SyncMerge.decode(st(c).optString(k, null))
+    private fun setStamp(c: Context, k: String, s: SyncMerge.Stamp) { st(c).put(k, SyncMerge.encode(s)) }
+    private fun saveStamps(c: Context) { sp(c).edit().putString("kts", st(c).toString()).apply() }
+    private val now get() = System.currentTimeMillis()
+
+    /** Status für die Einstellungen, z. B. „LAN · PC live · 12 ms“ oder „Internet (Firebase)“. */
+    fun status(c: Context): String = when {
+        code(c).isEmpty() -> "aus"
+        lan.open -> "LAN · ${lan.hubName.ifEmpty { "PC" }} live" + (if (lan.rtt >= 0) " · ${lan.rtt} ms" else "")
+        else -> "Internet (Firebase)" + (if (lan.lastTry > 0) " · PC-Hub nicht erreichbar" else "")
+    }
+    /** Feste PC-Adresse (z. B. 192.168.1.20), falls der PC nicht automatisch gefunden wird. Leer = automatisch. */
+    fun hubAddr(c: Context): String = sp(c).getString("hub", "") ?: ""
+    fun setHubAddr(c: Context, a: String) { sp(c).edit().putString("hub", a.trim()).apply(); lan.close(); lan.nextTry = 0L }
+
+    // ---------- Beobachten ----------
     fun init(c: Context) {
         app = c.applicationContext
-        for (st in STORES) {
-            val l = SharedPreferences.OnSharedPreferenceChangeListener { _, k ->
-                if (applying || k == null || local(k) || code(app).isEmpty()) return@OnSharedPreferenceChangeListener
-                main.removeCallbacks(pushLater); main.postDelayed(pushLater, 4000)
+        for (store in STORES + "demo") {
+            val l = SharedPreferences.OnSharedPreferenceChangeListener { p, k ->
+                if (k == null || code(app).isEmpty()) return@OnSharedPreferenceChangeListener
+                val sk = "$store:$k"
+                val v = p.all[k]
+                val own = ownWrites[sk]
+                if (own != null && own == v) { ownWrites.remove(sk); return@OnSharedPreferenceChangeListener }
+                if (store == "demo" && k != "acc") return@OnSharedPreferenceChangeListener
+                if (store != "demo" && local(k) && sk != "trading:journal") return@OnSharedPreferenceChangeListener
+                io.execute { localChange(sk) }
             }
             listeners.add(l)   // festhalten, sonst räumt Android den Beobachter weg
-            app.getSharedPreferences(st, Context.MODE_PRIVATE).registerOnSharedPreferenceChangeListener(l)
+            app.getSharedPreferences(store, Context.MODE_PRIVATE).registerOnSharedPreferenceChangeListener(l)
         }
     }
 
-    @Volatile private var lastPush = 0L
-    private val pushLater = object : Runnable {
+    private fun localChange(sk: String) {
+        val c = app; val t = SyncMerge.Stamp(now, dev(c))
+        if (sk == "trading:journal") journalLocal(c, t) else setStamp(c, if (sk == "demo:acc") "demo" else sk, t)
+        saveStamps(c); dirty = true
+        main.removeCallbacks(sendLater); main.postDelayed(sendLater, if (lan.open) 300L else 4000L)
+    }
+
+    @Volatile private var dirty = false
+    @Volatile private var lastCloudPush = 0L
+    private val sendLater = object : Runnable {
         override fun run() {
-            // höchstens alle 15 s hochladen
-            val wait = 15_000 - (System.currentTimeMillis() - lastPush)
+            if (!dirty) return
+            if (lan.open) { io.execute { lan.sendPatch() }; return }
+            val wait = 15_000 - (now - lastCloudPush)      // übers Internet höchstens alle 15 s
             if (wait > 0) { main.removeCallbacks(this); main.postDelayed(this, wait); return }
-            push(app) {}
+            io.execute { cloudPush(app, false) }
         }
     }
 
-    /** Fingerabdruck der übertragbaren Einstellungen (gleich = nichts hochzuladen). */
-    private fun hash(snap: JSONObject): Int = snap.getJSONObject("data").toString().hashCode()
-    private fun remember(c: Context) = sp(c).edit().putInt("hash", hash(snapshot(c))).apply()
-
-    /** Regelmäßig aufrufen (z. B. alle 10 s) – holt höchstens jede Minute. */
-    fun tick(c: Context, changed: () -> Unit) {
-        if (code(c).isEmpty()) return
-        heartbeat(c)
-        if (System.currentTimeMillis() - lastPull < 60_000) return
-        lastPull = System.currentTimeMillis()
-        pull(c, changed)
+    // ---------- Journal: Fingerabdruck je Eintrag, damit nur Geändertes/Gelöschtes übertragen wird ----------
+    private fun journalArr(c: Context) = try { JSONArray(c.getSharedPreferences("trading", Context.MODE_PRIVATE).getString("journal", "[]")) } catch (e: Exception) { JSONArray() }
+    private fun journalLocal(c: Context, t: SyncMerge.Stamp) {
+        val a = journalArr(c); val nowH = HashMap<String, Int>()
+        for (i in 0 until a.length()) a.optJSONObject(i)?.let { nowH[it.optLong("id").toString()] = it.toString().hashCode() }
+        val beforeO = JSONObject(sp(c).getString("jsig", "{}") ?: "{}"); val before = HashMap<String, Int>()
+        for (k in beforeO.keys()) before[k] = beforeO.getInt(k)
+        val (ch, del) = SyncMerge.journalChanges(nowH, before)
+        for (id in ch) setStamp(c, "j:$id", t)
+        val jd = JSONObject(sp(c).getString("jdel", "{}") ?: "{}")
+        for (id in del) { jd.put(id, t.u); st(c).remove("j:$id") }
+        sp(c).edit().putString("jsig", JSONObject(nowH as Map<*, *>).toString()).putString("jdel", jd.toString()).apply()
     }
 
-    /** Nur das PC-Terminal (Master) gibt Element-Positionen für alle Geräte vor. */
-    private val MASTER_ONLY = setOf("layout")
+    // ---------- Eigenen Stand als Dokument (alles oder nur Änderungen seit 'since') ----------
+    private fun typed(v: Any?): Pair<String, Any>? = when (v) {
+        is Boolean -> "b" to v; is Int -> "i" to v; is Long -> "l" to v; is Float -> "f" to v.toDouble()
+        is String -> if (v.length > 200_000) null else "s" to v
+        else -> null
+    }
 
-    private fun snapshot(c: Context, forAll: Boolean = false): JSONObject {
-        val data = JSONObject()
-        for (st in STORES) {
-            val so = JSONObject()
-            for ((k, v) in c.getSharedPreferences(st, Context.MODE_PRIVATE).all) {
-                if (local(k) || (forAll && k in MASTER_ONLY)) continue
-                val t = when (v) { is Boolean -> "b"; is Int -> "i"; is Long -> "l"; is Float -> "f"; is String -> "s"; else -> continue }
-                if (v is String && v.length > 20_000) continue
-                so.put(k, JSONObject().put("t", t).put("v", v))
-            }
-            data.put(st, so)
+    private fun doc(c: Context, since: Long = -1): JSONObject {
+        val me = dev(c); val myKind = kind(c)
+        val settings = JSONObject(); val prof = JSONObject()
+        for (store in STORES) for ((k, v) in c.getSharedPreferences(store, Context.MODE_PRIVATE).all) {
+            val sk = "$store:$k"
+            if (local(k) || !SyncMerge.okKey(sk)) continue
+            val (t, vv) = typed(v) ?: continue
+            val s = stamp(c, sk) ?: SyncMerge.Stamp(1, me)     // nie geändert = ältester Stand, jede echte Änderung gewinnt
+            if (s.u <= since) continue
+            (if (sk in APPEAR) prof else settings).put(sk, JSONObject().put("t", t).put("v", vv).put("u", s.u).put("d", s.d))
         }
-        return JSONObject().put("ts", System.currentTimeMillis()).put("dev", dev(c)).put("data", data)
+        val items = JSONObject(); val a = journalArr(c)
+        for (i in 0 until a.length()) {
+            val o = a.optJSONObject(i) ?: continue; val id = o.optLong("id").toString()
+            val s = stamp(c, "j:$id") ?: SyncMerge.Stamp(1, me)
+            if (s.u > since) items.put(id, JSONObject().put("v", o).put("u", s.u).put("d", s.d))
+        }
+        val del = JSONObject(); val jd = JSONObject(sp(c).getString("jdel", "{}") ?: "{}")
+        for (id in jd.keys()) if (jd.getLong(id) > since) del.put(id, jd.getLong(id))
+        val d = JSONObject().put("schemaVersion", SyncMerge.SCHEMA).put("settings", settings)
+            .put("profiles", JSONObject().put(myKind, prof)).put("journal", JSONObject().put("items", items).put("del", del))
+        c.getSharedPreferences("demo", Context.MODE_PRIVATE).getString("acc", null)?.let { acc ->
+            val s = stamp(c, "demo") ?: SyncMerge.Stamp(1, me)
+            if (s.u > since) d.put("demo", JSONObject().put("v", acc).put("u", s.u).put("d", s.d))
+        }
+        return d
     }
 
-    private fun apply(c: Context, data: JSONObject): Int {
+    // ---------- Fremden Stand übernehmen (nur neuere Felder) ----------
+    private fun applyDoc(c: Context, d: JSONObject): Int {
+        if (d.optInt("schemaVersion", SyncMerge.SCHEMA) > SyncMerge.SCHEMA) throw RuntimeException("PC/anderes Gerät hat neuere Sync-Version – bitte DayOS aktualisieren")
         var n = 0
-        applying = true
-        try {
-            for (st in STORES) {
-                val so = data.optJSONObject(st) ?: continue
-                val e = c.getSharedPreferences(st, Context.MODE_PRIVATE).edit()
-                for (k in so.keys()) {
-                    if (local(k)) continue
-                    val j = so.getJSONObject(k)
-                    when (j.getString("t")) {
-                        "b" -> e.putBoolean(k, j.getBoolean("v"))
-                        "i" -> e.putInt(k, j.getInt("v"))
-                        "l" -> e.putLong(k, j.getLong("v"))
-                        "f" -> e.putFloat(k, j.getDouble("v").toFloat())
-                        "s" -> e.putString(k, j.getString("v"))
-                    }
-                    n++
-                }
-                e.commit()
+        val editors = HashMap<String, SharedPreferences.Editor>()
+        fun put(sk: String, e: JSONObject): Boolean {
+            val i = sk.indexOf(':'); if (i < 0) return false
+            val store = sk.substring(0, i); val k = sk.substring(i + 1)
+            if (store !in STORES || local(k)) return false
+            val rs = SyncMerge.Stamp(e.optLong("u"), e.optString("d"))
+            if (!SyncMerge.newer(stamp(c, sk), rs)) return false
+            val ed = editors.getOrPut(store) { c.getSharedPreferences(store, Context.MODE_PRIVATE).edit() }
+            val v: Any = when (e.optString("t")) {
+                "b" -> e.getBoolean("v"); "i" -> e.getInt("v"); "l" -> e.getLong("v"); "f" -> e.getDouble("v").toFloat(); "s" -> e.getString("v")
+                else -> return false
             }
-        } finally { applying = false }
-        Ui.ACC = c.getSharedPreferences("home", Context.MODE_PRIVATE).getInt("accent", Ui.ACC)
+            when (v) { is Boolean -> ed.putBoolean(k, v); is Int -> ed.putInt(k, v); is Long -> ed.putLong(k, v); is Float -> ed.putFloat(k, v); is String -> ed.putString(k, v) }
+            ownWrites[sk] = v; setStamp(c, sk, rs); return true
+        }
+        d.optJSONObject("settings")?.let { s -> for (sk in s.keys()) if (sk !in APPEAR && put(sk, s.getJSONObject(sk))) n++ }
+        d.optJSONObject("profiles")?.optJSONObject(kind(c))?.let { s -> for (sk in s.keys()) if (sk in APPEAR && put(sk, s.getJSONObject(sk))) n++ }
+        for (ed in editors.values) ed.commit()
+        d.optJSONObject("journal")?.let { n += applyJournal(c, it) }
+        d.optJSONObject("demo")?.let { e ->
+            val rs = SyncMerge.Stamp(e.optLong("u"), e.optString("d"))
+            if (SyncMerge.newer(stamp(c, "demo"), rs)) {
+                val v = e.getString("v"); ownWrites["demo:acc"] = v
+                c.getSharedPreferences("demo", Context.MODE_PRIVATE).edit().putString("acc", v).commit(); setStamp(c, "demo", rs); n++
+            }
+        }
+        if (n > 0) { saveStamps(c); Ui.ACC = c.getSharedPreferences("home", Context.MODE_PRIVATE).getInt("accent", Ui.ACC) }
         return n
     }
 
-    private fun ok(c: Context) = sp(c).edit().putLong("ok", System.currentTimeMillis()).putString("err", "").apply()
-    private fun fail(c: Context, e: Exception) = sp(c).edit().putString("err", e.message ?: "Fehler").apply()
+    private fun applyJournal(c: Context, j: JSONObject): Int {
+        val items = j.optJSONObject("items") ?: JSONObject(); val del = j.optJSONObject("del") ?: JSONObject()
+        if (items.length() == 0 && del.length() == 0) return 0
+        val a = journalArr(c); val byId = LinkedHashMap<String, JSONObject>()
+        for (i in 0 until a.length()) a.optJSONObject(i)?.let { byId[it.optLong("id").toString()] = it }
+        val local = byId.keys.associateWith { stamp(c, "j:$it") ?: SyncMerge.Stamp(1, dev(c)) }
+        val jd = JSONObject(sp(c).getString("jdel", "{}") ?: "{}")
+        val localDel = jd.keys().asSequence().associateWith { jd.getLong(it) }
+        val remote = items.keys().asSequence().associateWith { val e = items.getJSONObject(it); SyncMerge.Stamp(e.optLong("u"), e.optString("d")) }
+        val remoteDel = del.keys().asSequence().associateWith { del.getLong(it) }
+        val plan = SyncMerge.planJournal(local, localDel, remote, remoteDel)
+        if (plan.take.isEmpty() && plan.drop.isEmpty()) { remoteDel.forEach { (id, u) -> if (jd.optLong(id, -1) < u) jd.put(id, u) }; sp(c).edit().putString("jdel", jd.toString()).apply(); return 0 }
+        for (id in plan.take) { byId[id] = items.getJSONObject(id).getJSONObject("v"); setStamp(c, "j:$id", remote.getValue(id)) }
+        for (id in plan.drop) { byId.remove(id); st(c).remove("j:$id") }
+        remoteDel.forEach { (id, u) -> if (jd.optLong(id, -1) < u) jd.put(id, u) }
+        val out = JSONArray(byId.values.sortedByDescending { it.optLong("t") }).toString()
+        ownWrites["trading:journal"] = out
+        c.getSharedPreferences("trading", Context.MODE_PRIVATE).edit().putString("journal", out).commit()
+        val sig = JSONObject(); byId.forEach { (id, o) -> sig.put(id, o.toString().hashCode()) }
+        sp(c).edit().putString("jsig", sig.toString()).putString("jdel", jd.toString()).apply()
+        return plan.take.size + plan.drop.size
+    }
+
+    private fun changed(n: Int) { if (n > 0) main.post { onChanged?.invoke(); Demo.onChange?.invoke() } }
+
+    // ---------- PC-Hub im WLAN (WebSocket, Neuverbindung mit wachsendem Abstand) ----------
+    private val lan = Lan()
+    private class Lan {
+        val http: OkHttpClient = OkHttpClient.Builder().connectTimeout(3, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build()
+        @Volatile var ws: WebSocket? = null
+        @Volatile var open = false
+        @Volatile var hubName = ""
+        @Volatile var rtt = -1L
+        @Volatile var lastTry = 0L
+        @Volatile var nextTry = 0L
+        var back = 2_000L
+        var sentAt = 0L
+        var cands: List<String> = emptyList()
+        var ci = 0
+
+        fun close() { open = false; ws?.close(1000, null); ws = null }
+
+        fun connect(c: Context, addr: String) {
+            lastTry = System.currentTimeMillis()
+            val req = Request.Builder().url("ws://$addr/ws?code=${code(c)}&dev=${dev(c)}").build()
+            ws = http.newWebSocket(req, object : WebSocketListener() {
+                override fun onOpen(w: WebSocket, r: Response) {
+                    io.execute {
+                        open = true; back = 2_000L; sp(c).edit().putString("hubOk", addr).apply()
+                        val since = sentAt.takeIf { it > 0 } ?: -1
+                        w.send(JSONObject().put("type", "hello").put("dev", dev(c)).put("kind", kind(c)).put("name", android.os.Build.MODEL)
+                            .put("doc", doc(c, since)).toString())
+                        sentAt = System.currentTimeMillis(); dirty = false
+                    }
+                }
+                override fun onMessage(w: WebSocket, text: String) {
+                    io.execute {
+                        try {
+                            val m = JSONObject(text)
+                            when (m.optString("type")) {
+                                "doc", "patch" -> { hubName = m.optJSONObject("hub")?.optString("name") ?: hubName; changed(applyDoc(c, m.getJSONObject("doc"))); ok(c) }
+                                "ack" -> ok(c)
+                                "pong" -> rtt = System.currentTimeMillis() - m.optLong("t")
+                                "error" -> sp(c).edit().putString("err", m.optString("error")).apply()
+                            }
+                        } catch (e: Exception) { fail(c, e) }
+                    }
+                }
+                override fun onClosed(w: WebSocket, code: Int, reason: String) = lost(w)
+                override fun onFailure(w: WebSocket, t: Throwable, r: Response?) = lost(w)
+            })
+        }
+        fun lost(w: WebSocket) {
+            if (ws !== w) return
+            open = false; ws = null; ci++
+            nextTry = System.currentTimeMillis() + back; back = (back * 2).coerceAtMost(60_000L)
+        }
+        fun ping() { if (open) ws?.send(JSONObject().put("type", "ping").put("t", System.currentTimeMillis()).toString()) }
+        fun sendPatch() {
+            val w = ws ?: return; if (!open) return
+            val t = System.currentTimeMillis(); val d = doc(app, sentAt - 1)
+            if (w.send(JSONObject().put("type", "patch").put("doc", d).toString())) { sentAt = t; dirty = false }
+        }
+    }
+
+    /** PC-Adresse: feste Eingabe, sonst die, die der PC-Hub in Firebase meldet (dayos/{code}/hub). */
+    private fun discover(c: Context): List<String> {
+        hubAddr(c).takeIf { it.isNotEmpty() }?.let { return listOf(if (':' in it) it else "$it:8787") }
+        val o = try { JSONObject(http("GET", "$DB/dayos/${code(c)}/hub.json", null)) } catch (e: Exception) { return emptyList() }
+        if (now - o.optLong("ts") > 10 * 60_000L) return emptyList()           // PC seit 10 Min nicht gemeldet
+        val port = o.optInt("port", 8787); val ips = o.optJSONArray("ips") ?: return emptyList()
+        val last = sp(c).getString("hubOk", null)
+        val l = (0 until ips.length()).map { "${ips.getString(it)}:$port" }
+        return if (last != null && last in l) listOf(last) + (l - last) else l
+    }
+
+    // ---------- Internet (Firebase) ----------
+    private fun fb(c: Context, p: String) = "$DB/dayos/${code(c)}/$p.json"
+
+    private fun cloudPull(c: Context, force: Boolean = false): Int {
+        val u = http("GET", fb(c, "v2/updatedAt"), null).trim().toLongOrNull() ?: 0L
+        if (!force && u <= sp(c).getLong("cloudAt", 0L)) return 0
+        val body = http("GET", fb(c, "v2"), null)
+        val n = if (body.isBlank() || body.trim() == "null") fromV1(c) else applyDoc(c, JSONObject(body))
+        sp(c).edit().putLong("cloudAt", u).apply()
+        return n
+    }
+
+    /** Alte Gruppe (vor Schema v2): Werte einmal übernehmen. */
+    private fun fromV1(c: Context): Int {
+        val b = http("GET", fb(c, "shared"), null); if (b.isBlank() || b.trim() == "null") return 0
+        val o = JSONObject(b); val ts = o.optLong("ts", 1); val data = o.optJSONObject("data") ?: return 0
+        val s = JSONObject()
+        for (store in data.keys()) data.optJSONObject(store)?.let { so -> for (k in so.keys()) so.optJSONObject(k)?.let { e -> s.put("$store:$k", JSONObject(e.toString()).put("u", ts).put("d", "v1")) } }
+        val prof = JSONObject(); for (k in APPEAR) if (s.has(k)) prof.put(k, s.get(k))
+        return applyDoc(c, JSONObject().put("settings", s).put("profiles", JSONObject().put(kind(c), prof)))
+    }
+
+    private fun cloudPush(c: Context, all: Boolean) {
+        val since = if (all) -1 else sp(c).getLong("cloudSent", 0L) - 1
+        val t = now; val d = doc(c, since); val p = JSONObject(); var mx = 0L
+        fun e(path: String, o: JSONObject) { p.put(path, o); mx = maxOf(mx, o.optLong("u")) }
+        d.getJSONObject("settings").let { s -> for (k in s.keys()) e("settings/$k", s.getJSONObject(k)) }
+        d.getJSONObject("profiles").let { ps -> for (kd in ps.keys()) ps.getJSONObject(kd).let { s -> for (k in s.keys()) e("profiles/$kd/$k", s.getJSONObject(k)) } }
+        d.getJSONObject("journal").let { j ->
+            j.getJSONObject("items").let { s -> for (k in s.keys()) e("journal/items/$k", s.getJSONObject(k)) }
+            j.getJSONObject("del").let { s -> for (k in s.keys()) { p.put("journal/del/$k", s.getLong(k)); p.put("journal/items/$k", JSONObject.NULL); mx = maxOf(mx, s.getLong(k)) } }
+        }
+        d.optJSONObject("demo")?.let { e("demo", it) }
+        try {
+            if (p.length() > 0) {
+                val cur = http("GET", fb(c, "v2/updatedAt"), null).trim().toLongOrNull() ?: 0L
+                p.put("updatedAt", maxOf(cur, mx)).put("schemaVersion", SyncMerge.SCHEMA)
+                http("PATCH", fb(c, "v2"), p.toString())
+            }
+            lastCloudPush = t; dirty = false; sp(c).edit().putLong("cloudSent", t).apply(); ok(c)
+        } catch (e: Exception) { fail(c, e) }
+    }
+
+    // ---------- Öffentliche Schnittstelle (wie bisher) ----------
+
+    /** Dieses Gerät in der Gruppe anmelden, damit das PC-Terminal es sieht. */
+    fun heartbeat(c: Context) {
+        val id = code(c); if (id.isEmpty()) return
+        io.execute {
+            try {
+                val info = JSONObject().put("model", android.os.Build.MODEL).put("kind", kind(c)).put("version", Updater.currentName(c))
+                    .put("lastSeen", System.currentTimeMillis()).put("via", if (lan.open) "lan" else "cloud")
+                c.getSharedPreferences("dev", Context.MODE_PRIVATE).getString("geom", null)?.let { info.put("chart", JSONObject(it)) }
+                c.getSharedPreferences("trading", Context.MODE_PRIVATE).let { t ->
+                    info.put("sel", t.getString("sel", "BTC")).put("tf", t.getString("tf", "15m")).put("ex", t.getString("ex", "Binance"))
+                }
+                http("PATCH", "$DB/dayos/$id/devices/${dev(c)}.json", info.toString())
+            } catch (e: Exception) { }
+        }
+    }
+
+    @Volatile private var lastPull = 0L
+    @Volatile private var lastBeat = 0L
+
+    /** Alle 10 s aufrufen: PC-Hub suchen/halten, sonst übers Internet abgleichen. */
+    fun tick(c: Context, changed: () -> Unit) {
+        if (code(c).isEmpty()) return
+        onChanged = changed
+        if (now - lastBeat > 60_000L) { lastBeat = now; heartbeat(c) }
+        io.execute {
+            if (lan.open) lan.ping()
+            else if (now >= lan.nextTry && lan.ws == null) {
+                if (lan.cands.isEmpty() || lan.ci >= lan.cands.size) { lan.cands = discover(c); lan.ci = 0 }
+                if (lan.cands.isNotEmpty()) lan.connect(c, lan.cands[lan.ci]) else lan.nextTry = now + 60_000L
+            }
+            // Internet: ohne PC alle 15 s, mit PC nur jede Minute (der Hub gleicht ohnehin ab)
+            if (now - lastPull >= if (lan.open) 60_000L else 15_000L) {
+                lastPull = now
+                try { changed(cloudPull(c)); ok(c) } catch (e: Exception) { fail(c, e) }
+                if (dirty && !lan.open && now - lastCloudPush > 15_000L) cloudPush(c, false)
+            }
+        }
+    }
 
     /** Neue Sync-Gruppe mit den Einstellungen dieses Geräts anlegen. done(code oder null). */
     fun create(c: Context, done: (String?) -> Unit) {
         io.execute {
             val code = try {
                 val id = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 8)
-                val snap = snapshot(c)
-                http("PUT", url(id), snap.toString())
-                sp(c).edit().putString("code", id).putLong("applied", snap.getLong("ts")).putInt("hash", hash(snap)).apply()
+                sp(c).edit().putString("code", id).apply()
+                touchAll(c); cloudPush(c, true)
+                if (lastErr(c).isNotEmpty()) throw RuntimeException(lastErr(c))
                 ok(c); id
-            } catch (e: Exception) { fail(c, e); null }
+            } catch (e: Exception) { sp(c).edit().remove("code").apply(); fail(c, e); null }
             main.post { done(code) }
         }
     }
@@ -163,95 +402,54 @@ object Sync {
         val id = code.trim().trimEnd('/').substringAfterLast('/')
         io.execute {
             val n = try {
-                val body = http("GET", url(id), null).first
-                if (body.isBlank() || body.trim() == "null") throw RuntimeException("Code nicht gefunden")
-                val o = JSONObject(body)
-                val cnt = apply(c, o.optJSONObject("data") ?: JSONObject())
-                sp(c).edit().putString("code", id).putLong("applied", o.optLong("ts")).putLong("appliedOv", 0L).apply()
-                remember(c); ok(c); push(c) {}; heartbeat(c); cnt
+                val probe = http("GET", "$DB/dayos/$id.json?shallow=true", null)
+                if (probe.isBlank() || probe.trim() == "null") throw RuntimeException("Code nicht gefunden")
+                sp(c).edit().putString("code", id).remove("cloudAt").remove("cloudSent").apply()
+                lan.close(); lan.cands = emptyList(); lan.nextTry = 0L
+                val cnt = cloudPull(c, true)
+                cloudPush(c, true); ok(c); heartbeat(c); cnt
             } catch (e: Exception) { fail(c, e); -1 }
             main.post { done(n) }
         }
     }
 
-    fun leave(c: Context) { sp(c).edit().remove("code").remove("applied").apply() }
+    fun leave(c: Context) { lan.close(); sp(c).edit().remove("code").remove("cloudAt").remove("cloudSent").apply() }
 
-    /** Eigene Einstellungen hochladen – als Override NUR für dieses Gerät (PC-Terminal kann sie dort einzeln ändern). */
+    /** Alle eigenen Werte als neuesten Stand markieren und senden („Dieses Gerät an alle senden“). */
     fun push(c: Context, force: Boolean = false, done: (Boolean) -> Unit) {
-        val id = code(c); if (id.isEmpty()) { done(false); return }
+        if (code(c).isEmpty()) { done(false); return }
         io.execute {
-            val r = try {
-                val snap = snapshot(c)
-                if (!force && hash(snap) == sp(c).getInt("hash", 0)) true else {
-                    lastPush = System.currentTimeMillis()
-                    http("PUT", ovUrl(id, dev(c)), snap.toString())
-                    sp(c).edit().putInt("hash", hash(snap)).apply()
-                    ok(c); true
-                }
-            } catch (e: Exception) { fail(c, e); false }
+            if (force) touchAll(c)
+            if (lan.open) { lan.sendPatch() }
+            cloudPush(c, force)
+            val r = lastErr(c).isEmpty()
             main.post { done(r) }
         }
     }
 
-    /** Eigene Einstellungen an ALLE Geräte senden (gemeinsame Basis). */
-    fun pushAll(c: Context, done: (Boolean) -> Unit) {
-        val id = code(c); if (id.isEmpty()) { done(false); return }
-        io.execute {
-            val r = try {
-                // PATCH statt PUT: vom Master gesetztes Layout bleibt erhalten
-                val s = snapshot(c, forAll = true); val d = s.getJSONObject("data")
-                for (st in STORES) d.optJSONObject(st)?.let { http("PATCH", "$DB/dayos/$id/shared/data/$st.json", it.toString()) }
-                http("PATCH", url(id), JSONObject().put("ts", s.getLong("ts")).put("dev", s.getString("dev")).toString()); ok(c); true
-            } catch (e: Exception) { fail(c, e); false }
-            main.post { done(r) }
-        }
+    fun pushAll(c: Context, done: (Boolean) -> Unit) = push(c, true, done)
+
+    private fun touchAll(c: Context) {
+        val t = SyncMerge.Stamp(now, dev(c))
+        for (store in STORES) for (k in c.getSharedPreferences(store, Context.MODE_PRIVATE).all.keys) if (!local(k)) setStamp(c, "$store:$k", t)
+        val a = journalArr(c); for (i in 0 until a.length()) a.optJSONObject(i)?.let { setStamp(c, "j:" + it.optLong("id"), t) }
+        if (c.getSharedPreferences("demo", Context.MODE_PRIVATE).contains("acc")) setStamp(c, "demo", t)
+        saveStamps(c)
     }
 
-    /** Neuere Einstellungen von einem anderen Gerät holen. changed() nur, wenn etwas übernommen wurde. */
-    fun pull(c: Context, changed: () -> Unit) {
-        val id = code(c); if (id.isEmpty()) return
-        io.execute {
-            try {
-                val p = sp(c); var did = false
-                // 1) Gemeinsame Einstellungen (alle Geräte)
-                val body = http("GET", url(id), null).first
-                if (body.isNotBlank() && body.trim() != "null") {
-                    val o = JSONObject(body); val ts = o.optLong("ts")
-                    if (ts > p.getLong("applied", 0L) && o.optString("dev") != dev(c)) {
-                        o.optJSONObject("data")?.let { apply(c, it) }
-                        p.edit().putLong("applied", ts).apply(); remember(c); did = true
-                    }
-                }
-                // 2) Override NUR für dieses Gerät (vom PC-Terminal) – wird zuletzt angewendet, gewinnt
-                val ob = http("GET", ovUrl(id, dev(c)), null).first
-                if (ob.isNotBlank() && ob.trim() != "null") {
-                    val o = JSONObject(ob); val ts = o.optLong("ts")
-                    if (ts > p.getLong("appliedOv", 0L) && o.optString("dev") != dev(c)) {
-                        o.optJSONObject("data")?.let { apply(c, it) }
-                        p.edit().putLong("appliedOv", ts).apply(); did = true
-                    }
-                }
-                if (did) main.post { changed() }
-                ok(c)
-            } catch (e: Exception) { fail(c, e) }
-        }
-    }
-
-    /** Einfacher HTTP-Aufruf: (Antwort, Location-Header). */
-    private fun http(method: String, url: String, body: String?): Pair<String, String?> {
+    /** Einfacher HTTP-Aufruf. */
+    private fun http(method: String, url: String, body: String?): String {
         val con = URL(url).openConnection() as HttpURLConnection
         if (method == "PATCH") { con.requestMethod = "POST"; con.setRequestProperty("X-HTTP-Method-Override", "PATCH") }
         else con.requestMethod = method
         con.connectTimeout = 10_000; con.readTimeout = 10_000
         con.setRequestProperty("Content-Type", "application/json")
         con.setRequestProperty("Accept", "application/json")
-        con.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
         try {
             if (body != null) { con.doOutput = true; con.outputStream.use { it.write(body.toByteArray()) } }
             val rc = con.responseCode
             if (rc !in 200..299) throw RuntimeException("Server antwortet $rc")
-            val txt = con.inputStream.bufferedReader().use { it.readText() }
-            return txt to (con.getHeaderField("Location") ?: con.getHeaderField("X-jsonblob"))
+            return con.inputStream.bufferedReader().use { it.readText() }
         } finally { con.disconnect() }
     }
 }

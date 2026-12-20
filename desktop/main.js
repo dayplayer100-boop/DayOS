@@ -1,6 +1,6 @@
 // DayOS für den PC: Fenster um DayOS Web. Die Oberfläche lädt sich beim Start selbst aus dem neuesten GitHub-Release,
 // das Programm muss dafür nicht neu installiert werden. Ohne Internet: zuletzt geladene bzw. mitgelieferte Version.
-const { app, BrowserWindow, shell, net } = require('electron')
+const { app, BrowserWindow, shell, net, session } = require('electron')
 const fs = require('fs'), path = require('path')
 
 const URL = 'https://github.com/dayplayer100-boop/DayOS/releases/latest/download/DayOS-Web.html'
@@ -44,6 +44,13 @@ if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } })
   app.whenReady().then(async () => {
+    // Börsen ohne CORS-Freigabe (OKX, Bybit, BingX, Kraken, Yahoo/CME) im Programm trotzdem lesbar machen – nur diese Hosts, nur lesen
+    session.defaultSession.webRequest.onHeadersReceived({ urls: ['https://www.okx.com/*', 'https://api.bybit.com/*', 'https://open-api.bingx.com/*', 'https://api.kraken.com/*', 'https://query1.finance.yahoo.com/*'] }, (d, cb) => {
+      const h = d.responseHeaders || {}
+      for (const k of Object.keys(h)) if (k.toLowerCase().startsWith('access-control-allow-')) delete h[k]
+      h['Access-Control-Allow-Origin'] = ['*']
+      cb({ responseHeaders: h })
+    })
     create()
     if (await update() && win) win.loadFile(page())                       // beim Start: neue Version sofort zeigen
     setInterval(() => update(), 60 * 60 * 1000)                          // danach stündlich laden, aktiv ab F5 oder Neustart

@@ -516,7 +516,7 @@ class SettingsActivity : Activity() {
 
         val a = card("Android")
         row(a, "WLAN", "Netzwerk wählen", null) { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
-        row(a, "Bluetooth", "Controller koppeln", null) { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+        row(a, "Bluetooth", "Geräte koppeln", null) { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
         row(a, "Apps verwalten", null, null) { startActivity(Intent(Settings.ACTION_APPLICATION_SETTINGS)) }
         row(a, "Alle Android-Einstellungen", null, null) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
 

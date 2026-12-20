@@ -76,8 +76,7 @@ class HomeActivity : Activity() {
         "scanner" to ("🔍" to "Scanner"),
         "x" to ("𝕏" to "X-Posts"),
         "youtube" to ("▶" to "YouTube"),
-        "sync" to ("🔄" to "Sync"),
-        "dice" to ("🎲" to "Dice a Million")
+        "sync" to ("🔄" to "Sync")
     )
 
     private val consoles = listOf(
@@ -594,7 +593,7 @@ class HomeActivity : Activity() {
     private fun tileIds(): MutableList<String> {
         val s = prefs.getString("tiles", null) ?: return builtIn.keys.toMutableList()
         // alte Kachel "Trading" heißt jetzt "Einzel-Chart"
-        val l = s.split("|").filter { it.isNotBlank() }.map { if (it == "trading") "chart" else it }.distinct().toMutableList()
+        val l = s.split("|").filter { it.isNotBlank() && it != "dice" }.map { if (it == "trading") "chart" else it }.distinct().toMutableList()
         if (!prefs.getBoolean("seenSplit", false)) {
             if ("split" !in l) l.add(minOf(1, l.size), "split")
             prefs.edit().putBoolean("seenSplit", true).putString("tiles", l.joinToString("|")).apply()
@@ -620,10 +619,6 @@ class HomeActivity : Activity() {
         if (!prefs.getBoolean("seenMorning", false)) {
             if ("morning" !in l) l.add(0, "morning")
             prefs.edit().putBoolean("seenMorning", true).putString("tiles", l.joinToString("|")).apply()
-        }
-        if (!prefs.getBoolean("seenDice", false)) {
-            if ("dice" !in l) l.add(l.size, "dice")
-            prefs.edit().putBoolean("seenDice", true).putString("tiles", l.joinToString("|")).apply()
         }
         if (!prefs.getBoolean("seenSync", false)) {
             if ("sync" !in l) l.add(l.size, "sync")
@@ -779,7 +774,6 @@ class HomeActivity : Activity() {
             "scanner" -> startActivity(Intent(this, ScannerActivity::class.java))
             "x" -> startActivity(Intent(this, XActivity::class.java))
             "sync" -> showSyncDialog()
-            "dice" -> Games.openDice(this)
             "console" -> startConsole()
             "youtube" -> {
                 val i = packageManager.getLaunchIntentForPackage("com.google.android.youtube")
@@ -1010,7 +1004,6 @@ class HomeActivity : Activity() {
 
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         super.onActivityResult(req, res, data)
-        if (req == Games.REQ_DICE) { if (res == RESULT_OK) Games.onPicked(this, data?.data); return }
         val qr = com.google.zxing.integration.android.IntentIntegrator.parseActivityResult(req, res, data)
         if (qr != null) {
             val txt = qr.contents

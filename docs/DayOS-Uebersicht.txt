@@ -1,0 +1,117 @@
+DayOS – Übersicht: Aufbau, Funktionen, Code
+Stand: 20.12.2026 (Release 1.5x) · Repo: github.com/dayplayer100-boop/DayOS
+
+=====================================================================
+1. WAS IST DAYOS?
+=====================================================================
+Eigener Android-Startbildschirm (Launcher) mit eingebauter Krypto-/Futures-Trading-App.
+Zwei Varianten aus demselben Code:
+  - Tablet (DayOS.apk): DayOS ist der Startbildschirm des Geräts (HOME).
+  - Handy (DayOS-Handy.apk): normale App, erscheint unter „Zuletzt verwendet“.
+Dazu DayOS Web (DayOS-Web.html) für den PC. Am PC ist sie der Master, der die Geräte steuert.
+Alle Kursdaten kommen aus öffentlichen Schnittstellen, ohne Konto und ohne API-Schlüssel.
+
+=====================================================================
+2. STARTBILDSCHIRM (Kacheln)
+=====================================================================
+📈 Charts         → Einzel-Chart, Geteilt (2 Charts) oder Multi-Chart (2×2, 1×4, 4×1, 1 groß + 3)
+🎮 Demo-Trading   → Long/Short mit Spielgeld auf echten Kursen, Analyse, Journal
+🧭 Markt          → BTC-Futures (Long/Short, Open Interest, Funding), CME-Rohstoffe/Indizes, TradFi-Perps
+☕ Morgen         → Morgen-Übersicht (Wetter, Termine, Markt)
+📒 Journal        → echte und Demo-Trades mit Ergebnis, Fehlern, Notizen
+📰 Termine & News → Wirtschaftstermine (Fed, CPI …) + Krypto-Schlagzeilen
+🔍 Scanner        → sucht SK-Sequenzen, Volumen-Ausbrüche, Order Blocks
+𝕏 X-Posts         → Live-Feed ausgewählter Accounts (eingebauter Browser)
+▶ YouTube, 🔄 Sync (Gruppe erstellen/beitreten, QR-Code)
+＋ Apps            → beliebige installierte Apps als Kachel
+Kacheln per Lange-Drücken ziehen und anordnen. Uhr + BTC-Mini-Chart oben. Dazu Bildschirmschoner,
+Abend-/Nachtmodus und Drehknopf (Auto/Hoch/Quer).
+
+=====================================================================
+3. TRADING-CHART (Herzstück)
+=====================================================================
+Märkte: Binance (Spot), Binance Futures (Perps), OKX, Bybit, BingX, Kraken, Kraken Futures,
+        TradFi 24/7 (Gold, Silber, Öl, Erdgas, S&P 500, Nasdaq als Binance-Perps),
+        CME-Futures (28 Kontrakte, ca. 10 Min verzögert, über Yahoo).
+Echtzeit: Binance per WebSocket. Die anderen Börsen werden alle paar Sekunden abgefragt.
+Zeiteinheiten: 1m, 5m, 15m, 1h, 4h, 1T, 1W. Countdown bis Kerzen-Schluss am Preis-Tag.
+Coin-Suche: „CYSUSDT“, „CYS/USDT“ oder „CYS“ → zeigt, auf welchen Börsen es den Coin gibt.
+
+Indikatoren:
+  Trend:        EMA 20/50, SMA 50/200, Bollinger 20/2, VWAP-Bänder ±1/2/3, Lorentzian ML
+  Oszillatoren: RSI 14, MACD 12/26/9, Stochastik 14/3, QQE
+  Volumen/Zonen: Volumen, Zonen-Score (Order Blocks, Volumenprofil, Vector Candles), LuxAlgo-Stil
+  Eigene:       AIO + Spot/Futures + Wellenanker, SK-Sequenzen (GKL 50), Trade-Plan
+  Liquidität:   Liq-Heatmap, Orderbuch-Heatmap live, Liquidationen live, Spot gegen Futures (CVD)
+Zeichnen: Linien, Fibonacci, Fib-Extension, Kanal, 0-A-B-C, Long/Short-Position (CRV), Text, Pinsel, Alarm.
+  Magnet rastet auf Open/High/Low/Close ein, Lupe, Rückgängig/Wiederholen.
+„+“ am Fadenkreuz (Finger über den Chart ziehen): Linie, Long, Short, Alarm, 🎮 Demo-Long/-Short hier.
+Weitere Funktionen: Trade-Check vor dem Einstieg, Replay, Hoch/Tief + 24h-Linien, Handelssitzungen (Asien/London/NY),
+  Kontrakt-Info bei CME (Kurs antippen → Tagesbereich, 52W-Spanne, Vorwärtskurve, Tick-Wert).
+✎ Bearbeiten-Modus: am Gerät nur Elemente ein/aus und Größe. Verschieben nur vom PC (Master).
+
+=====================================================================
+4. DEMO-TRADING
+=====================================================================
+Spielgeld-Konto (Startkapital, Maker/Taker-Gebühren einstellbar). Markt- oder Limit-Order, Hebel 1–10x,
+Stop und Ziel sind Pflicht (Hinweis bei CRV unter 3:1, Prüfung gegen die Liquidation).
+Im Chart: Box mit grünem Ziel- und rotem Stop-Bereich, Einstiegspfeil, Gewinn/Verlust in $ und R live.
+Abgeschlossene Trades als blasse Box mit Ausstiegspunkt.
+Automatisches Journal und Auswertung nach Uhrzeit, Wochentag, Coin, Fehlern, Regeln, Drawdown und Profit-Faktor.
+Rechenlogik vorsichtig: Treffen Stop und Ziel in derselben Kerze, zählt der Stop.
+
+=====================================================================
+5. GERÄTE-SYNC + PC-STEUERUNG
+=====================================================================
+Firebase Realtime Database (Projekt dayos-cd6f8, europe-west1, offene Regeln: wer Code + URL kennt, kann lesen/schreiben).
+  /dayos/<code>/shared              Einstellungen für ALLE Geräte
+  /dayos/<code>/overrides/<gerät>   nur für EIN Gerät (gewinnt)
+  /dayos/<code>/devices/<gerät>     Name, Modell, Version, zuletzt online, Chart-Maße
+Synchronisiert werden Chart-Look, Indikatoren, Favoriten, Zeichnungen und Alarme. Lokal bleiben Kacheln, Drehung,
+  Journal und der offene Coin.
+PC: DayOS Web (Chart + Master-Bearbeiten) und DayOS Terminal (alle Einstellungen, Vorschau, QR-Pairing).
+
+=====================================================================
+6. UPDATES + HINTERGRUND
+=====================================================================
+Push auf main → GitHub Actions baut Tablet + Handy + Web → GitHub-Release „DayOS 1.<Lauf>“.
+Die App prüft alle 10 Min auf Updates, installiert sie und startet neu (still nur mit Geräte-Besitzer-Modus).
+Hintergrund: Dienst „DayOS läuft“ verhindert, dass Android die App beendet (abschaltbar in den Einstellungen).
+
+=====================================================================
+7. CODE
+=====================================================================
+Sprache: Kotlin, klassische Android-Views (kein Compose, kein XML-Layout: Oberflächen werden im Code gebaut).
+minSdk 26, targetSdk 34, Java 17. Abhängigkeiten: appcompat, ZXing (QR-Scanner), OkHttp (WebSocket).
+Pfad: app/src/main/java/com/dayplayer/dayos/   (~11.700 Zeilen)
+
+Oberflächen (Activities)
+  HomeActivity.kt        Startbildschirm, Kacheln, Uhr, Sync-Dialog
+  TradingActivity.kt     Einzel-Chart mit Kopfleiste, Watchlist, Werkzeugen, Demo-Leiste, Suche
+  MultiChartActivity.kt  mehrere Charts im Raster        SplitActivity.kt  zwei Charts nebeneinander
+  MarketActivity.kt      Markt-Übersicht                  SettingsActivity.kt  alle Einstellungen
+  Journal.kt (JournalActivity), Demo.kt (DemoStatsActivity), News.kt, Scanner.kt, Saver.kt (Bildschirmschoner, Morgen)
+Chart + Rechnen
+  ChartView.kt     zeichnet alles (Kerzen, Indikatoren, Zeichnungen, Heatmaps, Demo-Boxen, Gesten)
+  Indicators.kt    EMA, SMA, RSI, MACD, Stochastik, Bollinger, QQE, VWAP, Lorentzian
+  Aio.kt, Lux.kt, Sk.kt, TradeCheck.kt, Sessions.kt, Drawing.kt
+Daten
+  Market.kt   REST aller Börsen, Coin-Listen, Open Interest, Flow      Stream.kt  Binance-WebSocket
+  Cme.kt      CME-Kontrakte, Frontmonat, Vorwärtskurve                 Daily.kt   Wetter
+  DemoEngine.kt  reine Demo-Rechenlogik (ohne Android)                 Demo.kt    Demo-Konto, Ticket, Positionen
+System
+  Sync.kt (Firebase), Updater.kt (Updates, App-Start), KeepAlive.kt (Hintergrund), Sys.kt (Akku, Helligkeit, Abendmodus),
+  AdminReceiver.kt (Geräte-Besitzer), Ui.kt / Sheets.kt / Panels.kt (Farben, Menüs, Bausteine)
+Web
+  web/index.html   DayOS Web (lightweight-charts 5.4, Binance-WebSocket, Indikatoren, Master-Bearbeiten)
+Doku
+  docs/DATEN-APIS.md       welche Datenquellen, was kostenlos geht
+  docs/DayOS-Uebersicht.txt  diese Datei
+
+Speicher (SharedPreferences): "home" (Startbildschirm), "trading" (Chart), "split", "demo" (Demo-Konto), "sync", "dev".
+
+=====================================================================
+8. ENTFERNT
+=====================================================================
+Dice a Million (Spiel-Kachel und APK-Installer) und Controller-Steuerung (A/B-Tasten, Fokus-Rahmen) – auf Wunsch raus.
+Die Maus funktioniert weiter: Das Mausrad zoomt im Chart.

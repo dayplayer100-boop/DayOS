@@ -83,7 +83,7 @@ Hintergrund: Dienst „DayOS läuft“ verhindert, dass Android die App beendet 
 =====================================================================
 Sprache: Kotlin, klassische Android-Views (kein Compose, kein XML-Layout: Oberflächen werden im Code gebaut).
 minSdk 26, targetSdk 34, Java 17. Abhängigkeiten: appcompat, ZXing (QR-Scanner), OkHttp (WebSocket).
-Pfad: app/src/main/java/com/dayplayer/dayos/   (~11.700 Zeilen)
+Pfad: app/src/main/java/com/dayplayer/dayos/   (~12.200 Zeilen)
 
 Oberflächen (Activities)
   HomeActivity.kt        Startbildschirm, Kacheln, Uhr, Sync-Dialog

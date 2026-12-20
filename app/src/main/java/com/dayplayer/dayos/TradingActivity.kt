@@ -501,8 +501,8 @@ class TradingActivity : Activity() {
         val key = ex + sel + tf
         if (key == streamKey) return
         Stream.stop(); streamKey = key; wsAt = 0L
-        if (ex != "Binance" && ex != "TradFi") return
-        Stream.start(ex == "TradFi", sel, tf) { c ->
+        if (ex != "Binance" && ex != "TradFi" && ex != "Binance Futures") return
+        Stream.start(ex != "Binance", sel, tf) { c ->
             wsAt = System.currentTimeMillis()
             val first = wsPending == null
             wsPending = c
@@ -1223,7 +1223,6 @@ class TradingActivity : Activity() {
     }
 
     /** Coin-Auswahl: Favoriten mit Preis + Suche über alle USDT-Paare von Binance. */
-    private var allSyms: List<String>? = null
 
     private fun openPicker() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(8), dp(14), dp(4)) }
@@ -1270,38 +1269,61 @@ class TradingActivity : Activity() {
             listV.removeAllViews()
             listV.addView(label(12f, Ui.MUT).apply { text = "Favoriten (lange drücken = entfernen)"; setPadding(0, dp(6), 0, dp(4)) })
             for (c in coins) if (q.isEmpty() || c.contains(q)) listV.addView(row(c, true), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(4) })
-            val all = allSyms
             if (q.isNotEmpty()) {
-                listV.addView(label(12f, Ui.MUT).apply { text = "Alle Coins (antippen = anzeigen + Favorit)"; setPadding(0, dp(10), 0, dp(4)) })
-                if (all == null) listV.addView(label(13f, Ui.MUT).apply { text = "Lade Liste …" })
-                else all.filter { it.startsWith(q) && it !in coins }.take(30).forEach {
-                    listV.addView(row(it, false), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(4) })
+                listV.addView(label(12f, Ui.MUT).apply { text = "Alle Börsen (Börse antippen = dort öffnen)"; setPadding(0, dp(10), 0, dp(4)) })
+                val hits = allSyms.entries.filter { it.key.startsWith(q) }.sortedBy { (if (it.key == q) "0" else "1") + it.key }.take(40)
+                if (hits.isEmpty()) listV.addView(label(13f, Ui.MUT).apply { text = if (symLoading > 0) "Lade Listen der Börsen …" else "Nichts gefunden" })
+                for ((c, exs) in hits) {
+                    val r = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(8)); background = Ui.bg(Ui.CARD, dpf(8f)) }
+                    r.addView(label(16f, Ui.INK, true).apply { text = "$c/USDT" })
+                    val chips = LinearLayout(this).apply { setPadding(0, dp(4), 0, 0) }
+                    for (e in Api.exchanges.filter { it in exs }) chips.addView(label(12f, if (e == ex) Ui.BG else Ui.INK, true).apply {
+                        text = e; setPadding(dp(8), dp(5), dp(8), dp(5)); background = Ui.bg(if (e == ex) Ui.ACC else Ui.BG, dpf(8f), Ui.LINE)
+                        setOnClickListener { dlg.dismiss(); openAt(e, c) }
+                    }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(5) })
+                    r.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
+                    r.setOnClickListener { dlg.dismiss(); openAt(if (ex in exs) ex else Api.exchanges.first { it in exs }, c) }
+                    listV.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(4) })
                 }
             }
         }
+        fun norm(t: String) = t.uppercase().replace("/", "").replace("-", "").replace(" ", "").trim()
+            .let { s -> listOf("USDT", "USDC", "USD").firstOrNull { s.length > it.length + 1 && s.endsWith(it) }?.let { s.removeSuffix(it) } ?: s }
         search.addTextChangedListener(object : android.text.TextWatcher {
-            override fun afterTextChanged(e: android.text.Editable?) { fill(e.toString().uppercase().trim()) }
+            override fun afterTextChanged(e: android.text.Editable?) { fill(norm(e.toString())) }
             override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
             override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
         })
         fill("")
         dlg.show()
 
-        if (allSyms == null) io.execute {
-            try {
-                val a = JSONArray(Net.get("https://api.binance.com/api/v3/ticker/price"))
-                val l = ArrayList<String>()
-                for (i in 0 until a.length()) {
-                    val sym = a.getJSONObject(i).getString("symbol")
-                    if (!sym.endsWith("USDT")) continue
-                    val b = sym.removeSuffix("USDT")
-                    if (b.endsWith("UP") || b.endsWith("DOWN") || b.endsWith("BULL") || b.endsWith("BEAR")) continue
-                    l.add(b)
+        // Coin-Listen aller Börsen parallel laden (einmal je App-Start)
+        val todo = Api.exchanges.filter { !Api.isInstr(it) && it != "Kraken Futures" && it !in symDone }
+        if (todo.isNotEmpty() && symLoading == 0) {
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(todo.size)
+            symLoading = todo.size
+            for (e in todo) pool.execute {
+                val l = try { Api.symbols(e) } catch (x: Exception) { emptyList() }
+                main.post {
+                    symLoading--
+                    if (l.isNotEmpty()) { symDone.add(e); for (c in l) allSyms.getOrPut(c) { HashSet() }.add(e) }
+                    if (dlg.isShowing) fill(norm(search.text.toString()))
                 }
-                l.sort()
-                main.post { allSyms = l; if (dlg.isShowing) fill(search.text.toString().uppercase().trim()) }
-            } catch (e: Exception) { }
+            }
+            pool.shutdown()
         }
+    }
+
+    private val allSyms = HashMap<String, MutableSet<String>>()
+    private val symDone = HashSet<String>()
+    private var symLoading = 0
+
+    /** Coin auf einer bestimmten Börse öffnen (aus der Suche). */
+    private fun openAt(e: String, c: String) {
+        val was = ex
+        ex = e; prefs.edit().putString("ex", ex).apply(); exBtn.text = Api.exLabel(ex) + " ▾"
+        if (Api.isInstr(was)) sel = ""
+        if (c == sel) { chart.clear(); needFull = true; loadedKey = ""; updMain(); refreshSoon() } else select(c)
     }
 
     private fun editCoins() {

@@ -172,9 +172,10 @@ object Api {
         }
     }
 
-    val exchanges = listOf("Binance", "OKX", "Bybit", "BingX", "Kraken", "Kraken Futures", "TradFi", "CME")
+    val exchanges = listOf("Binance", "Binance Futures", "OKX", "Bybit", "BingX", "Kraken", "Kraken Futures", "TradFi", "CME")
     fun exLabel(ex: String) = when (ex) {
         "Kraken Futures" -> "Kraken Futures (Prop)"
+        "Binance Futures" -> "Binance Futures (Perps)"
         "CME" -> "CME-Futures (FundedNext)"
         "TradFi" -> "TradFi 24/7 (Binance)"
         else -> ex
@@ -206,6 +207,35 @@ object Api {
         val p = m.getDouble("regularMarketPrice")
         val prev = m.optDouble("chartPreviousClose", m.optDouble("previousClose", p))
         return p to if (prev > 0) (p - prev) / prev * 100 else 0.0
+    }
+
+    /** Alle USDT-/USD-Coins einer Börse (für die Suche). */
+    fun symbols(ex: String): List<String> {
+        fun clean(b: String) = b.takeUnless { it.isEmpty() || it.endsWith("UP") && it.length > 4 || it.endsWith("DOWN") || it.endsWith("BULL") || it.endsWith("BEAR") }
+        return when (ex) {
+            "Binance", "Binance Futures" -> {
+                val a = JSONArray(Net.get(if (ex == "Binance") "https://api.binance.com/api/v3/ticker/price" else "https://fapi.binance.com/fapi/v1/ticker/price"))
+                (0 until a.length()).mapNotNull { a.getJSONObject(it).getString("symbol").takeIf { s -> s.endsWith("USDT") }?.removeSuffix("USDT")?.let(::clean) }
+            }
+            "OKX" -> {
+                val a = JSONObject(Net.get("https://www.okx.com/api/v5/market/tickers?instType=SPOT")).getJSONArray("data")
+                (0 until a.length()).mapNotNull { a.getJSONObject(it).getString("instId").takeIf { s -> s.endsWith("-USDT") }?.removeSuffix("-USDT") }
+            }
+            "Bybit" -> {
+                val a = JSONObject(Net.get("https://api.bybit.com/v5/market/tickers?category=spot")).getJSONObject("result").getJSONArray("list")
+                (0 until a.length()).mapNotNull { a.getJSONObject(it).getString("symbol").takeIf { s -> s.endsWith("USDT") }?.removeSuffix("USDT") }
+            }
+            "BingX" -> {
+                val a = JSONObject(Net.get("https://open-api.bingx.com/openApi/spot/v1/common/symbols")).getJSONObject("data").getJSONArray("symbols")
+                (0 until a.length()).mapNotNull { a.getJSONObject(it).getString("symbol").takeIf { s -> s.endsWith("-USDT") }?.removeSuffix("-USDT") }
+            }
+            "Kraken" -> {
+                val r = JSONObject(Net.get("https://api.kraken.com/0/public/AssetPairs")).getJSONObject("result")
+                r.keys().asSequence().mapNotNull { k -> r.getJSONObject(k).optString("wsname").takeIf { it.endsWith("/USD") }?.removeSuffix("/USD") }
+                    .map { when (it) { "XBT" -> "BTC"; "XDG" -> "DOGE"; else -> it } }.toList()
+            }
+            else -> emptyList()
+        }.distinct()
     }
 
     private fun krakenCoin(c: String) = when (c) { "BTC" -> "XBT"; "DOGE" -> "XDG"; else -> c }
@@ -291,7 +321,7 @@ object Api {
                 }
             }
             "CME" -> yahoo(coin, tf, limit <= 3).takeLast(limit)
-            "TradFi" -> {
+            "TradFi", "Binance Futures" -> {
                 val iv = mapOf("1m" to "1m", "5m" to "5m", "15m" to "15m", "1h" to "1h", "4h" to "4h", "1T" to "1d", "1W" to "1w")[tf] ?: "15m"
                 val a = JSONArray(Net.get("https://fapi.binance.com/fapi/v1/klines?symbol=${coin}USDT&interval=$iv&limit=${min(limit, 1500)}"))
                 (0 until a.length()).map {

@@ -92,13 +92,13 @@ object Demo {
     /** Verlauf seit [from]: möglichst 1-Minuten-Kerzen; war die App lange zu, erst gröbere, der Rest dann wieder fein. */
     private fun bars(ex: String, coin: String, from: Long, depth: Int = 0): List<DemoEngine.Bar> {
         val now = System.currentTimeMillis()
-        val bin = ex == "Binance" || ex == "TradFi"
+        val bin = ex == "Binance" || ex == "TradFi" || ex == "Binance Futures"
         val cap = when { bin -> 11_000; ex == "OKX" -> 290; ex == "CME" -> 5_000; else -> 690 }
         fun n(tf: String) = ((now - from) / DUR[tf]!!).toInt() + 3
         val tf = if (depth >= 3) "1m" else DUR.keys.firstOrNull { n(it) <= (if (it == "1m") cap else min(cap, 690)) } ?: "1T"
         val dur = DUR[tf]!!
         if (tf == "1m") {
-            val cs = if (bin) binance(ex == "TradFi", coin, from) else Api.klinesEx(ex, coin, "1m", max(4, min(n("1m"), cap)))
+            val cs = if (bin) binance(ex != "Binance", coin, from) else Api.klinesEx(ex, coin, "1m", max(4, min(n("1m"), cap)))
             return cs.filter { it.t + dur > from }.let { l -> l.mapIndexed { i, c -> DemoEngine.Bar(c, dur, i < l.size - 1) } }
         }
         val end = if (ex == "CME") now - 1_200_000 else now        // CME-Kurse kommen ca. 10 Min später

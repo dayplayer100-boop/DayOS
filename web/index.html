@@ -14,7 +14,7 @@ button,select,input{font:inherit;color:var(--ink);background:var(--card);border:
 button:hover{border-color:#2a3644}button.on{background:var(--acc);color:#000;border-color:var(--acc);font-weight:700}input{cursor:text}
 button.L{background:#0b3d24;border-color:#11643a}button.S{background:#4a0d18;border-color:#7a1426}button.L.on{background:var(--up);color:#000}button.S.on{background:var(--dn);color:#fff}
 .view{display:none;height:calc(100% - 51px)}.view.act{display:flex}
-.sets{display:flex;flex-direction:column;gap:6px}.sets button{text-align:left}#hSet.flash{box-shadow:0 0 0 2px var(--acc)}#home{flex-wrap:wrap;align-content:flex-start;gap:12px;padding:14px;overflow:auto}
+body.edit #home>[data-hk]{outline:1px dashed var(--acc);cursor:grab}.edx.edb{position:absolute;top:6px;right:6px;display:flex;gap:4px;z-index:30}.edb button{padding:2px 7px;font-size:12px}.edx.rz{position:absolute;right:3px;bottom:3px;width:16px;height:16px;cursor:nwse-resize;z-index:30;border-right:3px solid var(--acc);border-bottom:3px solid var(--acc);border-radius:0 0 6px 0}.rzE{position:absolute;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:30;background:rgba(247,147,26,.3)}.rzE.l{left:0}.rzE.r{right:0}body.edit #wl,body.edit #side,body.edit #obk,body.edit #tools,body.edit #tabs,body.edit #indbar{outline:1px dashed rgba(247,147,26,.6);outline-offset:-1px}#edBar{position:fixed;top:51px;left:0;right:0;height:40px;z-index:60;display:none;gap:8px;align-items:center;background:#0F141B;border-bottom:1px solid var(--acc);padding:0 12px;white-space:nowrap;font-size:12px}#edBar .chips{flex:1;overflow-x:auto;min-width:0}body.edit .view{margin-top:40px;height:calc(100% - 91px)}#edBar .chips button{font-size:11px;padding:2px 7px;margin:1px;opacity:.45}#edBar .chips button.on{opacity:1}.sets{display:flex;flex-direction:column;gap:6px}.sets button{text-align:left}#hSet.flash{box-shadow:0 0 0 2px var(--acc)}#home{flex-wrap:wrap;align-content:flex-start;gap:12px;padding:14px;overflow:auto}
 .tile{background:linear-gradient(180deg,#141b24,var(--card));border:1px solid var(--line);border-radius:16px;padding:14px;min-width:230px;flex:1;cursor:pointer}
 .tile h3,.pnl h3{margin:0 0 8px;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
 .big{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums}.row{display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-variant-numeric:tabular-nums}
@@ -74,21 +74,21 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
 <body>
 <header>
  <span class="logo">◆ DayOS</span><button data-v="home" class="on">Start</button><button data-v="trade">Trading</button><button data-v="multi">Multi-Chart</button><button data-v="jour">Journal</button><button data-v="dev" title="Sync-Zentrale: Geräte, Aussehen je Gerät, alle Einstellungen, Journal, API-Schlüssel">📱 Geräte</button>
- <span class="grow"></span><button id="setB" title="Alle Einstellungen an einem Ort">⚙ Einstellungen</button><button id="uiB" title="Oberfläche anpassen: ein/aus, verschieben, Farben, Größe, Import vom Handy">🎛 Oberfläche</button><span id="hubSt" class="m"></span><span class="m" id="st">offline</span>
+ <span class="grow"></span><button id="setB" title="Alle Einstellungen an einem Ort">⚙ Einstellungen</button><button id="edB" title="Bearbeiten-Modus: Kacheln und Bereiche direkt verschieben, Größe ziehen, ausblenden (Esc = fertig)">✎ Bearbeiten</button><button id="uiB" style="display:none" title="Oberfläche anpassen: ein/aus, verschieben, Farben, Größe, Import vom Handy">🎛 Oberfläche</button><span id="hubSt" class="m"></span><span class="m" id="st">offline</span>
  <input id="code" placeholder="Sync-Code" style="width:110px"><button id="conn">Verbinden</button><span class="clock" id="clk"></span>
 </header>
 
 <div class="view act" id="home">
- <div class="tile" id="hSet" style="min-width:260px"><h3>⚙ Einstellungen</h3><div class="sets"><button data-set="ui">🎛 Oberfläche · Layout · Farben</button><button data-set="chart">📈 Chart · Indikatoren · Heatmap</button><button data-set="dev">📱 Geräte · Sync · Aussehen je Gerät</button><button data-set="keys">🔑 API-Schlüssel (Makro, Aktien)</button><button data-set="upd">⟳ Nach Updates suchen</button></div><div id="hVer" class="m" style="margin-top:6px"></div></div>
- <div class="tile" data-go="Binance:BTC"><h3>Bitcoin · live</h3><div class="big" id="hBtc">–</div><div id="hBtcC" class="m"></div></div>
- <div class="tile"><h3>Krypto · Binance Spot</h3><div id="hCry"></div></div>
- <div class="tile"><h3>Rohstoffe & Indizes · 24/7 (Binance TradFi-Perps)</h3><div id="hTf"></div></div>
- <div class="tile" data-v2="trade"><h3>Demo-Konto</h3><div id="hDemo"></div></div>
- <div class="tile"><h3>Geräte · Master-Steuerung</h3><div id="hDev" class="m">Sync-Code oben eingeben.</div></div>
- <div class="tile"><h3>Stimmung · Fear &amp; Greed</h3><div id="hFng">–</div></div>
- <div class="tile"><h3>Nachrichten</h3><div id="hNews" style="max-height:260px;overflow:auto">–</div></div>
- <div class="tile"><h3>Wirtschaftstermine (wichtig)</h3><div id="hCal">–</div></div>
- <div class="tile"><h3>Makro USA (FRED)</h3><div id="hMacro">–</div></div>
+ <div class="tile" data-hk="set" id="hSet" style="min-width:260px"><h3>⚙ Einstellungen</h3><div class="sets"><button data-set="ui">🎛 Oberfläche · Layout · Farben</button><button data-set="chart">📈 Chart · Indikatoren · Heatmap</button><button data-set="dev">📱 Geräte · Sync · Aussehen je Gerät</button><button data-set="keys">🔑 API-Schlüssel (Makro, Aktien)</button><button data-set="upd">⟳ Nach Updates suchen</button></div><div id="hVer" class="m" style="margin-top:6px"></div></div>
+ <div class="tile" data-hk="btc" data-go="Binance:BTC"><h3>Bitcoin · live</h3><div class="big" id="hBtc">–</div><div id="hBtcC" class="m"></div></div>
+ <div class="tile" data-hk="cry"><h3>Krypto · Binance Spot</h3><div id="hCry"></div></div>
+ <div class="tile" data-hk="tf"><h3>Rohstoffe & Indizes · 24/7 (Binance TradFi-Perps)</h3><div id="hTf"></div></div>
+ <div class="tile" data-hk="demo" data-v2="trade"><h3>Demo-Konto</h3><div id="hDemo"></div></div>
+ <div class="tile" data-hk="dev"><h3>Geräte · Master-Steuerung</h3><div id="hDev" class="m">Sync-Code oben eingeben.</div></div>
+ <div class="tile" data-hk="fng"><h3>Stimmung · Fear &amp; Greed</h3><div id="hFng">–</div></div>
+ <div class="tile" data-hk="news"><h3>Nachrichten</h3><div id="hNews" style="max-height:260px;overflow:auto">–</div></div>
+ <div class="tile" data-hk="cal"><h3>Wirtschaftstermine (wichtig)</h3><div id="hCal">–</div></div>
+ <div class="tile" data-hk="macro"><h3>Makro USA (FRED)</h3><div id="hMacro">–</div></div>
 </div>
 <div class="view" id="dev">
  <div id="devL"><div id="devSt" class="m"></div>
@@ -161,7 +161,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
   <div class="seg" style="margin-top:6px"><button id="aSave">Speichern</button><button id="aReset" class="S">Konto zurücksetzen</button></div>
  </div>
 </div>
-<div id="ctx"></div><div id="toast"></div><div id="uied"></div>
+<div id="edBar"></div><div id="ctx"></div><div id="toast"></div><div id="uied"></div>
 <div id="ask"><div class="pnl"><b id="askT"></b><textarea id="askI" rows="3"></textarea><div class="seg"><button id="askOk" class="on">OK</button><button id="askNo">Abbrechen</button></div></div></div>
 
 <script>
@@ -185,7 +185,7 @@ const exLabel=k=>{const[e,c]=split(k);return e=="Binance Futures"&&TF[c]?"TradFi
 const toast=t=>{const e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",3500)};
 setInterval(()=>$("clk").textContent=new Date().toLocaleTimeString("de-DE"),500);
 document.querySelectorAll("header [data-v]").forEach(b=>b.onclick=()=>show(b.dataset.v));
-function show(v){if(v=="dev")setTimeout(()=>studio(),0);document.querySelectorAll(".view").forEach(e=>e.classList.toggle("act",e.id==v));document.querySelectorAll("header [data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
+function show(v){if(typeof edBar=="function")setTimeout(edBar,0);if(v=="dev")setTimeout(()=>studio(),0);document.querySelectorAll(".view").forEach(e=>e.classList.toggle("act",e.id==v));document.querySelectorAll("header [data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
  if(v=="multi")multi();else stopMulti();if(v=="jour")journal();if(v=="trade")requestAnimationFrame(fit)}
 
 // ---------- Daten: alle Börsen (im PC-Programm ohne CORS-Sperre) ----------
@@ -1026,7 +1026,7 @@ const IC0={e20:["EMA 20","#FFD54F"],e50:["EMA 50","#B388FF"],s50:["SMA 50","#4FC
 const IC=k=>S.ui.ic[k]||IC0[k][1];
 function applyUi(){const u=S.ui,r=document.documentElement.style;UCOL.forEach(([k,,d])=>u.col[k]?r.setProperty("--"+k,u.col[k]):r.removeProperty("--"+k));
  Object.entries(PEL).forEach(([k,s])=>document.querySelectorAll(s).forEach(e=>e.style.display=u.hide[k]?"none":""));
- $("wl").style.order=u.wlR?3:0;$("mid").style.order=1;$("side").style.order=u.sideL?-1:2;$("wl").style.width=u.wlW+"px";$("side").style.width=u.sideW+"px";
+ $("wl").style.order=u.wlR?3:0;$("mid").style.order=1;$("side").style.order=u.sideL?-1:2;$("wl").style.width=u.wlW+"px";$("side").style.width=u.sideW+"px";$("obk").style.width=(u.obW||200)+"px";
  $("wl").style.borderRight=u.wlR?"0":"";$("wl").style.borderLeft=u.wlR?"1px solid var(--line)":"";$("side").style.borderLeft=u.sideL?"0":"";$("side").style.borderRight=u.sideL?"1px solid var(--line)":"";
  $("tools").style.order=u.toolsR?3:0;$("wrap").style.order=1;$("obk").style.order=2;$("tools").style.borderRight=u.toolsR?"0":"";$("tools").style.borderLeft=u.toolsR?"1px solid #1A222D":"";
  if(typeof startLive=="function"&&K)startLive();u.order.forEach(k=>$("side").appendChild(document.querySelector(`[data-p="${k}"]`)));
@@ -1044,7 +1044,7 @@ function uiEd(){const u=S.ui,p=$("uied");if(!p.classList.contains("open"))return
  <h4>Anordnung</h4><label>Watchlist<select data-pos="wlR"><option value="">links</option><option value="1" ${u.wlR?"selected":""}>rechts</option></select></label>
  <label>Seitenleiste<select data-pos="sideL"><option value="">rechts</option><option value="1" ${u.sideL?"selected":""}>links</option></select></label>
  <label>Werkzeuge<select data-pos="toolsR"><option value="">links</option><option value="1" ${u.toolsR?"selected":""}>rechts</option></select></label>
- <label>Breite Watchlist <input type="range" min="140" max="420" data-num="wlW" value="${u.wlW}"></label><label>Breite Seitenleiste <input type="range" min="220" max="520" data-num="sideW" value="${u.sideW}"></label>
+ <div class="m">Breiten: ✎ Bearbeiten → Kante ziehen.</div>
  <label>Größe (Leisten/Panels) <input type="range" min="70" max="150" step="5" data-num="zoom" value="${u.zoom}"></label>
  <div class="m">Seitenleiste: Panels mit ↑↓ sortieren oder direkt in der Leiste ziehen.</div>
  ${u.order.map((k,i)=>`<div class="row"><span>${{acc:"Demo-Konto",ord:"Order",pos:"Positionen"}[k]}</span><span><button data-up="${i}">↑</button> <button data-dn="${i}">↓</button></span></div>`).join("")}
@@ -1272,6 +1272,56 @@ async function extrasLoad(){const g=async(p,direct)=>HUB.ok?hubGet(p):direct?dir
   $("hMacro").innerHTML=m.map(x=>`<div class="row"><span>${N[x.id]||x.id}</span><span>${n2(x.v)} <small class="${x.v>=x.prev?"u":"d"}">${x.v>=x.prev?"▲":"▼"}</small> <small class="m">${x.date}</small></span></div>`).join("")}catch(e){$("hMacro").innerHTML=`<span class="m">${String(e.message).replace(/</g,"&lt;")} → 📱 Geräte → API-Schlüssel</span>`}}
 setTimeout(extrasLoad,1500);setInterval(extrasLoad,3e5);
 hubConnect();setTimeout(()=>{if(!HUB.ok)cloudPoll()},2500);
+
+// ---------- ✎ Bearbeiten-Modus: alles direkt anfassen (ziehen = verschieben, Ecke = Größe, ✕ = ausblenden) ----------
+const TILES={set:"Einstellungen",btc:"Bitcoin",cry:"Krypto",tf:"Rohstoffe & Indizes",demo:"Demo-Konto",dev:"Geräte",fng:"Fear & Greed",news:"Nachrichten",cal:"Termine",macro:"Makro USA"};
+const HM=()=>S.ui.home||(S.ui.home={order:[],hide:{},w:{},h:{}});
+function homeApply(){const h=HM(),ids=Object.keys(TILES),ord=h.order.filter(k=>ids.includes(k)).concat(ids.filter(k=>!h.order.includes(k)));h.order=ord;
+ document.querySelectorAll("#home>[data-hk]").forEach(el=>{const k=el.dataset.hk;el.style.order=ord.indexOf(k);el.style.display=h.hide[k]?"none":"";
+  el.style.width=h.w[k]?h.w[k]+"px":"";el.style.flex=h.w[k]?"none":"";el.style.height=h.h[k]?h.h[k]+"px":"";el.style.overflow=h.h[k]?"auto":""})}
+const EDP=[["wl","r"],["side","l"],["obk","l"]];   // Panels mit Breiten-Griff (Kante zur Chartmitte)
+function edOn(){return document.body.classList.contains("edit")}
+function edToggle(on){on=on??!edOn();document.body.classList.toggle("edit",on);$("edB").classList.toggle("on",on);$("pen").classList.toggle("on",on);
+ document.querySelectorAll(".edx").forEach(e=>e.remove());
+ if(on){document.querySelectorAll("#home>[data-hk]").forEach(el=>{el.draggable=true;edDeco(el,"tile:"+el.dataset.hk,true)});
+  [["wl","Watchlist",1],["side","Seitenleiste",1],["obk","Orderbuch",0],["tools","Werkzeuge",1],["tabs","Tabs",0],["indbar","Indikator-Leiste",0]].forEach(([id,n,sw])=>{const el=$(id);if(el)edDeco(el,"part:"+(id=="indbar"?"inds":id),false,sw)});
+  EDP.forEach(([id])=>{const el=$(id);if(el){const g=document.createElement("div"),L=id=="obk"||(id=="side"&&!S.ui.sideL)||(id=="wl"&&S.ui.wlR);g.className="edx rzE "+(L?"l":"r");g.title="Ziehen = Breite";el.appendChild(g)}})}
+ else document.querySelectorAll("#home>[data-hk]").forEach(el=>el.draggable=false);
+ edBar();save()}
+/** Bedienelemente auf ein Element setzen: ✕ ausblenden, ⇄ Seite wechseln, ◢ Größe. */
+function edDeco(el,id,rz,sw){if(getComputedStyle(el).position=="static")el.style.position="relative";const b=document.createElement("div");b.className="edx edb";
+ b.innerHTML=`${sw?`<button data-edsw="${id}" title="Auf die andere Seite">⇄</button>`:""}<button data-edhide="${id}" title="Ausblenden">✕</button>`;el.appendChild(b);
+ if(rz){const r=document.createElement("div");r.className="edx rz";r.title="Ziehen = Größe";el.appendChild(r)}}
+function edBar(){const b=$("edBar");if(!edOn()){b.style.display="none";return}b.style.display="flex";const home=$("home").classList.contains("act"),h=HM();
+ const chips=home?Object.entries(TILES).map(([k,n])=>`<button class="${h.hide[k]?"":"on"}" data-edt="tile:${k}">${n}</button>`):PARTS.map(([k,n])=>`<button class="${S.ui.hide[k]?"":"on"}" data-edt="part:${k}">${n.replace("↳ ","")}</button>`);
+ b.innerHTML=`<b>✎ Bearbeiten</b><span class="m">${home?"Kacheln ziehen = verschieben · Ecke ◢ = Größe":"Kante ziehen = Breite · ⇄ = Seite · Chart-Elemente ziehen"} · ✕ = ausblenden</span><span class="chips">${chips.join("")}</span>
+ <button data-eda="more">🎨 Farben & Layouts</button><button data-eda="rst">↺ Standard</button><button data-eda="done" class="on">✓ Fertig</button>`}
+function edSet(id,v){const[t,k]=id.split(":");if(t=="tile"){HM().hide[k]=v;homeApply()}else{S.ui.hide[k]=v;applyUi()}save();edBar()}
+document.addEventListener("click",e=>{const t=e.target,d=t.dataset;
+ if(d.edhide){e.stopPropagation();edSet(d.edhide,true);return}
+ if(d.edsw){e.stopPropagation();const k=d.edsw.split(":")[1],m={wl:"wlR",side:"sideL",tools:"toolsR"}[k];S.ui[m]=!S.ui[m];applyUi();save();edToggle(true);return}
+ if(d.edt){const[ty,k]=d.edt.split(":"),hid=ty=="tile"?HM().hide[k]:S.ui.hide[k];edSet(d.edt,!hid);if(edOn())edToggle(true);return}
+ if(d.eda=="done")edToggle(false);else if(d.eda=="more"){$("uied").classList.add("open");uiEd()}
+ else if(d.eda=="rst"){if($("home").classList.contains("act")){S.ui.home={order:[],hide:{},w:{},h:{}};homeApply()}else{const z=S.ui.zoom,c=S.ui.col,ic=S.ui.ic;S.ui=Object.assign(JSON.parse(JSON.stringify(UI0)),{zoom:z,col:c,ic,home:S.ui.home});applyUi()}save();edToggle(true)}},true);
+// Im Bearbeiten-Modus keine Klick-Aktionen der Kacheln (Markt öffnen usw.)
+$("home").addEventListener("click",e=>{if(edOn()){e.stopPropagation();e.preventDefault()}},true);
+// Kacheln ziehen
+let hDrag=null;
+$("home").addEventListener("dragstart",e=>{const t=e.target.closest&&e.target.closest("[data-hk]");if(!edOn()||!t)return;hDrag=t;t.style.opacity=.4;e.dataTransfer.effectAllowed="move"});
+$("home").addEventListener("dragend",()=>{if(hDrag)hDrag.style.opacity="";hDrag=null});
+$("home").addEventListener("dragover",e=>{if(hDrag)e.preventDefault()});
+$("home").addEventListener("drop",e=>{const t=e.target.closest("[data-hk]");if(!hDrag||!t||t==hDrag)return;e.preventDefault();const o=HM().order,a=o.indexOf(hDrag.dataset.hk);o.splice(a,1);
+ const r=t.getBoundingClientRect(),after=e.clientX>r.left+r.width/2;o.splice(o.indexOf(t.dataset.hk)+(after?1:0),0,hDrag.dataset.hk);homeApply();save()});
+// Größe: Kachel-Ecke bzw. Panel-Kante ziehen
+document.addEventListener("pointerdown",e=>{const g=e.target;if(!g.classList||!(g.classList.contains("rz")||g.classList.contains("rzE")))return;e.preventDefault();e.stopPropagation();
+ const el=g.parentNode,r0=el.getBoundingClientRect(),x0=e.clientX,y0=e.clientY;g.setPointerCapture(e.pointerId);
+ const tile=el.dataset.hk,pid=el.id,leftEdge=pid=="obk"||(pid=="side"&&!S.ui.sideL)||(pid=="wl"&&S.ui.wlR);
+ const mv=ev=>{if(tile){const h=HM();h.w[tile]=Math.max(160,Math.round(r0.width+ev.clientX-x0));h.h[tile]=Math.max(90,Math.round(r0.height+ev.clientY-y0));homeApply()}
+  else{const w=Math.round(leftEdge?r0.width-(ev.clientX-x0):r0.width+(ev.clientX-x0)),k={wl:"wlW",side:"sideW",obk:"obW"}[pid],lim={wl:[120,520],side:[200,640],obk:[140,420]}[pid];S.ui[k]=Math.max(lim[0],Math.min(lim[1],w));applyUi()}};
+ const up=()=>{g.removeEventListener("pointermove",mv);g.removeEventListener("pointerup",up);save();if(!tile&&ch)build()};g.addEventListener("pointermove",mv);g.addEventListener("pointerup",up)},true);
+document.addEventListener("keydown",e=>{if(e.key=="Escape"&&edOn())edToggle(false)});
+$("edB").onclick=()=>edToggle();
+homeApply();
 
 applyUi();tabsUi();side();mgUi();load();if(!W)demoTick();
 </script>

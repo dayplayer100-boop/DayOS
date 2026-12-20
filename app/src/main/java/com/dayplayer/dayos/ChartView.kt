@@ -1361,6 +1361,63 @@ class ChartView(ctx: Context) : View(ctx) {
     /** Demo-Trading: Einstieg, Stop und Ziel der offenen Demo-Positionen (Preis, Farbe, Text). */
     var demoLines: List<Triple<Double, Int, String>> = emptyList(); set(v) { if (v != field) { field = v; invalidate() } }
 
+    /** Demo-Trade als Box: grün = Einstieg→Ziel, rot = Einstieg→Stop. live = offen (läuft bis jetzt), sonst mit Ausstieg. */
+    class DemoBox(val long: Boolean, val filled: Boolean, val entry: Double, val sl: Double, val tp: Double, val t0: Long,
+                  val tEnd: Long, val exit: Double, val live: Boolean, val label: String, val result: Int)
+    var demoBoxes: List<DemoBox> = emptyList(); set(v) { field = v; invalidate() }
+    /** Demo-Order über das „+“ am Fadenkreuz: (long, Preis). */
+    var onDemoTrade: ((Boolean, Double) -> Unit)? = null
+
+    private val boxTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
+    private fun drawDemoBoxes(cv: Canvas) {
+        val n = candles.size
+        if (n < 2 || demoBoxes.isEmpty()) return
+        for (b in demoBoxes) {
+            if (!b.live && b.tEnd < candles[0].t) continue
+            val xa = xOfIdx(idxOfTime(b.t0).coerceIn(0f, n - 1f))
+            val xb = if (b.live) min(plotW, xOfIdx(n - 1 + max(6f, visible * 0.12f))) else xOfIdx(idxOfTime(b.tEnd).coerceIn(0f, n - 1f))
+            if (xb < 0 || xa > plotW) continue
+            val x0 = max(xa, 0f); val x1 = max(xb, x0 + dp(24f))
+            val ye = yOf(b.entry); val ys = yOf(b.sl); val yt = yOf(b.tp)
+            val a = if (b.live) 0x40 else 0x1E
+            fillP.color = (a shl 24) or 0x16C784; cv.drawRect(x0, min(ye, yt), x1, max(ye, yt), fillP)
+            fillP.color = (a shl 24) or 0xEA3943; cv.drawRect(x0, min(ye, ys), x1, max(ye, ys), fillP)
+            // Rahmen + Einstiegslinie
+            lvlP.color = if (b.live) Ui.INK else 0x99E8EEF4.toInt(); lvlP.strokeWidth = dp(if (b.live) 1.6f else 1f)
+            cv.drawLine(x0, ye, x1, ye, lvlP)
+            lvlP.strokeWidth = dp(1f)
+            lvlP.color = 0xCC16C784.toInt(); cv.drawLine(x0, yt, x1, yt, lvlP)
+            lvlP.color = 0xCCEA3943.toInt(); cv.drawLine(x0, ys, x1, ys, lvlP)
+            // Pfeil am Einstieg
+            val s = dp(7f)
+            path.reset()
+            if (b.long) { path.moveTo(xa, ye + dp(3f)); path.lineTo(xa - s, ye + dp(3f) + s * 1.6f); path.lineTo(xa + s, ye + dp(3f) + s * 1.6f) }
+            else { path.moveTo(xa, ye - dp(3f)); path.lineTo(xa - s, ye - dp(3f) - s * 1.6f); path.lineTo(xa + s, ye - dp(3f) - s * 1.6f) }
+            path.close(); fillP.color = if (b.long) Ui.UP else Ui.DN
+            if (b.filled) cv.drawPath(path, fillP)
+            // Verlauf Einstieg → aktueller Kurs bzw. Ausstieg
+            val endX = if (b.live) xOfIdx(n - 1f) else xb
+            val endP = if (b.live) candles.last().c else b.exit
+            if (b.filled && endP > 0) {
+                val good = if (b.long) endP >= b.entry else endP <= b.entry
+                dashP.color = if (good) Ui.UP else Ui.DN
+                path.reset(); path.moveTo(xa, ye); path.lineTo(endX, yOf(endP)); cv.drawPath(path, dashP)
+                if (!b.live) { dotP.color = when (b.result) { 1 -> Ui.UP; -1 -> Ui.DN; else -> Ui.MUT }; cv.drawCircle(xb, yOf(b.exit), dp(4.5f), dotP) }
+            }
+            // Beschriftung
+            boxTxt.textSize = sp(if (b.live) 11f else 9.5f); boxTxt.textAlign = Paint.Align.LEFT
+            val ly = (if (b.long) min(ye, yt) else max(ye, yt) + boxTxt.textSize) - dp(4f)
+            boxTxt.color = when (b.result) { 1 -> Ui.UP; -1 -> Ui.DN; else -> Ui.INK }
+            cv.drawText(b.label, x0 + dp(4f), ly.coerceIn(boxTxt.textSize, priceH - dp(2f)), boxTxt)
+            if (b.live) {
+                boxTxt.textSize = sp(9.5f); boxTxt.color = 0xFF16C784.toInt()
+                cv.drawText("Ziel " + Ui.price(b.tp), x0 + dp(4f), yt + (if (b.long) boxTxt.textSize + dp(2f) else -dp(3f)), boxTxt)
+                boxTxt.color = 0xFFEA3943.toInt()
+                cv.drawText("Stop " + Ui.price(b.sl), x0 + dp(4f), ys + (if (b.long) -dp(3f) else boxTxt.textSize + dp(2f)), boxTxt)
+            }
+        }
+    }
+
     fun canUndo() = pending.isNotEmpty() || undoStack.isNotEmpty()
 
     fun undo() {
@@ -1396,7 +1453,8 @@ class ChartView(ctx: Context) : View(ctx) {
         val idx = idxAtX(c.x.coerceIn(0f, plotW)).coerceIn(0, candles.size - 1)
         val price = priceOfY(c.y.coerceIn(0f, priceH))
         val t = timeOfIdx(idx)
-        val items = arrayOf("Horizontale Linie", "Long ab hier", "Short ab hier", "Alarm")
+        val demo = onDemoTrade
+        val items = arrayOf("Horizontale Linie", "Long ab hier", "Short ab hier", "Alarm") + (if (demo != null) arrayOf("🎮 Demo-Long hier", "🎮 Demo-Short hier") else emptyArray())
         AlertDialog.Builder(context, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle(Ui.price(price))
             .setItems(items) { _, w ->
@@ -1405,6 +1463,7 @@ class ChartView(ctx: Context) : View(ctx) {
                     1 -> { val r = price * 0.01; finishDrawing(Drawing("long", mutableListOf(t to price, t to price - r, t to price + 3 * r, timeOfIdx(idx + 30) to price))) }
                     2 -> { val r = price * 0.01; finishDrawing(Drawing("short", mutableListOf(t to price, t to price + r, t to price - 3 * r, timeOfIdx(idx + 30) to price))) }
                     3 -> finishDrawing(Drawing("alarm", mutableListOf(t to price), Drawing.defColor("alarm")))
+                    4, 5 -> demo?.invoke(w == 4, price)
                 }
                 cross = null; plusRect = null; invalidate()
             }.show()
@@ -1964,12 +2023,14 @@ class ChartView(ctx: Context) : View(ctx) {
             cv.drawText("⇥", bx, by + dp(5f), lblP); lblP.textAlign = Paint.Align.LEFT
             nowRect = RectF(bx - dp(22f), by - dp(22f), bx + dp(22f), by + dp(22f))
         }
+        drawDemoBoxes(cv)
         for ((p, c, t) in demoLines) level(cv, 0f, p, c, t)
         drawHiLo(cv)
         cv.restore()
 
         val tgOn = elOn("tag"); val tgX = elX("tag", W, plotW); val tgS = elS("tag")
         if (tgOn) drawTag(cv, ly, last.c, col, W, tgX, tgS)
+        if (tgOn) for (b in demoBoxes) if (b.live) { drawTag(cv, yOf(b.tp), b.tp, 0xFF16C784.toInt(), W, tgX, tgS * 0.85f); drawTag(cv, yOf(b.sl), b.sl, 0xFFEA3943.toInt(), W, tgX, tgS * 0.85f) }
         if (tgOn && showCountdown) countdown()?.let { cd ->
             val th = dp(16f) * tgS
             val y0 = if (ly + dp(9f) * tgS + th < priceH) ly + dp(9f) * tgS else ly - dp(9f) * tgS - th

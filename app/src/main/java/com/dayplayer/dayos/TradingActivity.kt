@@ -298,6 +298,7 @@ class TradingActivity : Activity() {
         bodyRow = body; chartFrame = frame
         buildReplayBar(frame)
         chart.onSignal = { k, key, t -> signal(k, key, t) }
+        chart.onDemoTrade = { long, price -> demoAtPrice(long, price) }
         panel.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(4) })
         if (demo) buildDemoBar()
         loadDrawings()
@@ -1489,19 +1490,52 @@ class TradingActivity : Activity() {
         Demo.ticket(this, ex, sel, tf, long, px, chart.selectedDrawing()) { demoAt = 0L; updDemo() }
     }
 
+    /** „+“ am Fadenkreuz → Demo-Order ab diesem Preis (Stop 1 % dahinter, Ziel 3R – im Ticket änderbar). */
+    private fun demoAtPrice(long: Boolean, price: Double) {
+        if (replayOn) { Toast.makeText(this, "Erst Replay beenden – Demo läuft auf dem aktuellen Kurs", Toast.LENGTH_SHORT).show(); return }
+        val px = chart.candles.lastOrNull()?.c
+        if (px == null || loadedKey != ex + sel + tf) { Toast.makeText(this, "Kurs lädt noch …", Toast.LENGTH_SHORT).show(); return }
+        val t = chart.candles.last().t; val sl = price * (if (long) 0.99 else 1.01)
+        Demo.ticket(this, ex, sel, tf, long, px, Drawing(if (long) "long" else "short", mutableListOf(t to price, t to sl))) { demoAt = 0L; updDemo() }
+    }
+
+    private var closedAt = 0L
+    private var closedKey = ""
+    private var closedBoxes: List<ChartView.DemoBox> = emptyList()
+
+    /** Abgeschlossene Demo-Trades dieses Coins als Boxen (aus dem Journal, höchstens alle 10 s neu gelesen). */
+    private fun closedDemo(): List<ChartView.DemoBox> {
+        val key = ex + sel
+        if (key == closedKey && System.currentTimeMillis() - closedAt < 10_000) return closedBoxes
+        closedKey = key; closedAt = System.currentTimeMillis()
+        closedBoxes = try {
+            Journal.load(this).filter { it.demo && it.coin == sel && it.status in listOf(1, -1, 2) && it.tEnd > 0 }.takeLast(30).map { e ->
+                ChartView.DemoBox(e.long, true, e.entry, e.sl, e.tp, e.t, e.tEnd, e.exit, false,
+                    (if (e.long) "▲ " else "▼ ") + Demo.money(e.pnl, true) + " · " + e.reason, if (e.status == 2) 0 else e.status)
+            }
+        } catch (x: Exception) { emptyList() }
+        return closedBoxes
+    }
+
     private fun updDemo() {
         val a = Demo.acc(this)
-        if (a == null) { demoTv?.text = "🎮 Konto anlegen"; chart.demoLines = emptyList(); return }
+        chart.demoLines = emptyList()
+        if (a == null) { demoTv?.text = "🎮 Konto anlegen"; chart.demoBoxes = emptyList(); return }
         val open = a.pos.filter { it.open }.sumOf { it.pnl(demoPrice(it)) }
         demoTv?.text = "🎮 ${Demo.money(a.bal + open)} ⚙" + (if (a.pos.any { it.open }) "\noffen ${Demo.money(open, true)}" else "")
         demoTv?.setTextColor(if (a.pos.none { it.open }) Ui.INK else if (open >= 0) Ui.UP else Ui.DN)
         demoPosTv?.text = "Offen ${a.pos.size}"
-        chart.demoLines = if (replayOn) emptyList() else a.pos.filter { it.coin == sel && it.ex == ex }.flatMap { p ->
-            listOf(Triple(p.entry, Ui.INK, (if (p.long) "▲ Demo-Long" else "▼ Demo-Short") + if (p.open) "" else " Limit"), Triple(p.sl, Ui.DN, "Demo-Stop"), Triple(p.tp, Ui.UP, "Demo-Ziel")) }
+        chart.demoBoxes = if (replayOn) emptyList() else closedDemo() + a.pos.filter { it.coin == sel && it.ex == ex }.map { p ->
+            val pnl = p.pnl(demoPrice(p)); val r = if (p.risk > 0) pnl / p.risk else 0.0
+            ChartView.DemoBox(p.long, p.open, p.entry, p.sl, p.tp, if (p.open) p.filledAt else p.since, 0L, 0.0, true,
+                (if (p.long) "▲ LONG " else "▼ SHORT ") + "${p.lev.toInt()}x · " +
+                    (if (p.open) Demo.money(pnl, true) + String.format(java.util.Locale.GERMANY, " · %+.2f R", r) else "Limit wartet " + Ui.price(p.entry)),
+                if (!p.open) 0 else if (pnl >= 0) 1 else -1)
+        }
     }
 
     private fun demoTick() {
-        if (!demo) return
+        if (!demo && Demo.acc(this) == null) return
         updDemo()
         if (System.currentTimeMillis() - demoAt < 5000) return
         demoAt = System.currentTimeMillis()

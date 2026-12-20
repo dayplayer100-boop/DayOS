@@ -56,6 +56,9 @@ object DemoEngine {
         else -> null
     }
 
+    /** Stop vom Nutzer in die Verlust-Richtung verschoben (mehr Risiko)? */
+    fun worseSl(long: Boolean, old: Double, new: Double) = if (long) new < old else new > old
+
     fun fee(p: Pos, price: Double, pct: Double) = p.qty * price * pct / 100
 
     fun fill(a: Acc, p: Pos, maker: Boolean) { p.open = true; p.feeIn = fee(p, p.entry, if (maker) a.maker else a.taker); a.bal -= p.feeIn }
@@ -110,6 +113,7 @@ object DemoEngine {
             // Trade-Management: Stufen in R der Reihe nach (vorsichtig: erst nach der Stop-Prüfung dieser Kerze)
             for (m in p.mg.filter { it.on && !it.done }.sortedBy { it.r }) {
                 val lv = p.lvl(m.r)
+                if (if (p.long) lv >= p.tp else lv <= p.tp) break      // Stufen ab dem Ziel: das Ziel füllt zuerst
                 if (if (p.long) hi < lv else lo > lv) break
                 m.done = true
                 when (m.kind) {

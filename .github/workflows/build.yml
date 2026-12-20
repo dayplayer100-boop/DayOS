@@ -35,6 +35,7 @@ jobs:
           chmod +x gradlew
           # bei Engpässen der Maven-Server bis zu 3 Versuche
           for i in 1 2 3; do ./gradlew assembleTabletDebug assemblePhoneDebug --no-daemon && break; echo "Versuch $i fehlgeschlagen – warte"; sleep 90; done
+          ./gradlew testTabletDebugUnitTest --no-daemon   # Demo-Rechenlogik; schlaegt fehl → kein Release
           cp app/build/outputs/apk/tablet/debug/app-tablet-debug.apk DayOS.apk
           cp app/build/outputs/apk/phone/debug/app-phone-debug.apk DayOS-Handy.apk
           cp web/index.html DayOS-Web.html

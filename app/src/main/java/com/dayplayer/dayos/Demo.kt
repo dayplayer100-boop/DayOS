@@ -121,7 +121,7 @@ object Demo {
         val err = DemoEngine.check(x.long, E, x.lev, if (x.open) price else E, S, T)
         if (err != null) return err
         if (!x.open && which == 0 && (if (x.long) E >= price else E <= price)) return "Limit muss " + (if (x.long) "unter" else "über") + " dem Kurs liegen"
-        val worse = which == 1 && (if (x.long) S < x.sl else S > x.sl)
+        val worse = which == 1 && DemoEngine.worseSl(x.long, x.sl, S)
         x.entry = E; x.sl = S; x.tp = T
         if (!x.open) { x.rDist = abs(E - S); x.risk = x.rDist / E * x.margin * x.lev; x.last = E }
         else if (x.ex != "CME") { x.since = System.currentTimeMillis(); x.fillT = -1L }

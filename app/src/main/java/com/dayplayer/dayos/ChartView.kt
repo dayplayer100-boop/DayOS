@@ -34,7 +34,7 @@ data class Candle(val t: Long, val o: Double, val h: Double, val l: Double, val 
 
 /**
  * Chart im TradingView-Stil: Kerzen, Zoom/Verschieben, Achsen ziehen, Zeichenwerkzeuge mit Bearbeiten,
- * Magnet, Indikatoren (EMA, Volumen, VWAP-Abweichung, RSI/QQE, Lorentzian ML), Zonen-Score, Liq-Heatmap.
+ * Magnet, Indikatoren (EMA, Volumen, VWAP-Abweichung, RSI, Lorentzian ML), Zonen-Score, Liq-Heatmap.
  */
 class ChartView(ctx: Context) : View(ctx) {
     var candles: List<Candle> = emptyList(); private set
@@ -64,8 +64,6 @@ class ChartView(ctx: Context) : View(ctx) {
     /** Bearbeiten-Modus (✎): Rahmen um den Chart, Elemente werden im Blatt angepasst. */
     var editLayout = false
         set(v) { field = v; invalidate() }
-    var showQqe = false
-        set(v) { if (field == v) return; field = v; recalc(false); invalidate() }
     var showLor = false
         set(v) { if (field == v) return; field = v; if (!v) lor = null; requestHeavy(); invalidate() }
     var zones = false
@@ -247,7 +245,6 @@ class ChartView(ctx: Context) : View(ctx) {
     private var macdA: Array<DoubleArray>? = null
     private var stochA: Array<DoubleArray>? = null
     private var haCache: List<Candle>? = null
-    private var qqe: Ind.Qqe? = null
     private var vw: Ind.Vwap? = null
     private var lor: Ind.Lorentz? = null
 
@@ -372,8 +369,7 @@ class ChartView(ctx: Context) : View(ctx) {
         val n = candles.size
         val c = DoubleArray(n) { candles[it].c }
         ema20 = Ind.ema(c, 20); ema50 = Ind.ema(c, 50)
-        rsiA = if (showRsi || showQqe) Ind.rsi(c, 14) else DoubleArray(0)
-        qqe = if (showQqe && n > 50) Ind.qqe(c) else null
+        rsiA = if (showRsi) Ind.rsi(c, 14) else DoubleArray(0)
         vw = if (showVwap && n > 2) Ind.vwapDev(candles, daily) else null
         bbA = if (showBb) Ind.bollinger(c) else null
         sma50 = if (showSma) Ind.sma(c, 50) else DoubleArray(0)
@@ -1819,7 +1815,7 @@ class ChartView(ctx: Context) : View(ctx) {
         plotW = W - rW
         plotH = H - bH
         val aioOk = showAio && aio != null && aio!!.wave.size == n
-        val osc = (showRsi || showQqe || showMacd || showStoch || aioOk) && elOn("osc")
+        val osc = (showRsi || showMacd || showStoch || aioOk) && elOn("osc")
         oscH = if (osc) min(plotH * 0.7f, plotH * (if (aioOk) 0.32f else 0.24f) * elS("osc")) else 0f
         mainH = plotH - oscH
         oscTop = mainH + if (osc) dp(4f) else 0f
@@ -2012,11 +2008,6 @@ class ChartView(ctx: Context) : View(ctx) {
                 for (i in i0..i1) if (L.signal[i] != 0) drawSignal(cv, i, L.signal[i] > 0, "ML", if (L.signal[i] > 0) 0xFF00E5A0.toInt() else 0xFFFF4D8D.toInt(), dp(16f))
             }
         }
-        // QQE-Signale im Chart
-        qqe?.let { q ->
-            if (q.signal.size == n) for (i in i0..i1) if (q.signal[i] != 0)
-                drawSignal(cv, i, q.signal[i] > 0, "Q", if (q.signal[i] > 0) Ui.UP else Ui.DN, dp(6f))
-        }
 
         if (showLiqLive) drawLiqEvents(cv)
         if (showBook && !compact) drawWalls(cv)
@@ -2118,7 +2109,7 @@ class ChartView(ctx: Context) : View(ctx) {
             infoP.color = Ui.INK; infoP.textAlign = Paint.Align.LEFT
         }
 
-        // Oszillator-Bereich unten (RSI / QQE)
+        // Oszillator-Bereich unten (RSI / MACD / Stoch)
         if (osc) drawOsc(cv, i0, i1, W)
 
         // Legende / Hinweise
@@ -2131,7 +2122,6 @@ class ChartView(ctx: Context) : View(ctx) {
             if (showBb) leg("BB 20/2", 0xFF90CAF9.toInt())
             if (showVwap) leg("VWAP ±1/2/3", Ui.INK)
             if (showLor) leg("Lorentzian ML", 0xFF00E5A0.toInt())
-            if (showQqe) leg("QQE", Ui.UP)
             if (magnet) leg("🧲", Ui.MUT)
             if (liqOn) {
                 leg("Liq-Heatmap  wenig", Ui.MUT); lx -= dp(6f)
@@ -2296,13 +2286,11 @@ class ChartView(ctx: Context) : View(ctx) {
                 emaP.color = col; cv.drawPath(path, emaP)
             }
         }
-        qqe?.let { series(it.rsiMa, 0xFFFFD54F.toInt()); series(it.trail, 0xAAFFFFFF.toInt()) }
         cv.restore()
         lblP.color = Ui.MUT; lblP.textAlign = Paint.Align.LEFT
         cv.drawText((if (showAio && aio != null) "Spot (grün) · Futures (orange) · Wellenanker (Säulen/weiß) · Signal (gelb)  " else "") +
-            (if (showRsi) "RSI 14  " else "") + (if (showStoch) "Stoch 14 (blau/orange)  " else "") + (if (showMacd) "MACD 12/26/9  " else "") +
-            (if (showQqe) "QQE (gelb) · Trail (weiß)" else ""), dp(6f), top + lblP.textSize + dp(2f), lblP)
-        val last = if (showRsi && rsiA.isNotEmpty()) rsiA.last() else qqe?.rsiMa?.lastOrNull()
+            (if (showRsi) "RSI 14  " else "") + (if (showStoch) "Stoch 14 (blau/orange)  " else "") + (if (showMacd) "MACD 12/26/9  " else ""), dp(6f), top + lblP.textSize + dp(2f), lblP)
+        val last = if (showRsi && rsiA.isNotEmpty()) rsiA.last() else null
         if (last != null) {
             tagP.color = 0xFFB388FF.toInt()
             val yy = y(last); val th = dp(16f)

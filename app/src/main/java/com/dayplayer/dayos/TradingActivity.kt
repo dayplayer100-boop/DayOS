@@ -223,7 +223,6 @@ class TradingActivity : Activity() {
         chart.showSma = prefs.getBoolean("sma", false)
         chart.showMacd = prefs.getBoolean("macd", false)
         chart.showStoch = prefs.getBoolean("stoch", false)
-        chart.showQqe = prefs.getBoolean("qqe", false)
         chart.showLor = prefs.getBoolean("lor", false)
         chart.zones = prefs.getBoolean("zones", true)
         chart.liqOn = prefs.getBoolean("liq", true)
@@ -533,7 +532,6 @@ class TradingActivity : Activity() {
             t("rsi", "RSI 14", null) { chart.showRsi = it }
             t("macd", "MACD 12 / 26 / 9", null) { chart.showMacd = it }
             t("stoch", "Stochastik 14 / 3", null) { chart.showStoch = it }
-            t("qqe", "QQE-Signale", "nach colinmck") { chart.showQqe = it }
             Sheet.section(p, "Volumen & Zonen")
             t("vol", "Volumen", null, true) { chart.showVol = it }
             t("zones", "Zonen-Score", "Order Blocks, Volumenprofil, Vector Candles") { chart.zones = it }
@@ -580,7 +578,6 @@ class TradingActivity : Activity() {
             p.addView(heatBox)
             heatControls(heatBox)
             t("book", "Orderbuch-Heatmap live", "Binance + OKX + Bybit, mit großen Wänden 🧱") { on -> chart.showBook = on; liveBook = 0L; loadLive() }
-            Sheet.toggle(p, "   Alle 3 Börsen zusammen", "aus = nur Binance", prefs.getBoolean("bookMulti", true)) { prefs.edit().putBoolean("bookMulti", it).apply(); liveBook = 0L; loadLive() }
             Sheet.toggle(p, "   Große Wände als Linien", null, prefs.getBoolean("walls", true)) { prefs.edit().putBoolean("walls", it).apply(); chart.showWalls = it; chart.invalidate() }
             t("sf", "Spot gegen Futures (CVD)", "wer kauft gerade: Spot blau, Futures orange (Binance)") { on -> chart.showSf = on; sfAt = 0L; loadSf() }
             t("liqlive", "Liquidationen live", "echte Daten von OKX · rot = Longs, grün = Shorts") { on -> chart.showLiqLive = on; liveLiq = 0L; loadLive() }
@@ -926,7 +923,7 @@ class TradingActivity : Activity() {
 
     // ---------- Chart-Vorlagen ----------
 
-    private val tplKeys = listOf("ema", "vwap", "lor", "rsi", "qqe", "vol", "zones", "lux", "aio", "sk", "plan", "liq", "book", "liqlive", "sf", "bookMulti", "walls",
+    private val tplKeys = listOf("ema", "vwap", "lor", "rsi", "vol", "zones", "lux", "aio", "sk", "plan", "liq", "book", "liqlive", "sf", "bookMulti", "walls",
         "hpal", "hmin", "hgain", "hbg", "hside", "hlbl", "hwin", "hl10", "hl25", "hl50", "hl100", "skLen", "skTgt", "skGood", "crv", "tp1",
         "chTheme", "chStyle", "chCd", "chOhlc", "chWm", "chGrid", "chSessBg", "chSessLbl", "chFollow", "favs", "favBar", "showTools", "tf")
 
@@ -952,7 +949,7 @@ class TradingActivity : Activity() {
 
     private fun preset(vararg on: String, extra: Map<String, Any> = emptyMap()): org.json.JSONObject {
         val o = org.json.JSONObject()
-        for (k in listOf("ema", "vwap", "lor", "rsi", "qqe", "vol", "zones", "lux", "aio", "sk", "plan", "liq", "book", "liqlive"))
+        for (k in listOf("ema", "vwap", "lor", "rsi", "vol", "zones", "lux", "aio", "sk", "plan", "liq", "book", "liqlive"))
             o.put(k, org.json.JSONObject().put("t", "b").put("v", k in on))
         for ((k, v) in extra) o.put(k, org.json.JSONObject().put("t", when (v) { is Boolean -> "b"; is Int -> "i"; else -> "s" }).put("v", v))
         return o
@@ -964,7 +961,7 @@ class TradingActivity : Activity() {
             Sheet.section(p, "Fertige Vorlagen")
             Sheet.button(p, "📐 SK-Setup  (SK, Zonen, Plan, EMA)") { d.dismiss(); tplApply(preset("sk", "zones", "plan", "ema", "vol", extra = mapOf("tf" to "15m"))) }
             Sheet.button(p, "🔥 Heatmap-Scalp  (Liq-Heatmap, Liquidationen, Orderbuch)") { d.dismiss(); tplApply(preset("liq", "liqlive", "book", "vol", extra = mapOf("tf" to "5m"))) }
-            Sheet.button(p, "🧠 AIO-Analyse  (AIO, VWAP, QQE, RSI)") { d.dismiss(); tplApply(preset("aio", "vwap", "qqe", "rsi", "ema", "vol", extra = mapOf("tf" to "1h"))) }
+            Sheet.button(p, "🧠 AIO-Analyse  (AIO, VWAP, RSI)") { d.dismiss(); tplApply(preset("aio", "vwap", "rsi", "ema", "vol", extra = mapOf("tf" to "1h"))) }
             Sheet.button(p, "✨ Sauber  (nur Kerzen + Volumen)") { d.dismiss(); tplApply(preset("vol")) }
             Sheet.section(p, "Eigene Vorlagen")
             val names = prefs.all.keys.filter { it.startsWith("tpl_") }.map { it.removePrefix("tpl_") }.sorted()
@@ -995,7 +992,7 @@ class TradingActivity : Activity() {
     private val indDefs = listOf(
         Triple("ema", "EMA", "EMA 20 / 50"), Triple("vwap", "VWAP", "VWAP-Bänder"), Triple("lor", "ML", "Lorentzian ML"),
         Triple("rsi", "RSI", "RSI 14"), Triple("macd", "MACD", "MACD 12/26/9"), Triple("stoch", "Stoch", "Stochastik 14/3"),
-        Triple("bb", "BB", "Bollinger 20/2"), Triple("sma", "SMA", "SMA 50 / 200"), Triple("qqe", "QQE", "QQE-Signale"), Triple("vol", "Vol", "Volumen"),
+        Triple("bb", "BB", "Bollinger 20/2"), Triple("sma", "SMA", "SMA 50 / 200"), Triple("vol", "Vol", "Volumen"),
         Triple("zones", "Zonen", "Zonen-Score"), Triple("lux", "Lux", "LuxAlgo-Stil"), Triple("aio", "AIO", "AIO + Wellenanker"),
         Triple("sk", "SK", "SK-Sequenzen GKL 50"), Triple("plan", "Plan", "Trade-Plan"), Triple("liq", "🔥 Heat", "Liq-Heatmap"),
         Triple("book", "Book", "Orderbuch-Heatmap"), Triple("liqlive", "● Liq", "Liquidationen live"), Triple("sf", "S/F", "Spot gegen Futures")
@@ -1007,7 +1004,7 @@ class TradingActivity : Activity() {
     private fun applyInd(k: String, on: Boolean) {
         when (k) {
             "ema" -> chart.showEma = on; "vwap" -> chart.showVwap = on; "lor" -> chart.showLor = on
-            "rsi" -> chart.showRsi = on; "qqe" -> chart.showQqe = on; "vol" -> chart.showVol = on
+            "rsi" -> chart.showRsi = on; "vol" -> chart.showVol = on
             "macd" -> chart.showMacd = on; "stoch" -> chart.showStoch = on; "bb" -> chart.showBb = on; "sma" -> chart.showSma = on
             "zones" -> chart.zones = on; "lux" -> chart.showLux = on
             "aio" -> { chart.showAio = on; aioKey = ""; if (on) loadAio() }
@@ -1448,9 +1445,9 @@ class TradingActivity : Activity() {
         liveBusy = true
         if (wantB) liveBook = now
         if (wantL) liveLiq = now
-        val s = sel
+        val s = sel; val e = ex
         io.execute {
-            val b = if (wantB) (try { if (prefs.getBoolean("bookMulti", true)) Live.depthMulti(s) else Live.depth(s) } catch (e: Exception) { null }) else null
+            val b = if (wantB) (try { Live.depthEx(e, s) } catch (e: Exception) { null }) else null
             val l = if (wantL) (try { Live.okxLiquidations(s) } catch (e: Exception) { null }) else null
             main.post {
                 liveBusy = false

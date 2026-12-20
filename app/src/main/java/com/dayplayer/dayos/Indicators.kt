@@ -9,7 +9,7 @@ import kotlin.math.sqrt
 
 /**
  * Indikator-Berechnungen (eigene Nachbauten in Kotlin).
- * QQE-Signale nach colinmck (MPL-2.0), Lorentzian Classification nach jdehorty (MPL-2.0),
+ * Lorentzian Classification nach jdehorty (MPL-2.0),
  * VWAP-Abweichungsbänder nach dem Prinzip von [Hoss] VWAP AD (kiyan111).
  */
 object Ind {
@@ -75,41 +75,6 @@ object Ind {
             out[i] = if (dn == 0.0) 100.0 else 100 - 100 / (1 + up / dn)
         }
         return out
-    }
-
-    class Qqe(val rsiMa: DoubleArray, val trail: DoubleArray, val signal: IntArray)
-
-    /** QQE: geglätteter RSI mit dynamischem Band (Faktor 4.238). Signal +1 = Long, −1 = Short. */
-    fun qqe(c: DoubleArray, rsiLen: Int = 14, smooth: Int = 5, factor: Double = 4.238): Qqe {
-        val n = c.size
-        val rsiMa = ema(rsi(c, rsiLen), smooth)
-        val atrRsi = DoubleArray(n)
-        for (i in 1 until n) atrRsi[i] = abs(rsiMa[i - 1] - rsiMa[i])
-        val wilders = rsiLen * 2 - 1
-        val dar = ema(ema(atrRsi, wilders), wilders).map { it * factor }.toDoubleArray()
-        val longB = DoubleArray(n); val shortB = DoubleArray(n); val trend = IntArray(n); val trail = DoubleArray(n)
-        val sig = IntArray(n)
-        fun cross(a0: Double, a1: Double, b0: Double, b1: Double) = (a0 > b0 && a1 <= b1) || (a0 < b0 && a1 >= b1)
-        var xl = 0; var xs = 0
-        trend[0] = 1
-        for (i in 1 until n) {
-            val r = rsiMa[i]; val rp = rsiMa[i - 1]
-            val nl = r - dar[i]; val ns = r + dar[i]
-            longB[i] = if (rp > longB[i - 1] && r > longB[i - 1]) max(longB[i - 1], nl) else nl
-            shortB[i] = if (rp < shortB[i - 1] && r < shortB[i - 1]) min(shortB[i - 1], ns) else ns
-            val sb1 = shortB[i - 1]; val sb2 = if (i >= 2) shortB[i - 2] else sb1
-            val lb1 = longB[i - 1]; val lb2 = if (i >= 2) longB[i - 2] else lb1
-            trend[i] = when {
-                cross(r, rp, sb1, sb2) -> 1
-                cross(lb1, lb2, r, rp) -> -1
-                else -> trend[i - 1]
-            }
-            trail[i] = if (trend[i] == 1) longB[i] else shortB[i]
-            xl = if (trail[i] < r) xl + 1 else 0
-            xs = if (trail[i] > r) xs + 1 else 0
-            if (i > rsiLen * 3) { if (xl == 1) sig[i] = 1 else if (xs == 1) sig[i] = -1 }
-        }
-        return Qqe(rsiMa, trail, sig)
     }
 
     class Vwap(val mid: DoubleArray, val dev: DoubleArray, val start: BooleanArray)

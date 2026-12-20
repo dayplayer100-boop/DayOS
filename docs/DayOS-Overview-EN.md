@@ -20,7 +20,7 @@ Charts (core)
 - Realtime: Binance via WebSocket (OkHttp, auto-reconnect); others polled every few seconds.
 - Timeframes 1m…1W, candle-close countdown, single / split / multi-chart (2×2, 1×4, 4×1, 1+3).
 - Cross-exchange symbol search ("CYSUSDT", "CYS/USDT", "CYS" → list of exchanges offering it).
-- Indicators: EMA, SMA, Bollinger, VWAP bands, Lorentzian classifier, RSI, MACD, Stochastic, QQE, volume, zone score (order blocks / volume profile / vector candles), custom AIO + wave anchors, SK sequences, liquidation heatmap, live order-book heatmap, live liquidations, spot vs futures CVD, sessions (Asia/London/NY), Heikin-Ashi.
+- Indicators: EMA, SMA, Bollinger, VWAP bands, Lorentzian classifier, RSI, MACD, Stochastic, volume, zone score (order blocks / volume profile / vector candles), custom AIO + wave anchors, SK sequences, liquidation heatmap, live order-book heatmap, live liquidations, spot vs futures CVD, sessions (Asia/London/NY), Heikin-Ashi.
 - Drawing tools: lines, Fibonacci (retracement/extension), channel, 0-A-B-C, long/short position (R:R), text, brush, price alerts; OHLC magnet, loupe, undo/redo.
 - Crosshair "+" menu: line, long, short, alert, demo long/short at price.
 - Replay mode, pre-trade checklist (TradeCheck), CME contract info (day range, 52w range, forward curve, tick value).

@@ -1,6 +1,6 @@
 // DayOS für den PC: Fenster um DayOS Web. Die Oberfläche lädt sich beim Start selbst aus dem neuesten GitHub-Release,
 // das Programm muss dafür nicht neu installiert werden. Ohne Internet: zuletzt geladene bzw. mitgelieferte Version.
-const { app, BrowserWindow, shell, net, session, dialog } = require('electron')
+const { app, BrowserWindow, shell, net, session, dialog, Menu } = require('electron')
 const fs = require('fs'), path = require('path'), os = require('os'), { spawn } = require('child_process')
 
 const URL = 'https://github.com/dayplayer100-boop/DayOS/releases/latest/download/DayOS-Web.html'
@@ -108,6 +108,7 @@ if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } })
   app.whenReady().then(async () => {
+    Menu.setApplicationMenu(null)                                         // kein Menü: Alt bleibt frei für den Magnet im Chart
     // Börsen ohne CORS-Freigabe (OKX, Bybit, BingX, Kraken, Yahoo/CME) im Programm trotzdem lesbar machen – nur diese Hosts, nur lesen
     session.defaultSession.webRequest.onHeadersReceived({ urls: ['https://www.okx.com/*', 'https://api.bybit.com/*', 'https://open-api.bingx.com/*', 'https://api.kraken.com/*', 'https://query1.finance.yahoo.com/*', 'https://api-pub.bitfinex.com/*', 'https://api.coinbase.com/*', 'https://api.coingecko.com/*'] }, (d, cb) => {
       const h = d.responseHeaders || {}

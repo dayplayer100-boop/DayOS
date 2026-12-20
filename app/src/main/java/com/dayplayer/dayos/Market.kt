@@ -429,38 +429,32 @@ object Live {
         return out
     }
 
-    /** Orderbuch aus Binance + OKX + Bybit (Futures) zusammengelegt, mit großen Wänden. */
-    fun depthMulti(coin: String): Book {
+    /**
+     * Orderbuch genau der Börse, die im Chart gewählt ist (nie gemischt), auf 160 Preisstufen um den Kurs verteilt, mit großen Wänden.
+     * CME und unbekannte Börsen: kein Orderbuch (Ausnahme).
+     */
+    fun depthEx(ex: String, coin: String): Book {
         val lv = ArrayList<Triple<Double, Double, Boolean>>()       // Preis, USD, Kaufseite
-        var mid = 0.0
-        val used = ArrayList<String>()
-        try {
-            val o = JSONObject(Net.get("https://fapi.binance.com/fapi/v1/depth?symbol=${coin}USDT&limit=1000"))
-            val b = o.getJSONArray("bids"); val a = o.getJSONArray("asks")
-            mid = (b.getJSONArray(0).getString(0).toDouble() + a.getJSONArray(0).getString(0).toDouble()) / 2
-            for (i in 0 until b.length()) { val q = b.getJSONArray(i); val p = q.getString(0).toDouble(); lv.add(Triple(p, q.getString(1).toDouble() * p, true)) }
-            for (i in 0 until a.length()) { val q = a.getJSONArray(i); val p = q.getString(0).toDouble(); lv.add(Triple(p, q.getString(1).toDouble() * p, false)) }
-            used.add("Binance")
-        } catch (e: Exception) { }
-        try {
-            val cv = okxCtVal(coin)
-            val d = JSONObject(Net.get("https://www.okx.com/api/v5/market/books?instId=$coin-USDT-SWAP&sz=400")).getJSONArray("data").getJSONObject(0)
-            for ((k, bid) in listOf("bids" to true, "asks" to false)) {
-                val arr = d.getJSONArray(k)
-                for (i in 0 until arr.length()) { val q = arr.getJSONArray(i); val p = q.getString(0).toDouble(); lv.add(Triple(p, q.getString(1).toDouble() * cv * p, bid)) }
+        fun add(arr: JSONArray, bid: Boolean) {
+            for (i in 0 until arr.length()) { val q = arr.getJSONArray(i); val p = q.getString(0).toDouble(); val v = q.getString(1).toDouble(); if (p > 0 && v > 0) lv.add(Triple(p, v * p, bid)) }
+        }
+        when (ex) {
+            "Binance" -> { val o = JSONObject(Net.get("https://api.binance.com/api/v3/depth?symbol=${coin}USDT&limit=1000")); add(o.getJSONArray("bids"), true); add(o.getJSONArray("asks"), false) }
+            "Binance Futures" -> { val o = JSONObject(Net.get("https://fapi.binance.com/fapi/v1/depth?symbol=${coin}USDT&limit=1000")); add(o.getJSONArray("bids"), true); add(o.getJSONArray("asks"), false) }
+            "OKX" -> { val d = JSONObject(Net.get("https://www.okx.com/api/v5/market/books?instId=$coin-USDT&sz=400")).getJSONArray("data").getJSONObject(0); add(d.getJSONArray("bids"), true); add(d.getJSONArray("asks"), false) }
+            "Bybit" -> { val r = JSONObject(Net.get("https://api.bybit.com/v5/market/orderbook?category=spot&symbol=${coin}USDT&limit=200")).getJSONObject("result"); add(r.getJSONArray("b"), true); add(r.getJSONArray("a"), false) }
+            "BingX" -> { val d = JSONObject(Net.get("https://open-api.bingx.com/openApi/spot/v1/market/depth?symbol=$coin-USDT&limit=100")).getJSONObject("data"); add(d.getJSONArray("bids"), true); add(d.getJSONArray("asks"), false) }
+            "Kraken" -> {
+                val k = when (coin) { "BTC" -> "XBT"; "DOGE" -> "XDG"; else -> coin }
+                val r = JSONObject(Net.get("https://api.kraken.com/0/public/Depth?pair=${k}USD&count=500")).getJSONObject("result")
+                val o = r.getJSONObject(r.keys().next()); add(o.getJSONArray("bids"), true); add(o.getJSONArray("asks"), false)
             }
-            if (mid == 0.0) mid = (d.getJSONArray("bids").getJSONArray(0).getString(0).toDouble() + d.getJSONArray("asks").getJSONArray(0).getString(0).toDouble()) / 2
-            used.add("OKX")
-        } catch (e: Exception) { }
-        try {
-            val r = JSONObject(Net.get("https://api.bybit.com/v5/market/orderbook?category=linear&symbol=${coin}USDT&limit=500")).getJSONObject("result")
-            for ((k, bid) in listOf("b" to true, "a" to false)) {
-                val arr = r.getJSONArray(k)
-                for (i in 0 until arr.length()) { val q = arr.getJSONArray(i); val p = q.getString(0).toDouble(); lv.add(Triple(p, q.getString(1).toDouble() * p, bid)) }
-            }
-            used.add("Bybit")
-        } catch (e: Exception) { }
-        if (lv.isEmpty() || mid <= 0) throw RuntimeException("kein Orderbuch")
+            else -> throw RuntimeException("kein Orderbuch für $ex")
+        }
+        val bb = lv.filter { it.third }.maxOfOrNull { it.first } ?: 0.0
+        val ba = lv.filter { !it.third }.minOfOrNull { it.first } ?: 0.0
+        if (bb <= 0 || ba <= 0) throw RuntimeException("kein Orderbuch")
+        val mid = (bb + ba) / 2
         val lo = mid * 0.92; val hi = mid * 1.08
         val rows = 160
         val bin = (hi - lo) / rows
@@ -475,30 +469,6 @@ object Live {
         val mean = if (nz.isEmpty()) 0.0 else nz.average()
         val walls = (0 until rows).filter { tot[it] >= mean * 4 }.sortedByDescending { tot[it] }.take(6)
             .map { r -> val p = lo + (r + 0.5) * bin; Wall(p, tot[r].toDouble(), p < mid) }
-        return Book(System.currentTimeMillis(), lo, bin, bids, asks, walls, used.joinToString(" + "))
-    }
-
-    /** Orderbuch-Momentaufnahme (Binance Futures, 1000 Stufen) auf 160 Preisstufen um den Kurs verteilt. */
-    fun depth(coin: String): Book {
-        val o = JSONObject(Net.get("https://fapi.binance.com/fapi/v1/depth?symbol=${coin}USDT&limit=1000"))
-        val b = o.getJSONArray("bids"); val a = o.getJSONArray("asks")
-        val mid = (b.getJSONArray(0).getString(0).toDouble() + a.getJSONArray(0).getString(0).toDouble()) / 2
-        var lo = Double.MAX_VALUE; var hi = -Double.MAX_VALUE
-        for (i in 0 until b.length()) lo = min(lo, b.getJSONArray(i).getString(0).toDouble())
-        for (i in 0 until a.length()) hi = max(hi, a.getJSONArray(i).getString(0).toDouble())
-        lo = max(lo, mid * 0.9); hi = min(hi, mid * 1.1)
-        val rows = 160
-        val bin = (hi - lo) / rows
-        val bids = FloatArray(rows); val asks = FloatArray(rows)
-        fun add(arr: JSONArray, dst: FloatArray) {
-            for (i in 0 until arr.length()) {
-                val q = arr.getJSONArray(i)
-                val p = q.getString(0).toDouble()
-                val r = ((p - lo) / bin).toInt()
-                if (r in 0 until rows) dst[r] += (q.getString(1).toDouble() * p).toFloat()
-            }
-        }
-        add(b, bids); add(a, asks)
-        return Book(System.currentTimeMillis(), lo, bin, bids, asks)
+        return Book(System.currentTimeMillis(), lo, bin, bids, asks, walls, ex)
     }
 }

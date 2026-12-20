@@ -39,7 +39,8 @@ Coin-Suche: „CYSUSDT“, „CYS/USDT“ oder „CYS“ → zeigt, auf welchen 
 
 Indikatoren:
   Trend:        EMA 20/50, SMA 50/200, Bollinger 20/2, VWAP-Bänder ±1/2/3, Lorentzian ML
-  Oszillatoren: RSI 14, MACD 12/26/9, Stochastik 14/3, QQE
+  Oszillatoren: RSI 14, MACD 12/26/9, Stochastik 14/3
+  Web/PC zusätzlich: ƒx-Indikatoren-Auswahl mit 17 Bibliotheks-Indikatoren und eigenen Indikatoren (Format: docs/INDIKATOREN.md)
   Volumen/Zonen: Volumen, Zonen-Score (Order Blocks, Volumenprofil, Vector Candles), LuxAlgo-Stil
   Eigene:       AIO + Spot/Futures + Wellenanker, SK-Sequenzen (GKL 50), Trade-Plan
   Liquidität:   Liq-Heatmap, Orderbuch-Heatmap live, Liquidationen live, Spot gegen Futures (CVD)

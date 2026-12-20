@@ -14,7 +14,7 @@ function page() { return fs.existsSync(cache()) ? cache() : path.join(__dirname,
 /** Neueste Oberfläche holen; true = neue Version gespeichert. */
 async function update() {
   try {
-    const r = await net.fetch(URL, { signal: AbortSignal.timeout(15000) })
+    const r = await net.fetch(URL, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
     if (!r.ok) return false
     const html = await r.text()
     if (!html.includes('<html') || !html.includes('DayOS')) return false
@@ -23,23 +23,40 @@ async function update() {
   } catch { return false }
 }
 
+/** Neue Oberfläche während des Betriebs: nachfragen und neu laden (Einstellungen bleiben erhalten). */
+let uiAsk = false
+async function ui(manual) {
+  if (uiAsk || !(await update()) || !win) return false
+  uiAsk = true
+  const { response } = await dialog.showMessageBox(win, { type: 'info', title: 'DayOS Update', buttons: ['Jetzt neu laden', 'Später'], defaultId: 0, cancelId: 1,
+    message: 'Neue DayOS-Oberfläche geladen', detail: 'Einstellungen, Layouts und Zeichnungen bleiben erhalten. „Später“ = beim nächsten Start oder mit F5.' })
+  uiAsk = false; if (response === 0) win.loadFile(page())
+  return true
+}
+
 // ---------- Programm-Update: neues Setup aus dem neuesten Release, Nachfrage im Programm, stille Installation + Neustart ----------
 const API = 'https://api.github.com/repos/dayplayer100-boop/DayOS/releases/latest'
-let asked = '', busy = false
+let asked = '', busy = false, lastCheck = 0
 const build = v => +(String(v).match(/^v?\d+\.(\d+)/) || [])[1] || 0      // v1.57 bzw. 1.57.0 → 57
 
-async function checkProgram() {
-  if (busy || !app.isPackaged || process.platform !== 'win32') return
-  let inst = false
+async function checkProgram(manual) {
+  if (busy) return 'läuft'
+  if (!app.isPackaged || process.platform !== 'win32') return 'nur im installierten Windows-Programm'
+  if (manual) asked = ''
+  lastCheck = Date.now(); let inst = false
   try {
-    const r = await net.fetch(API, { headers: { 'User-Agent': 'DayOS-PC', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) })
-    if (!r.ok) return
+    const r = await net.fetch(API, { cache: 'no-store', headers: { 'User-Agent': 'DayOS-PC', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) })
+    if (!r.ok) return 'GitHub nicht erreichbar (' + r.status + ')'
     const rel = await r.json(), a = (rel.assets || []).find(x => x.name === 'DayOS-PC-Setup.exe')
-    if (!a || build(rel.tag_name) <= build(app.getVersion()) || asked === rel.tag_name || !win) return
+    if (!a || build(rel.tag_name) <= build(app.getVersion())) {
+      if (manual && win) dialog.showMessageBox(win, { type: 'info', title: 'DayOS Update', message: `DayOS ist aktuell (v${app.getVersion().replace(/\.0$/, '')}).` })
+      return 'aktuell'
+    }
+    if (asked === rel.tag_name || !win) return 'später gewählt'
     asked = rel.tag_name; busy = true
     const { response } = await dialog.showMessageBox(win, { type: 'info', title: 'DayOS Update', buttons: ['Jetzt installieren', 'Später'], defaultId: 0, cancelId: 1,
       message: `Update verfügbar: DayOS ${rel.tag_name}`, detail: `Installiert: v${app.getVersion().replace(/\.0$/, '')}\nDas Update wird geladen, installiert und DayOS startet danach neu.` })
-    if (response !== 0) { busy = false; return }
+    if (response !== 0) { busy = false; return 'später gewählt' }
     inst = true
     const file = path.join(os.tmpdir(), `DayOS-PC-Setup-${rel.tag_name}.exe`)
     const d = await net.fetch(a.browser_download_url)
@@ -53,6 +70,8 @@ async function checkProgram() {
     app.quit()
   } catch (e) {
     busy = false; if (win) win.setProgressBar(-1)
+    if (manual && !inst && win) dialog.showMessageBox(win, { type: 'warning', title: 'DayOS Update', message: 'Update-Prüfung fehlgeschlagen', detail: String(e.message || e) })
+    return 'Fehler: ' + (e.message || e)
     if (inst && win) dialog.showMessageBox(win, { type: 'warning', title: 'DayOS Update', message: 'Update fehlgeschlagen', detail: String(e.message || e) + '\nNeuer Versuch beim nächsten Start.' })
   }
 }
@@ -64,6 +83,7 @@ function create() {
     webPreferences: { contextIsolation: true, sandbox: true } })
   if (b.max) win.maximize()
   win.loadFile(page())
+  win.on('focus', () => { if (Date.now() - lastCheck > 3 * 60 * 1000) { checkProgram(); ui() } })   // beim Zurückkehren ins Fenster prüfen
   win.on('close', () => { try { fs.writeFileSync(winFile(), JSON.stringify({ ...win.getNormalBounds(), max: win.isMaximized() })) } catch {} })
 }
 
@@ -96,12 +116,12 @@ else {
       cb({ responseHeaders: h })
     })
     // PC-Hub: Sync-Zentrale für Handy/Tablet im WLAN + gebündelte Live-Marktdaten (Port 8787)
-    try { hub = await require('./hub/server').createHub({ dir: path.join(dir(), 'hub'), port: 8787, version: app.getVersion(), log: (...a) => console.log('[hub]', ...a) }) }
+    try { hub = await require('./hub/server').createHub({ dir: path.join(dir(), 'hub'), port: 8787, version: app.getVersion(), onUpdate: async () => { const n = await ui(true); return { program: await checkProgram(true), ui: n } }, log: (...a) => console.log('[hub]', ...a) }) }
     catch (e) { console.error('[hub] Start fehlgeschlagen:', e.message) }
     create()
     if (await update() && win) win.loadFile(page())                       // beim Start: neue Version sofort zeigen
-    setInterval(() => update(), 60 * 60 * 1000)                          // danach stündlich laden, aktiv ab F5 oder Neustart
-    setTimeout(checkProgram, 10000); setInterval(checkProgram, 60 * 60 * 1000)   // Programm-Update: nach 10 s, dann stündlich
+    setInterval(() => ui(), 10 * 60 * 1000)                               // Oberfläche: alle 10 min, bei neuer Version nachfragen
+    setTimeout(checkProgram, 10000); setInterval(checkProgram, 10 * 60 * 1000)   // Programm-Update: nach 10 s, dann alle 10 min
   })
   app.on('window-all-closed', () => app.quit())
   app.on('before-quit', () => { if (hub) hub.close() })

@@ -9,7 +9,7 @@ const M = require('./merge'), { KlineCache, Live, extras } = require('./market')
 const FB = process.env.DAYOS_FB || 'https://dayos-cd6f8-default-rtdb.europe-west1.firebasedatabase.app'
 const MAX_BODY = 4 << 20
 
-function createHub ({ dir, port = 8787, host = '0.0.0.0', name = os.hostname(), version = '', cloud = true, log = () => {} }) {
+function createHub ({ dir, port = 8787, host = '0.0.0.0', name = os.hostname(), version = '', cloud = true, log = () => {}, onUpdate = null }) {
   fs.mkdirSync(dir, { recursive: true })
   const F = n => path.join(dir, n), rd = (n, d) => { try { return JSON.parse(fs.readFileSync(F(n), 'utf8')) } catch { return d } }
   let doc = M.normalize(rd('sync-v2.json', null)), cfg = rd('hub.json', { code: '' }), keys = rd('keys.json', {})
@@ -81,6 +81,9 @@ function createHub ({ dir, port = 8787, host = '0.0.0.0', name = os.hostname(), 
         case '/api/news': return out(res, 200, await extras.news())
         case '/api/fred': return out(res, 200, await extras.fred(keys))
         case '/api/quote': return out(res, 200, await extras.quote(keys, q('p'), q('sym')))
+        case '/api/app':                                                   // Version + „Nach Updates suchen“ (nur am PC)
+          if (req.method === 'POST') { if (!isLocal(req) || !onUpdate) return out(res, 403, { error: 'nur im PC-Programm' }); return out(res, 200, await onUpdate()) }
+          return out(res, 200, { version, update: !!onUpdate })
         case '/api/keys':
           if (!isLocal(req)) return out(res, 403, { error: 'nur am PC' })
           if (req.method === 'POST') { const b = await body(req); for (const k of ['fred', 'finnhub', 'twelvedata']) if (typeof b[k] === 'string') { if (b[k]) keys[k] = b[k].trim(); else delete keys[k] } fs.writeFileSync(F('keys.json'), JSON.stringify(keys)) }

@@ -14,7 +14,7 @@ button,select,input{font:inherit;color:var(--ink);background:var(--card);border:
 button:hover{border-color:#2a3644}button.on{background:var(--acc);color:#000;border-color:var(--acc);font-weight:700}input{cursor:text}
 button.L{background:#0b3d24;border-color:#11643a}button.S{background:#4a0d18;border-color:#7a1426}button.L.on{background:var(--up);color:#000}button.S.on{background:var(--dn);color:#fff}
 .view{display:none;height:calc(100% - 51px)}.view.act{display:flex}
-#home{flex-wrap:wrap;align-content:flex-start;gap:12px;padding:14px;overflow:auto}
+.sets{display:flex;flex-direction:column;gap:6px}.sets button{text-align:left}#hSet.flash{box-shadow:0 0 0 2px var(--acc)}#home{flex-wrap:wrap;align-content:flex-start;gap:12px;padding:14px;overflow:auto}
 .tile{background:linear-gradient(180deg,#141b24,var(--card));border:1px solid var(--line);border-radius:16px;padding:14px;min-width:230px;flex:1;cursor:pointer}
 .tile h3,.pnl h3{margin:0 0 8px;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
 .big{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums}.row{display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-variant-numeric:tabular-nums}
@@ -74,11 +74,12 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
 <body>
 <header>
  <span class="logo">◆ DayOS</span><button data-v="home" class="on">Start</button><button data-v="trade">Trading</button><button data-v="multi">Multi-Chart</button><button data-v="jour">Journal</button><button data-v="dev" title="Sync-Zentrale: Geräte, Aussehen je Gerät, alle Einstellungen, Journal, API-Schlüssel">📱 Geräte</button>
- <span class="grow"></span><button id="uiB" title="Oberfläche anpassen: ein/aus, verschieben, Farben, Größe, Import vom Handy">🎛 Oberfläche</button><span id="hubSt" class="m"></span><span class="m" id="st">offline</span>
+ <span class="grow"></span><button id="setB" title="Alle Einstellungen an einem Ort">⚙ Einstellungen</button><button id="uiB" title="Oberfläche anpassen: ein/aus, verschieben, Farben, Größe, Import vom Handy">🎛 Oberfläche</button><span id="hubSt" class="m"></span><span class="m" id="st">offline</span>
  <input id="code" placeholder="Sync-Code" style="width:110px"><button id="conn">Verbinden</button><span class="clock" id="clk"></span>
 </header>
 
 <div class="view act" id="home">
+ <div class="tile" id="hSet" style="min-width:260px"><h3>⚙ Einstellungen</h3><div class="sets"><button data-set="ui">🎛 Oberfläche · Layout · Farben</button><button data-set="chart">📈 Chart · Indikatoren · Heatmap</button><button data-set="dev">📱 Geräte · Sync · Aussehen je Gerät</button><button data-set="keys">🔑 API-Schlüssel (Makro, Aktien)</button><button data-set="upd">⟳ Nach Updates suchen</button></div><div id="hVer" class="m" style="margin-top:6px"></div></div>
  <div class="tile" data-go="Binance:BTC"><h3>Bitcoin · live</h3><div class="big" id="hBtc">–</div><div id="hBtcC" class="m"></div></div>
  <div class="tile"><h3>Krypto · Binance Spot</h3><div id="hCry"></div></div>
  <div class="tile"><h3>Rohstoffe & Indizes · 24/7 (Binance TradFi-Perps)</h3><div id="hTf"></div></div>
@@ -249,6 +250,14 @@ async function home(){try{const a=await J(`https://api.binance.com/api/v3/ticker
  $("hTf").innerHTML=r.map((o,i)=>{const s=Object.keys(TF)[i];if(!o||!o.lastPrice)return"";const p=+o.priceChangePercent;return`<div class="row" data-go="Binance Futures:${s}"><b>${TF[s]}</b><span>${fmt(+o.lastPrice)} <span class="${cls(p)}">${pct(p)}</span></span></div>`}).join("")}
 document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(g){openKey(g.dataset.go);return}const v=e.target.closest("[data-v2]");if(v)show(v.dataset.v2)});
 home();setInterval(home,15000);
+/** Einstellungen-Kachel (Startseite) und ⚙-Knopf oben: führt zu allen Einstellungs-Bereichen. */
+function setGo(a){if(a=="ui"){$("uied").classList.add("open");uiEd()}else if(a=="chart"){show("trade");setTimeout(()=>{isetUi();$("iset").classList.add("open")},50)}
+ else if(a=="dev"||a=="keys"){ST.tab=a=="keys"?"keys":"look";show("dev")}
+ else if(a=="upd"){const v=$("hVer");if(!HUB.ok){v.textContent=IS_PC?"✗ PC-Hub nicht erreichbar – DayOS neu starten.":"Im Browser immer die neueste Version (Seite neu laden).";return}
+  v.textContent="Suche Updates …";fetch(`http://${HUBH}/api/app`,{method:"POST"}).then(r=>r.json()).then(o=>{v.textContent=o.error?"✗ "+o.error:"Programm: "+o.program+(o.ui?" · neue Oberfläche geladen":" · Oberfläche aktuell")}).catch(()=>v.textContent="✗ Prüfung fehlgeschlagen")}}
+$("hSet").addEventListener("click",e=>{const b=e.target.closest("[data-set]");if(b)setGo(b.dataset.set)});
+$("setB").onclick=()=>{show("home");const t=$("hSet");t.scrollIntoView({block:"nearest"});t.classList.add("flash");setTimeout(()=>t.classList.remove("flash"),1500)};
+setTimeout(()=>{if(HUB.ok)hubGet("/api/app").then(o=>$("hVer").textContent="DayOS Master v"+String(o.version).replace(/\.0$/,"")+" · Updates: automatisch alle 10 min").catch(()=>{});else $("hVer").textContent=IS_PC?"":"Browser-Version"},2500);
 
 // ---------- Watchlist ----------
 const wlD={},wlAt={};

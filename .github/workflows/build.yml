@@ -52,3 +52,23 @@ jobs:
             DayOS-Handy.apk
             version.txt
             DayOS-Web.html
+
+  pc:
+    # Windows-Programm (DayOS-PC-Setup.exe) – eigener Job: schlaegt er fehl, sind die Android-Updates trotzdem draussen
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Bauen
+        shell: bash
+        run: |
+          cp web/index.html desktop/app.html
+          cd desktop && npm ci --no-audit --no-fund && npx electron-builder --win nsis --publish never
+      - name: An Release anhaengen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.${{ github.run_number }}
+          files: desktop/dist/DayOS-PC-Setup.exe

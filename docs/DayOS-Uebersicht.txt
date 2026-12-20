@@ -70,6 +70,7 @@ Firebase Realtime Database (Projekt dayos-cd6f8, europe-west1, offene Regeln: we
 Synchronisiert werden Chart-Look, Indikatoren, Favoriten, Zeichnungen und Alarme. Lokal bleiben Kacheln, Drehung,
   Journal und der offene Coin.
 PC: DayOS Web (Chart + Master-Bearbeiten) und DayOS Terminal (alle Einstellungen, Vorschau, QR-Pairing).
+  DayOS-PC-Setup.exe (Release): Windows-Programm (Electron) um DayOS Web; lädt die Oberfläche beim Start selbst neu. F11 Vollbild, F5 neu laden.
 
 =====================================================================
 6. UPDATES + HINTERGRUND

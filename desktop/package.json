@@ -1,0 +1,35 @@
+{
+  "name": "dayos-pc",
+  "productName": "DayOS",
+  "version": "1.0.0",
+  "description": "DayOS für den PC",
+  "main": "main.js",
+  "author": "dayplayer",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.dayplayer.dayos.pc",
+    "files": [
+      "main.js",
+      "app.html"
+    ],
+    "win": {
+      "target": "nsis",
+      "artifactName": "DayOS-PC-Setup.exe"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "DayOS"
+    }
+  },
+  "repository": "github:dayplayer100-boop/DayOS"
+}

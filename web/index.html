@@ -34,6 +34,12 @@ button.L{background:#0b3d24;border-color:#11643a}button.S{background:#4a0d18;bor
 #iset{display:none;position:absolute;top:8px;right:70px;z-index:13;width:330px;max-height:calc(100% - 16px);overflow-y:auto;background:#0b1016;border:1px solid #2a3644;border-radius:12px;padding:10px;font-size:13px}#iset.open{display:block}
 #iset label{display:flex;justify-content:space-between;align-items:center;margin:4px 0}#iset .seg{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 8px}
 #ask{display:none;position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55);align-items:center;justify-content:center}#ask .pnl{width:380px}#ask textarea{width:100%;margin:8px 0;background:#000;color:#E8EEF4;border:1px solid #2a3644;border-radius:8px;padding:6px;font:inherit}
+#tabs{display:flex;gap:2px;align-items:flex-end;padding:4px 8px 0;border-bottom:1px solid var(--line);background:#05080c;overflow-x:auto}
+.tab{display:flex;gap:6px;align-items:center;padding:5px 12px;border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0;cursor:pointer;white-space:nowrap;font-size:13px;color:var(--mut);background:var(--bg)}
+.tab.on{color:var(--ink);background:var(--card);box-shadow:inset 0 2px var(--acc)}.tab small{color:var(--mut)}.tab i{font-style:normal;opacity:.5;font-size:11px}.tab i:hover{opacity:1;color:var(--dn)}#tabs button{padding:2px 9px;margin:0 0 3px 4px}
+#uied{display:none;position:fixed;top:56px;right:12px;bottom:12px;width:360px;z-index:35;overflow-y:auto;background:#0b1016;border:1px solid var(--acc);border-radius:12px;padding:12px;font-size:13px}#uied.open{display:block}
+#uied h4{margin:12px 0 4px;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em}#uied label{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 0}
+#uied input[type=color]{width:46px;height:26px;padding:1px;border-radius:6px}#uied input[type=range]{width:140px}#uied .seg button{flex:1 1 45%}
 #sess{font-size:12px;margin-left:8px}#cv{position:absolute;inset:0}
 .ov{position:absolute;z-index:3;transform-origin:0 0;white-space:nowrap;pointer-events:none;font-size:11px}
 .edit .ov{pointer-events:auto;outline:1px dashed var(--acc);cursor:move;background:rgba(247,147,26,.06)}
@@ -62,7 +68,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
 <body>
 <header>
  <span class="logo">◆ DayOS</span><button data-v="home" class="on">Start</button><button data-v="trade">Trading</button><button data-v="multi">Multi-Chart</button><button data-v="jour">Journal</button>
- <span class="grow"></span><span class="m" id="st">offline</span>
+ <span class="grow"></span><button id="uiB" title="Oberfläche anpassen: ein/aus, verschieben, Farben, Größe, Import vom Handy">🎛 Oberfläche</button><span class="m" id="st">offline</span>
  <input id="code" placeholder="Sync-Code" style="width:110px"><button id="conn">Verbinden</button><span class="clock" id="clk"></span>
 </header>
 
@@ -77,12 +83,13 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
 <div class="view" id="trade">
  <div id="wl"></div>
  <div id="mid">
+  <div id="tabs"></div>
   <div class="bar">
    <div id="srch"><input id="q" placeholder="🔍 Coin suchen (z. B. CYSUSDT, ES, Gold)" autocomplete="off"><div id="res"></div></div>
    <button id="fav" title="Zur Watchlist">☆</button><b id="nm"></b><span id="px">–</span><span id="chg"></span>
    <span id="cd" class="m" style="font-variant-numeric:tabular-nums" title="Zeit bis Kerzen-Schluss"></span><span id="sess"></span><span class="grow"></span><span id="tfs"></span>
   </div>
-  <div class="bar"><span id="inds"></span><span class="grow"></span>
+  <div class="bar" id="indbar"><span id="inds"></span><span class="grow"></span>
    <button class="L" id="bL">🎮 Long</button><button class="S" id="bS">🎮 Short</button>
   </div>
   <div id="cwrap"><div id="tools"></div><div id="wrap">
@@ -102,8 +109,8 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
   </div></div>
  </div>
  <div id="side">
-  <div class="pnl"><h3>Demo-Konto</h3><div id="acc"></div></div>
-  <div class="pnl"><h3>Order</h3>
+  <div class="pnl" data-p="acc"><h3>Demo-Konto</h3><div id="acc"></div></div>
+  <div class="pnl" data-p="ord"><h3>Order</h3>
    <div class="seg"><button class="L on" id="tL">Long</button><button class="S" id="tS">Short</button></div>
    <div class="seg"><button id="tM" class="on">Markt</button><button id="tLi">Limit</button></div>
    <label>Einstieg <input id="tE" type="number" step="any"></label>
@@ -117,7 +124,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
    <div class="seg"><button id="tGo" class="on">Order platzieren</button><button id="tClr" title="Vorschau entfernen">✕</button></div>
    <div class="m">Box im Chart: rote/grüne Kante und Limit-Linie mit der Maus ziehen. Rechtsklick im Chart = Long/Short hier.</div>
   </div>
-  <div class="pnl"><h3>Positionen & Orders</h3><div id="pos" class="m">Keine.</div></div>
+  <div class="pnl" data-p="pos"><h3>Positionen & Orders</h3><div id="pos" class="m">Keine.</div></div>
  </div>
 </div>
 
@@ -135,7 +142,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
   <div class="seg" style="margin-top:6px"><button id="aSave">Speichern</button><button id="aReset" class="S">Konto zurücksetzen</button></div>
  </div>
 </div>
-<div id="ctx"></div><div id="toast"></div>
+<div id="ctx"></div><div id="toast"></div><div id="uied"></div>
 <div id="ask"><div class="pnl"><b id="askT"></b><textarea id="askI" rows="3"></textarea><div class="seg"><button id="askOk" class="on">OK</button><button id="askNo">Abbrechen</button></div></div></div>
 
 <script>
@@ -144,10 +151,11 @@ const CRY=["BTC","ETH","SOL","XRP","BNB","DOGE","ADA","AVAX","LINK","SUI"],TF={X
 const CME={ES:"E-mini S&P 500",MES:"Micro E-mini S&P 500",NQ:"E-mini Nasdaq-100",MNQ:"Micro E-mini Nasdaq-100",YM:"E-mini Dow Jones",MYM:"Micro E-mini Dow Jones",RTY:"E-mini Russell 2000",M2K:"Micro E-mini Russell 2000",GC:"Gold",MGC:"Micro Gold",SI:"Silber",SIL:"Micro Silber",HG:"Kupfer",CL:"Rohöl WTI",MCL:"Micro Rohöl WTI",NG:"Erdgas Henry Hub","6E":"Euro FX",M6E:"Micro EUR/USD","6B":"Britisches Pfund","6S":"Schweizer Franken","6J":"Japanischer Yen","6C":"Kanadischer Dollar","6A":"Australischer Dollar",ZB:"US-Anleihe 30 J.",ZN:"US-Anleihe 10 J.",BTC:"Bitcoin",MBT:"Micro Bitcoin",ETH:"Ether"};
 const EXS=["Binance","Binance Futures","OKX","Bybit","BingX","Kraken"],SHORT={"Binance":"Binance","Binance Futures":"Bn Futures","OKX":"OKX","Bybit":"Bybit","BingX":"BingX","Kraken":"Kraken","CME":"CME"};
 const TFS=["1m","5m","15m","1h","4h","1d","1w"],TMS={"1m":6e4,"5m":3e5,"15m":9e5,"1h":36e5,"4h":144e5,"1d":864e5,"1w":6048e5};
+const W=new URLSearchParams(location.search).get("w")||"",WS=W?"_w"+W:"";
 const S=Object.assign({key:"Binance:BTC",tf:"15m",ind:{ema:true,vol:true},fav:["Binance:BTC","Binance:ETH","Binance:SOL","Binance Futures:XAU","Binance Futures:SPY","CME:ES","CME:NQ"],
- draw:{},mg:[{r:1,kind:0,pct:50,on:true},{r:2,kind:1,pct:50,on:true},{r:3,kind:2,pct:50,on:true}],mgOn:true,sk:{len:10,tgt:.618,good:true},plan:{crv:3,tp1:false},heat:{pal:1,min:15,gain:15,bg:true,side:true,left:true,lbl:true,win:24,lev:[true,true,true,true]},bookMulti:true,walls:true,look:{theme:1,style:0,sessBg:true,sessLbl:true,dash:true},magnet:true,dr:{},lay:"2x2",multi:[["Binance:BTC","15m"],["Binance:ETH","15m"],["Binance Futures:XAU","1h"],["CME:ES","1h"]],lev:10},JSON.parse(localStorage.dayosWeb||"{}"));
+ draw:{},mg:[{r:1,kind:0,pct:50,on:true},{r:2,kind:1,pct:50,on:true},{r:3,kind:2,pct:50,on:true}],mgOn:true,sk:{len:10,tgt:.618,good:true},plan:{crv:3,tp1:false},heat:{pal:1,min:15,gain:15,bg:true,side:true,left:true,lbl:true,win:24,lev:[true,true,true,true]},bookMulti:true,walls:true,look:{theme:1,style:0,sessBg:true,sessLbl:true,dash:true},magnet:true,dr:{},lay:"2x2",multi:[["Binance:BTC","15m"],["Binance:ETH","15m"],["Binance Futures:XAU","1h"],["CME:ES","1h"]],lev:10},JSON.parse(localStorage["dayosWeb"+WS]||localStorage.dayosWeb||"{}"));
 if(S.sym){S.key=(S.sym in TF?"Binance Futures:":"Binance:")+S.sym;delete S.sym}
-const save=()=>localStorage.dayosWeb=JSON.stringify(S);
+const save=()=>localStorage["dayosWeb"+WS]=JSON.stringify(S);
 let lay=JSON.parse(localStorage.dayosLay||"{}");const L=id=>lay[id]||(lay[id]={});
 const fmt=p=>{if(p==null||isNaN(p))return"–";const a=Math.abs(p),d=a>=100?2:a>=1?4:a>=.01?5:8;return p.toLocaleString("de-DE",{minimumFractionDigits:d,maximumFractionDigits:d})};
 const n2=(v,d=2)=>v.toLocaleString("de-DE",{minimumFractionDigits:d,maximumFractionDigits:d}),usd=v=>(v>=0?"+":"")+n2(v)+" $",rr=v=>(v>=0?"+":"")+n2(v,1)+"R";
@@ -395,7 +403,7 @@ async function demoTick(){if(tickBusy||!A.pos.length)return;tickBusy=true;try{co
   const bars=a.map(x=>({c:x,dur:6e4,done:x.t+6e4<=now}));if(a.length&&k!=S.key)last[k]=a[a.length-1].c;
   for(const p of ps){const d=DE.run(A,p,bars);if(d)toast(`${d.long?"Long":"Short"} ${label(k)}: ${d.reason} · ${rr(d.r)} · ${usd(d.pnl)}`)}}
  saveA()}finally{tickBusy=false;side()}}
-setInterval(demoTick,5e3);setInterval(()=>{side();BOX.req&&BOX.req()},1e3);
+if(!W)setInterval(demoTick,5e3);setInterval(()=>{side();BOX.req&&BOX.req()},1e3);
 
 // ---------- Order-Ticket + Trade-Management ----------
 const T={long:true,lim:false};
@@ -448,7 +456,7 @@ $("pos").onclick=e=>{const c=e.target.dataset.cl;if(!c)return;const p=A.pos.find
 // ---------- Chart (gleicher Funktionsumfang wie der Handy-Chart) ----------
 const LC=LightweightCharts;let ch=null,K=[],SER=[],cs=null,mk=null,stopF=null,gen=0,pend=null,drag=null,O={},H={},LO={};
 const THEMES=[["Mitternacht","#0B111B","#020306","#26D9A3","#FF4D6D","rgba(255,255,255,.08)"],["OLED-Schwarz","#000000","#000000","#00E676","#FF1744","rgba(255,255,255,.07)"],["Neon","#0D0726","#020108","#00F0FF","#FF2BD6","rgba(179,136,255,.11)"],["Klassisch","#0B0F17","#0B0F17","#16C784","#EA3943","#1A222D"]];
-const STYLES=["Kerzen","Hohl","Heikin-Ashi","Fläche"],TH=()=>THEMES[S.look.theme]||THEMES[1];let UP="#00E676",DN="#FF1744";
+const STYLES=["Kerzen","Hohl","Heikin-Ashi","Fläche"],TH=()=>{const t=(THEMES[S.look.theme]||THEMES[1]).slice(),c=S.ui&&S.ui.col||{};if(c.cu)t[3]=c.cu;if(c.cd)t[4]=c.cd;if(c.cbg)t[1]=t[2]=c.cbg;if(c.grid)t[5]=rgba(c.grid,.5);return t};let UP="#00E676",DN="#FF1744";
 const F11="11px Roboto,Segoe UI,sans-serif",FB="bold 10px Roboto,Segoe UI,sans-serif",clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rgba=(h,a)=>{const n=parseInt(h.slice(1),16);return`rgba(${n>>16&255},${n>>8&255},${n&255},${a})`};
 const vol=v=>v>=1e9?n2(v/1e9,1)+" Mrd":v>=1e6?n2(v/1e6,1)+" Mio":v>=1e3?n2(v/1e3,0)+"k":n2(v,0);
@@ -812,12 +820,12 @@ function build(){const vr=ch&&K.length?ch.timeScale().getVisibleLogicalRange():n
  const lo={priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false},line=(f,col,pane=0,w=1.4)=>{const s=ch.addSeries(LC.LineSeries,{...lo,color:col,lineWidth:w},pane);SER.push({f,s});return s};
  const lv=(s,a)=>a.forEach(v=>s.createPriceLine({price:v,color:"rgba(127,140,155,.45)",lineWidth:1,lineStyle:2,axisLabelVisible:false}));
  if(S.ind.vol){const s=ch.addSeries(LC.HistogramSeries,{priceScaleId:"v",priceFormat:{type:"volume"},lastValueVisible:false,priceLineVisible:false});ch.priceScale("v").applyOptions({scaleMargins:{top:.82,bottom:0}});SER.push({f:(o,K,i)=>({value:K[i].v,color:K[i].c>=K[i].o?rgba(UP,.3):rgba(DN,.3)}),s,raw:1})}
- if(S.ind.ema){line(o=>o.e20,"#FFD54F");line(o=>o.e50,"#B388FF")}if(S.ind.sma){line(o=>o.s50,"#4FC3F7");line(o=>o.s200,"#FF8A65")}
- if(S.ind.bb){line(o=>o.bb&&o.bb[1],"rgba(144,202,249,.7)",0,1);line(o=>o.bb&&o.bb[0],"rgba(144,202,249,.4)",0,1);line(o=>o.bb&&o.bb[2],"rgba(144,202,249,.7)",0,1)}
+ if(S.ind.ema){line(o=>o.e20,IC("e20"));line(o=>o.e50,IC("e50"))}if(S.ind.sma){line(o=>o.s50,IC("s50"));line(o=>o.s200,IC("s200"))}
+ if(S.ind.bb){line(o=>o.bb&&o.bb[1],rgba(IC("bb"),.7),0,1);line(o=>o.bb&&o.bb[0],rgba(IC("bb"),.4),0,1);line(o=>o.bb&&o.bb[2],rgba(IC("bb"),.7),0,1)}
  if(S.ind.lor)O.lor=ch.addSeries(LC.LineSeries,{...lo,lineWidth:2});
- let p=1;if(S.ind.rsi){lv(line(o=>o.rsi,"#B388FF",p),[30,50,70]);p++}if(S.ind.stoch){lv(line(o=>o.st&&o.st[0],"#4FC3F7",p),[20,80]);line(o=>o.st&&o.st[1],"#FF8A65",p);p++}
- if(S.ind.macd){const s=ch.addSeries(LC.HistogramSeries,{priceLineVisible:false,lastValueVisible:false},p);SER.push({f:(o,K,i)=>o.macd&&({value:o.macd[2][i],color:o.macd[2][i]>=0?"rgba(34,197,94,.55)":"rgba(239,68,68,.55)"}),s,raw:1});line(o=>o.macd&&o.macd[0],"#2E9BFF",p);line(o=>o.macd&&o.macd[1],"#FF9800",p);p++}
- if(S.ind.qqe){lv(line(o=>o.q&&o.q.rm,"#FFD54F",p),[30,50,70]);line(o=>o.q&&o.q.tl,"rgba(255,255,255,.67)",p);p++}
+ let p=1;if(S.ind.rsi){lv(line(o=>o.rsi,IC("rsi"),p),[30,50,70]);p++}if(S.ind.stoch){lv(line(o=>o.st&&o.st[0],IC("stK"),p),[20,80]);line(o=>o.st&&o.st[1],IC("stD"),p);p++}
+ if(S.ind.macd){const s=ch.addSeries(LC.HistogramSeries,{priceLineVisible:false,lastValueVisible:false},p);SER.push({f:(o,K,i)=>o.macd&&({value:o.macd[2][i],color:o.macd[2][i]>=0?"rgba(34,197,94,.55)":"rgba(239,68,68,.55)"}),s,raw:1});line(o=>o.macd&&o.macd[0],IC("macd"),p);line(o=>o.macd&&o.macd[1],IC("sig"),p);p++}
+ if(S.ind.qqe){lv(line(o=>o.q&&o.q.rm,IC("qqe"),p),[30,50,70]);line(o=>o.q&&o.q.tl,"rgba(255,255,255,.67)",p);p++}
  if(S.ind.aio){const L=(c,w=1.4)=>ch.addSeries(LC.LineSeries,{...lo,color:c,lineWidth:w,autoscaleInfoProvider:()=>({priceRange:{minValue:0,maxValue:100}})},p);
   O.aio={h:ch.addSeries(LC.HistogramSeries,{...lo,base:50},p),w:L("#E5E7EB"),s:L("#F59E0B"),sp:L("#22C55E",2),fu:L("#FB923C",2)};O.aio.mk=LC.createSeriesMarkers(O.aio.s,[]);
   [[65,"rgba(239,68,68,.45)"],[35,"rgba(34,197,94,.45)"],[75,"rgba(239,68,68,.8)"],[25,"rgba(34,197,94,.8)"],[50,"rgba(127,140,155,.4)"]].forEach(([v,c])=>O.aio.w.createPriceLine({price:v,color:c,lineWidth:1,lineStyle:2,axisLabelVisible:false}));p++}
@@ -833,14 +841,14 @@ let needFit=false;
 /** Standard-Ausschnitt: letzte 160 Kerzen + Platz rechts für die Demo-Boxen (erst wenn der Chart sichtbar ist). */
 function fit(){if(!needFit||!ch||!K.length||!$("cv").clientWidth)return;needFit=false;ch.timeScale().setVisibleLogicalRange({from:Math.max(0,K.length-160),to:K.length+30})}
 function openKey(k){S.key=k;save();show("trade");load();wl()}
-function load(){const g=++gen;if(stopF)stopF();K=[];H={};LO={};sel=null;pnd=[];UNDO=[];REDO=[];dtbUi();$("nm").textContent=label(S.key);$("wm").textContent=label(S.key)+" · "+S.tf;$("px").textContent="…";$("chg").textContent="";
+function load(){const g=++gen;if(S.tabs)tabsUi();if(stopF)stopF();K=[];H={};LO={};sel=null;pnd=[];UNDO=[];REDO=[];dtbUi();$("nm").textContent=label(S.key);$("wm").textContent=label(S.key)+" · "+S.tf;$("px").textContent="…";$("chg").textContent="";
  if(!ch)build();else{cs.setData([]);SER.forEach(x=>x.s.setData([]));heavySeries()}$("tSl").value=$("tTp").value="";tUi();
  stopF=feed(S.key,S.tf,a=>{if(g!=gen)return;if(!a||!a.length){$("px").textContent="Keine Daten";toast(`✗ ${label(S.key)}: keine Kurse von ${exLabel(S.key)}`);return}K=a;last[S.key]=a[a.length-1].c;setAll();needFit=true;fit();tUi();extra()},
   k=>{if(g!=gen||!K.length)return;if(!pend)requestAnimationFrame(()=>{const p=pend;pend=null;if(p&&g==gen)upd(p)});pend=k})}
 function head(){const k=K[K.length-1];if(!k)return;$("px").textContent=fmt(k.c);const d=K.find(x=>x.t>=k.t-864e5)||K[0],c=(k.c-d.o)/d.o*100;$("chg").innerHTML=`<span class="${cls(c)}">${pct(c)}</span> <span class="m">${exLabel(S.key)}</span>`;document.title=fmt(k.c)+" · "+label(S.key)}
 function ohlc(d){const k=d?{o:d.open,h:d.high,l:d.low,c:d.close}:K[K.length-1];if(!k)return;const c=(k.c-k.o)/k.o*100;$("o_ohlc").querySelector(".t").innerHTML=`<span class="m">O ${fmt(k.o)} H ${fmt(k.h)} L ${fmt(k.l)} C ${fmt(k.c)}</span> <span class="${cls(c)}">${pct(c)}</span>`}
-function legend(){const I=S.ind,it=[];if(I.ema)it.push(["EMA 20","#FFD54F"],["EMA 50","#B388FF"]);if(I.sma)it.push(["SMA 50","#4FC3F7"],["SMA 200","#FF8A65"]);if(I.bb)it.push(["BB 20/2","#90CAF9"]);if(I.vwap)it.push(["VWAP ±1/2/3","#E8EEF4"]);
- if(I.lor)it.push(["Lorentzian ML","#00E5A0"]);if(I.qqe)it.push(["QQE (gelb) · Trail (weiß)",UP]);if(I.rsi)it.push(["RSI 14","#B388FF"]);if(I.stoch)it.push(["Stoch 14/3","#4FC3F7"]);if(I.macd)it.push(["MACD 12/26/9","#2E9BFF"]);
+function legend(){const I=S.ind,it=[];if(I.ema)it.push(["EMA 20",IC("e20")],["EMA 50",IC("e50")]);if(I.sma)it.push(["SMA 50",IC("s50")],["SMA 200",IC("s200")]);if(I.bb)it.push(["BB 20/2",IC("bb")]);if(I.vwap)it.push(["VWAP ±1/2/3","#E8EEF4"]);
+ if(I.lor)it.push(["Lorentzian ML","#00E5A0"]);if(I.qqe)it.push(["QQE (gelb) · Trail (weiß)",UP]);if(I.rsi)it.push(["RSI 14",IC("rsi")]);if(I.stoch)it.push(["Stoch 14/3",IC("stK")]);if(I.macd)it.push(["MACD 12/26/9",IC("macd")]);
  if(I.liq)it.push([`Liq-Heatmap wenig <i style="display:inline-block;width:70px;height:9px;border-radius:4px;vertical-align:middle;background:linear-gradient(90deg,${heat(.15)},${heat(.55)},${heat(1)})"></i> viel`+(H.liq?"":X.oi.length?" (rechnet …)":" (lädt Daten …)"),"#7F8C9B"]);
  if(I.book)it.push(["▮ Orderbuch live"+(X.lastBook?" · "+X.lastBook.src:" (lädt …)"),"#2EC4B6"]);if(I.sk&&H.sk){const s=H.sk;it.push([`SK ${s.w}✓ ${s.ls}✗`+(s.w+s.ls?` (${Math.round(s.w*100/(s.w+s.ls))} %)`:""),"#22C55E"])}
  if(I.liqlive)it.push(["● Long liq.","#EF4444"],["● Short liq.","#22C55E"]);if(I.sf)it.push(["Spot (blau) / Futures (orange) CVD","#38BDF8"]);if(I.aio)it.push(["AIO: Spot grün · Futures orange · Welle weiß · Signal gelb"+(H.aio?"":" (lädt …)"),"#7F8C9B"]);if(S.magnet)it.push(["🧲","#7F8C9B"]);
@@ -912,7 +920,105 @@ $("send").onclick=async()=>{const t=$("tgt").value;if(t=="pc"){$("emsg").textCon
  const p=t=="all"?"shared":"overrides/"+t,tr={layout:{t:"s",v:JSON.stringify(lay)}};if(lay.wm&&lay.wm.s)tr.wmSize={t:"i",v:lay.wm.s};if(lay.wm)tr.chWm={t:"b",v:lay.wm.on!==false};
  try{await fb(p+"/data/trading","PATCH",tr);await fb(p,"PATCH",{ts:Date.now(),dev:"pc"});$("emsg").textContent="✓ Gesendet – Geräte übernehmen es beim nächsten Abgleich (≤1 min)."}catch(e){$("emsg").textContent="⚠ Senden fehlgeschlagen."}};
 
-side();mgUi();load();demoTick();
+// ---------- DayOS Master: Tabs, Fenster, frei anpassbare Oberfläche, Import vom Handy ----------
+const IS_PC=/Electron/.test(navigator.userAgent);if(IS_PC)document.querySelector(".logo").textContent="◆ DayOS Master";
+if(!S.tabs||!S.tabs.length){S.tabs=[{key:S.key,tf:S.tf,ind:{...S.ind}}];S.tabI=0}
+// Tabs: jeder Tab = eigener Markt, Zeitrahmen und Indikator-Satz
+function tabSync(){const t=S.tabs[S.tabI];if(t){t.key=S.key;t.tf=S.tf;t.ind={...S.ind}}}
+function tabsUi(){tabSync();$("tabs").innerHTML=S.tabs.map((t,i)=>`<span class="tab${i==S.tabI?" on":""}" data-t="${i}" draggable="true" title="Klick = öffnen · Mitte/✕ = schließen · ziehen = verschieben">${label(t.key).split(" · ")[0]} <small>${t.tf}</small>${S.tabs.length>1?`<i data-x="${i}">✕</i>`:""}</span>`).join("")+
+ `<button id="tabAdd" title="Neuer Tab (Strg+T)">+</button><button id="winNew" title="Neues Fenster (Strg+N)">🗗</button>`;save()}
+function tabGo(i){if(i<0||i>=S.tabs.length)return;tabSync();S.tabI=i;const t=S.tabs[i];S.key=t.key;S.tf=t.tf;if(t.ind)S.ind={...t.ind};save();mark();tabsUi();if(ch){ch.remove();ch=null}load();wl()}
+function tabAdd(){tabSync();S.tabs.push({key:S.key,tf:S.tf,ind:{...S.ind}});tabGo(S.tabs.length-1)}
+function tabDel(i){if(S.tabs.length<2)return;S.tabs.splice(i,1);S.tabI=Math.min(S.tabI>i?S.tabI-1:S.tabI==i?Math.max(0,i-1):S.tabI,S.tabs.length-1);const t=S.tabs[S.tabI];S.key=t.key;S.tf=t.tf;if(t.ind)S.ind={...t.ind};save();mark();tabsUi();if(ch){ch.remove();ch=null}load();wl()}
+const winNew=()=>{const n=(+localStorage.dayosWinN||1)%8+1;localStorage.dayosWinN=n;window.open(location.pathname+"?w="+n,"_blank")};
+let tDrag=-1;
+$("tabs").addEventListener("click",e=>{const x=e.target.closest("[data-x]");if(x){tabDel(+x.dataset.x);return}const t=e.target.closest("[data-t]");if(t)tabGo(+t.dataset.t);
+ if(e.target.id=="tabAdd")tabAdd();if(e.target.id=="winNew")winNew()});
+$("tabs").addEventListener("auxclick",e=>{const t=e.target.closest("[data-t]");if(e.button==1&&t)tabDel(+t.dataset.t)});
+$("tabs").addEventListener("dragstart",e=>{const t=e.target.closest("[data-t]");tDrag=t?+t.dataset.t:-1});
+$("tabs").addEventListener("dragover",e=>e.preventDefault());
+$("tabs").addEventListener("drop",e=>{const t=e.target.closest("[data-t]");if(!t||tDrag<0)return;tabSync();const j=+t.dataset.t,cur=S.tabs[S.tabI],[m]=S.tabs.splice(tDrag,1);S.tabs.splice(j,0,m);S.tabI=S.tabs.indexOf(cur);tDrag=-1;tabsUi()});
+document.addEventListener("keydown",e=>{if(!e.ctrlKey||e.target.closest&&e.target.closest("input,textarea,select"))return;const k=e.key.toLowerCase();
+ if(k=="t"){show("trade");tabAdd();e.preventDefault()}else if(k=="w"&&$("trade").classList.contains("act")&&S.tabs.length>1){tabDel(S.tabI);e.preventDefault()}
+ else if(k=="n"){winNew();e.preventDefault()}else if(e.key=="Tab"&&$("trade").classList.contains("act")){tabGo((S.tabI+(e.shiftKey?S.tabs.length-1:1))%S.tabs.length);e.preventDefault()}});
+// Zweite Fenster teilen sich das Demo-Konto: nur das Hauptfenster rechnet, die anderen übernehmen den Stand
+window.addEventListener("storage",e=>{if(e.key=="dayosDemo"&&e.newValue){A=JSON.parse(e.newValue);side();BOX.req&&BOX.req()}});
+
+// Oberfläche: Bereiche ein/aus, Seiten, Breiten, Reihenfolge, Farben, Größe
+const UI0={hide:{},wlR:false,sideL:false,toolsR:false,wlW:210,sideW:310,order:["acc","ord","pos"],col:{},ic:{},zoom:100};
+S.ui=Object.assign(JSON.parse(JSON.stringify(UI0)),S.ui||{});
+const PARTS=[["tabs","Tabs"],["wl","Watchlist"],["side","Seitenleiste (Konto/Order)"],["acc","↳ Demo-Konto"],["ord","↳ Order"],["pos","↳ Positionen"],["tools","Zeichen-Werkzeuge"],["tfs","Zeitrahmen"],["inds","Indikator-Leiste"],["ls","Long/Short-Knöpfe"],["sess","Sitzungs-Anzeige"],["cd","Kerzen-Countdown"],["clk","Uhr"],["pen","✎ Chart-Knopf"]];
+const PEL={tabs:"#tabs",wl:"#wl",side:"#side",acc:'[data-p="acc"]',ord:'[data-p="ord"]',pos:'[data-p="pos"]',tools:"#tools",tfs:"#tfs",inds:"#indbar",ls:"#bL,#bS",sess:"#sess",cd:"#cd",clk:"#clk",pen:"#pen"};
+const UCOL=[["acc","Akzent","#F7931A"],["bg","Hintergrund","#000000"],["card","Kacheln","#0F141B"],["line","Linien/Rahmen","#1A222D"],["ink","Schrift","#E8EEF4"],["mut","Schrift gedämpft","#7F8C9B"],["up","Plus/Long","#00E676"],["dn","Minus/Short","#FF1744"]];
+const CCOL=[["cu","Kerze steigend",""],["cd","Kerze fallend",""],["cbg","Chart-Hintergrund",""],["grid","Gitter",""]];
+const IC0={e20:["EMA 20","#FFD54F"],e50:["EMA 50","#B388FF"],s50:["SMA 50","#4FC3F7"],s200:["SMA 200","#FF8A65"],bb:["Bollinger","#90CAF9"],rsi:["RSI","#B388FF"],stK:["Stoch %K","#4FC3F7"],stD:["Stoch %D","#FF8A65"],macd:["MACD","#2E9BFF"],sig:["MACD Signal","#FF9800"],qqe:["QQE","#FFD54F"]};
+const IC=k=>S.ui.ic[k]||IC0[k][1];
+function applyUi(){const u=S.ui,r=document.documentElement.style;UCOL.forEach(([k,,d])=>u.col[k]?r.setProperty("--"+k,u.col[k]):r.removeProperty("--"+k));
+ Object.entries(PEL).forEach(([k,s])=>document.querySelectorAll(s).forEach(e=>e.style.display=u.hide[k]?"none":""));
+ $("wl").style.order=u.wlR?3:0;$("mid").style.order=1;$("side").style.order=u.sideL?-1:2;$("wl").style.width=u.wlW+"px";$("side").style.width=u.sideW+"px";
+ $("wl").style.borderRight=u.wlR?"0":"";$("wl").style.borderLeft=u.wlR?"1px solid var(--line)":"";$("side").style.borderLeft=u.sideL?"0":"";$("side").style.borderRight=u.sideL?"1px solid var(--line)":"";
+ $("cwrap").style.flexDirection=u.toolsR?"row-reverse":"";u.order.forEach(k=>$("side").appendChild(document.querySelector(`[data-p="${k}"]`)));
+ const z=u.zoom/100;["#wl","#side","header",".bar","#tabs"].forEach(s=>document.querySelectorAll(s).forEach(e=>e.style.zoom=z==1?"":z));
+ if(typeof place=="function")setTimeout(place,0)}
+function uiSave(rebuild){save();applyUi();if(rebuild&&ch)build();uiEd()}
+const cin=(k,v,d,grp)=>`<input type="color" data-${grp}="${k}" value="${v||d||"#000000"}">`;
+function uiEd(){const u=S.ui,p=$("uied");if(!p.classList.contains("open"))return;
+ p.innerHTML=`<b>🎛 Oberfläche anpassen</b><span data-close style="float:right;cursor:pointer">✕</span>
+ <div class="m">Alles wird sofort übernommen und gespeichert.</div>
+ <h4>Bereiche ein/aus</h4>${PARTS.map(([k,n])=>`<label>${n}<input type="checkbox" data-hide="${k}" ${u.hide[k]?"":"checked"}></label>`).join("")}
+ <h4>Anordnung</h4><label>Watchlist<select data-pos="wlR"><option value="">links</option><option value="1" ${u.wlR?"selected":""}>rechts</option></select></label>
+ <label>Seitenleiste<select data-pos="sideL"><option value="">rechts</option><option value="1" ${u.sideL?"selected":""}>links</option></select></label>
+ <label>Werkzeuge<select data-pos="toolsR"><option value="">links</option><option value="1" ${u.toolsR?"selected":""}>rechts</option></select></label>
+ <label>Breite Watchlist <input type="range" min="140" max="420" data-num="wlW" value="${u.wlW}"></label><label>Breite Seitenleiste <input type="range" min="220" max="520" data-num="sideW" value="${u.sideW}"></label>
+ <label>Größe (Leisten/Panels) <input type="range" min="70" max="150" step="5" data-num="zoom" value="${u.zoom}"></label>
+ <div class="m">Seitenleiste: Panels mit ↑↓ sortieren oder direkt in der Leiste ziehen.</div>
+ ${u.order.map((k,i)=>`<div class="row"><span>${{acc:"Demo-Konto",ord:"Order",pos:"Positionen"}[k]}</span><span><button data-up="${i}">↑</button> <button data-dn="${i}">↓</button></span></div>`).join("")}
+ <h4>Farben Oberfläche</h4>${UCOL.map(([k,n,d])=>`<label>${n}${cin(k,u.col[k],d,"col")}</label>`).join("")}
+ <h4>Farben Chart</h4><div class="m">Leer = Farbwelt aus ⚙ (Chart-Einstellungen).</div>${CCOL.map(([k,n])=>`<label>${n}<span>${cin(k,u.col[k],{cu:TH()[3],cd:TH()[4],cbg:TH()[1],grid:"#1A222D"}[k],"col")} <button data-clr="${k}" title="Zurück auf Farbwelt">↺</button></span></label>`).join("")}
+ <h4>Indikator-Farben</h4>${Object.entries(IC0).map(([k,[n,d]])=>`<label>${n}${cin(k,u.ic[k],d,"ic")}</label>`).join("")}
+ <h4>Chart-Elemente</h4><button data-a="chartEd">✎ Legende / OHLC / Wasserzeichen verschieben</button>
+ <h4>Übernehmen & Sichern</h4><div class="seg" style="flex-wrap:wrap"><button data-a="phone">📲 Vom Handy importieren</button><button data-a="exp">⧉ Layout-Code kopieren</button><button data-a="imp">⤓ Layout-Code einfügen</button><button data-a="rst" class="S">Zurücksetzen</button></div>
+ <div class="m" id="uimsg"></div>`}
+$("uiB").onclick=()=>{$("uied").classList.toggle("open");uiEd()};
+$("uied").addEventListener("change",e=>{const t=e.target,d=t.dataset,u=S.ui;
+ if(d.hide){u.hide[d.hide]=!t.checked;uiSave()}else if(d.pos){u[d.pos]=!!t.value;uiSave()}else if(d.num){u[d.num]=+t.value;uiSave()}
+ else if(d.col){u.col[d.col]=t.value;uiSave(CCOL.some(c=>c[0]==d.col))}else if(d.ic){u.ic[d.ic]=t.value;uiSave(true);legend()}});
+$("uied").addEventListener("input",e=>{const d=e.target.dataset;if(d.num){S.ui[d.num]=+e.target.value;applyUi()}});
+$("uied").addEventListener("click",async e=>{const t=e.target,d=t.dataset,u=S.ui;if(t.dataset.close!=null){$("uied").classList.remove("open");return}
+ if(d.up||d.dn){const i=+(d.up||d.dn),j=d.up?i-1:i+1;if(j<0||j>=u.order.length)return;[u.order[i],u.order[j]]=[u.order[j],u.order[i]];uiSave()}
+ else if(d.clr){delete u.col[d.clr];uiSave(true)}
+ else if(d.a=="chartEd"){show("trade");$("uied").classList.remove("open");$("pen").click()}
+ else if(d.a=="exp"){const c=btoa(unescape(encodeURIComponent(JSON.stringify({ui:u,look:S.look,ind:S.ind,heat:S.heat,sk:S.sk,plan:S.plan,lay}))));try{await navigator.clipboard.writeText(c);$("uimsg").textContent="✓ Code kopiert ("+c.length+" Zeichen)."}catch(er){ask("Layout-Code (kopieren):",c,()=>{})}}
+ else if(d.a=="imp")ask("Layout-Code einfügen:","",v=>{try{const o=JSON.parse(decodeURIComponent(escape(atob(v.trim()))));["ui","look","ind","heat","sk","plan"].forEach(k=>o[k]&&(S[k]=Object.assign(S[k]||{},o[k])));if(o.lay){lay=o.lay;localStorage.dayosLay=JSON.stringify(lay)}
+  uiSave(true);mark();$("uimsg").textContent="✓ Layout übernommen."}catch(er){$("uimsg").textContent="✗ Ungültiger Code."}})
+ else if(d.a=="rst"){S.ui=JSON.parse(JSON.stringify(UI0));uiSave(true);legend()}
+ else if(d.a=="phone")phoneImport()});
+// Panels der Seitenleiste direkt ziehen
+let pDrag=null;
+$("side").addEventListener("dragstart",e=>{pDrag=e.target.closest("[data-p]")});$("side").addEventListener("dragover",e=>e.preventDefault());
+$("side").addEventListener("drop",e=>{const t=e.target.closest("[data-p]");if(!pDrag||!t||t==pDrag)return;const o=S.ui.order,a=o.indexOf(pDrag.dataset.p);o.splice(a,1);o.splice(o.indexOf(t.dataset.p)+(e.offsetY>t.offsetHeight/2?1:0),0,pDrag.dataset.p);pDrag=null;uiSave()});
+document.querySelectorAll("#side [data-p]>h3").forEach(h=>{h.parentNode.draggable=true;h.style.cursor="grab";h.title="Ziehen = Reihenfolge ändern"});
+
+// Import vom Handy: Einstellungen, die das Handy per Sync-Code teilt (Firebase shared/data/trading)
+const hex=v=>{v=+v;if(!v)return null;return"#"+((v>>>0)&0xFFFFFF).toString(16).padStart(6,"0").toUpperCase()};
+async function phoneImport(){const m=$("uimsg")||{};if(!code){m.textContent="Erst oben den Sync-Code eingeben und verbinden.";return}m.textContent="Lade vom Handy …";
+ let d;try{d=await fb("shared/data/trading")}catch(e){}if(!d){m.textContent="✗ Keine Handy-Daten gefunden. Am Handy: Einstellungen → Sync → „Alles hochladen“.";return}
+ const v=k=>d[k]&&d[k].v,has=k=>d[k]!=null;let n=0;const set=(o,k,val)=>{if(val!=null&&val!==""&&!(typeof val=="number"&&isNaN(val))){o[k]=val;n++}};
+ Object.keys(INDT).forEach(k=>has(k)&&set(S.ind,k,!!v(k)));
+ set(S.sk,"len",has("skLen")?+v("skLen"):null);set(S.sk,"tgt",has("skTgt")?+v("skTgt"):null);has("skGood")&&set(S.sk,"good",!!v("skGood"));
+ set(S.plan,"crv",has("crv")?+v("crv"):null);has("tp1")&&set(S.plan,"tp1",!!v("tp1"));
+ [["hpal","pal"],["hmin","min"],["hgain","gain"],["hwin","win"]].forEach(([a,b])=>has(a)&&set(S.heat,b,+v(a)));[["hbg","bg"],["hside","side"],["hleft","left"],["hlbl","lbl"]].forEach(([a,b])=>has(a)&&set(S.heat,b,!!v(a)));
+ ["hl10","hl25","hl50","hl100"].forEach((a,i)=>has(a)&&(S.heat.lev[i]=!!v(a),n++));has("bookMulti")&&set(S,"bookMulti",!!v("bookMulti"));has("walls")&&set(S,"walls",!!v("walls"));has("magnet")&&set(S,"magnet",!!v("magnet"));
+ has("chTheme")&&set(S.look,"theme",+v("chTheme"));has("chStyle")&&set(S.look,"style",+v("chStyle"));has("chSessBg")&&set(S.look,"sessBg",!!v("chSessBg"));has("chSessLbl")&&set(S.look,"sessLbl",!!v("chSessLbl"));
+ const ex=SHORT[v("ex")]?v("ex"):"Binance";
+ if(v("coins"))String(v("coins")).split(",").filter(Boolean).forEach(c=>{const k=ex+":"+c;if(!S.fav.includes(k)){S.fav.push(k);n++}});
+ let dn=0;Object.keys(d).filter(k=>k.startsWith("dr_")).forEach(k=>{try{const a=JSON.parse(v(k)||"[]");if(!a.length)return;const key=ex+":"+k.slice(3);
+  const cur=S.dr[key]||(S.dr[key]=[]),seen=new Set(cur.map(x=>JSON.stringify([x.type,x.pts])));
+  a.forEach(o=>{const w={type:o.type,pts:o.pts,color:hex(o.color)||dcol(o.type),levels:o.levels||"",text:o.text||"",width:o.width||0,dash:!!o.dash};if(!seen.has(JSON.stringify([w.type,w.pts]))){cur.push(w);dn++}})}catch(e){}});
+ save();mark();if(ch)build();wl();isetUi&&$("iset").classList.contains("open")&&isetUi();
+ m.textContent=`✓ Vom Handy übernommen: ${n} Einstellungen, ${dn} Zeichnungen.`;toast(m.textContent)}
+
+applyUi();tabsUi();side();mgUi();load();if(!W)demoTick();
 </script>
 </body>
 </html>

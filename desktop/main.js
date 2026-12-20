@@ -64,15 +64,25 @@ function create() {
     webPreferences: { contextIsolation: true, sandbox: true } })
   if (b.max) win.maximize()
   win.loadFile(page())
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' } })
-  win.webContents.on('will-navigate', (e, url) => { if (/^https?:/.test(url)) { e.preventDefault(); shell.openExternal(url) } })
-  win.webContents.on('before-input-event', (e, i) => {
-    if (i.type !== 'keyDown') return
-    if (i.key === 'F11') { win.setFullScreen(!win.isFullScreen()); e.preventDefault() }
-    if (i.key === 'F5') { win.loadFile(page()); e.preventDefault() }
-  })
   win.on('close', () => { try { fs.writeFileSync(winFile(), JSON.stringify({ ...win.getNormalBounds(), max: win.isMaximized() })) } catch {} })
 }
+
+// Für jedes Fenster (Hauptfenster + weitere DayOS-Fenster): Links extern öffnen, F11 Vollbild, F5 neu laden
+app.on('web-contents-created', (_, wc) => {
+  wc.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('file:')) return { action: 'allow', overrideBrowserWindowOptions: { width: 1440, height: 900, backgroundColor: '#000000', autoHideMenuBar: true, title: 'DayOS',
+      webPreferences: { contextIsolation: true, sandbox: true } } }
+    if (/^https?:/.test(url)) shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  wc.on('will-navigate', (e, url) => { if (/^https?:/.test(url)) { e.preventDefault(); shell.openExternal(url) } })
+  wc.on('before-input-event', (e, i) => {
+    const w = BrowserWindow.fromWebContents(wc)
+    if (i.type !== 'keyDown' || !w) return
+    if (i.key === 'F11') { w.setFullScreen(!w.isFullScreen()); e.preventDefault() }
+    if (i.key === 'F5') { if (w === win) win.loadFile(page()); else wc.reload(); e.preventDefault() }
+  })
+})
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {

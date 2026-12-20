@@ -1150,6 +1150,22 @@ class ChartView(ctx: Context) : View(ctx) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         lastUser = System.currentTimeMillis()
+        // 0) Demo-Box: Stop (rot), Ziel (grün) oder Limit-Einstieg hoch/runter ziehen
+        if (boxDrag == null && e.actionMasked == MotionEvent.ACTION_DOWN && tool == null && !crossDrag && e.x < plotW) {
+            val tol = dp(16f)
+            boxHandles.filter { e.x >= it.x0 - tol && e.x <= it.x1 + tol && abs(yOf(it.price) - e.y) < tol }
+                .minByOrNull { abs(yOf(it.price) - e.y) }?.let { h ->
+                    boxDrag = h; boxDragPrice = h.price; parent?.requestDisallowInterceptTouchEvent(true); invalidate(); return true
+                }
+        }
+        boxDrag?.let { h ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_MOVE -> { boxDragPrice = priceOfY(e.y.coerceIn(0f, priceH)); invalidate() }
+                MotionEvent.ACTION_UP -> { boxDrag = null; onDemoMove?.invoke(h.id, h.which, boxDragPrice); invalidate() }
+                MotionEvent.ACTION_CANCEL -> { boxDrag = null; invalidate() }
+            }
+            return true
+        }
         // 1) Fadenkreuz ziehen
         if (crossDrag) {
             when (e.actionMasked) {
@@ -1363,14 +1379,22 @@ class ChartView(ctx: Context) : View(ctx) {
 
     /** Demo-Trade als Box: grün = Einstieg→Ziel, rot = Einstieg→Stop. live = offen (läuft bis jetzt), sonst mit Ausstieg. */
     class DemoBox(val long: Boolean, val filled: Boolean, val entry: Double, val sl: Double, val tp: Double, val t0: Long,
-                  val tEnd: Long, val exit: Double, val live: Boolean, val label: String, val result: Int)
-    var demoBoxes: List<DemoBox> = emptyList(); set(v) { field = v; invalidate() }
+                  val tEnd: Long, val exit: Double, val live: Boolean, val label: String, val result: Int,
+                  val id: Long = 0, val mg: List<Triple<Double, String, Boolean>> = emptyList(), val rDist: Double = 0.0)
+    var demoBoxes: List<DemoBox> = emptyList(); set(v) { if (boxDrag == null) { field = v; invalidate() } }
+    /** Stop/Ziel/Limit einer offenen Demo-Box gezogen: (id, 0 Einstieg / 1 Stop / 2 Ziel, neuer Preis). */
+    var onDemoMove: ((Long, Int, Double) -> Unit)? = null
+    private class BoxHandle(val id: Long, val which: Int, val x0: Float, val x1: Float, val price: Double)
+    private val boxHandles = ArrayList<BoxHandle>()
+    private var boxDrag: BoxHandle? = null
+    private var boxDragPrice = 0.0
     /** Demo-Order über das „+“ am Fadenkreuz: (long, Preis). */
     var onDemoTrade: ((Boolean, Double) -> Unit)? = null
 
     private val boxTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
     private fun drawDemoBoxes(cv: Canvas) {
         val n = candles.size
+        if (!inLoupe) boxHandles.clear()
         if (n < 2 || demoBoxes.isEmpty()) return
         for (b in demoBoxes) {
             if (!b.live && b.tEnd < candles[0].t) continue
@@ -1378,16 +1402,42 @@ class ChartView(ctx: Context) : View(ctx) {
             val xb = if (b.live) min(plotW, xOfIdx(n - 1 + max(6f, visible * 0.12f))) else xOfIdx(idxOfTime(b.tEnd).coerceIn(0f, n - 1f))
             if (xb < 0 || xa > plotW) continue
             val x0 = max(xa, 0f); val x1 = max(xb, x0 + dp(24f))
-            val ye = yOf(b.entry); val ys = yOf(b.sl); val yt = yOf(b.tp)
+            val dr = boxDrag?.takeIf { it.id == b.id && b.live }
+            val pe = if (dr?.which == 0) boxDragPrice else b.entry
+            val ps = if (dr?.which == 1) boxDragPrice else b.sl
+            val pt = if (dr?.which == 2) boxDragPrice else b.tp
+            val ye = yOf(pe); val ys = yOf(ps); val yt = yOf(pt)
+            if (b.live && b.id != 0L && !inLoupe) {
+                if (!b.filled) boxHandles.add(BoxHandle(b.id, 0, x0, x1, b.entry))
+                boxHandles.add(BoxHandle(b.id, 1, x0, x1, b.sl)); boxHandles.add(BoxHandle(b.id, 2, x0, x1, b.tp))
+            }
             val a = if (b.live) 0x40 else 0x1E
             fillP.color = (a shl 24) or 0x16C784; cv.drawRect(x0, min(ye, yt), x1, max(ye, yt), fillP)
             fillP.color = (a shl 24) or 0xEA3943; cv.drawRect(x0, min(ye, ys), x1, max(ye, ys), fillP)
             // Rahmen + Einstiegslinie
-            lvlP.color = if (b.live) Ui.INK else 0x99E8EEF4.toInt(); lvlP.strokeWidth = dp(if (b.live) 1.6f else 1f)
-            cv.drawLine(x0, ye, x1, ye, lvlP)
-            lvlP.strokeWidth = dp(1f)
+            if (b.live && !b.filled) { dashP.color = Ui.ACC; path.reset(); path.moveTo(x0, ye); path.lineTo(plotW, ye); cv.drawPath(path, dashP)
+                boxTxt.textSize = sp(10f); boxTxt.color = Ui.ACC; boxTxt.textAlign = Paint.Align.RIGHT; cv.drawText("LIMIT " + Ui.price(pe), plotW - dp(4f), ye - dp(4f), boxTxt) }
+            else { lvlP.color = if (b.live) Ui.INK else 0x99E8EEF4.toInt(); lvlP.strokeWidth = dp(if (b.live) 1.6f else 1f); cv.drawLine(x0, ye, x1, ye, lvlP) }
+            lvlP.strokeWidth = dp(if (b.live) 2.5f else 1f)
             lvlP.color = 0xCC16C784.toInt(); cv.drawLine(x0, yt, x1, yt, lvlP)
             lvlP.color = 0xCCEA3943.toInt(); cv.drawLine(x0, ys, x1, ys, lvlP)
+            lvlP.strokeWidth = dp(1f)
+            if (b.live) {
+                // Griffe zum Ziehen (Mitte der Kante)
+                val gx = (x0 + x1) / 2
+                for ((y, c) in listOf(yt to 0xFF16C784.toInt(), ys to 0xFFEA3943.toInt()) + if (!b.filled) listOf(ye to Ui.ACC) else emptyList()) {
+                    fillP.color = c; cv.drawRoundRect(gx - dp(16f), y - dp(4f), gx + dp(16f), y + dp(4f), dp(4f), dp(4f), fillP)
+                }
+                // Management-Stufen (BE / Teil-TP / Full TP)
+                val rd = if (!b.filled) abs(pe - ps) else b.rDist
+                for ((r, t, done) in b.mg) {
+                    val y = yOf(if (b.long) pe + r * rd else pe - r * rd)
+                    dashP.color = if (done) 0x667F8C9B else 0xFFFFD54F.toInt(); path.reset(); path.moveTo(x0, y); path.lineTo(x1, y); cv.drawPath(path, dashP)
+                    boxTxt.textSize = sp(9.5f); boxTxt.color = if (done) Ui.MUT else 0xFFFFD54F.toInt(); boxTxt.textAlign = Paint.Align.RIGHT
+                    cv.drawText((if (done) "✓ " else "") + t, x1 - dp(4f), y - dp(3f), boxTxt)
+                }
+                boxTxt.textAlign = Paint.Align.LEFT
+            }
             // Pfeil am Einstieg
             val s = dp(7f)
             path.reset()
@@ -1411,9 +1461,9 @@ class ChartView(ctx: Context) : View(ctx) {
             cv.drawText(b.label, x0 + dp(4f), ly.coerceIn(boxTxt.textSize, priceH - dp(2f)), boxTxt)
             if (b.live) {
                 boxTxt.textSize = sp(9.5f); boxTxt.color = 0xFF16C784.toInt()
-                cv.drawText("Ziel " + Ui.price(b.tp), x0 + dp(4f), yt + (if (b.long) boxTxt.textSize + dp(2f) else -dp(3f)), boxTxt)
+                cv.drawText("Ziel " + Ui.price(pt), x0 + dp(4f), yt + (if (b.long) boxTxt.textSize + dp(2f) else -dp(3f)), boxTxt)
                 boxTxt.color = 0xFFEA3943.toInt()
-                cv.drawText("Stop " + Ui.price(b.sl), x0 + dp(4f), ys + (if (b.long) -dp(3f) else boxTxt.textSize + dp(2f)), boxTxt)
+                cv.drawText("Stop " + Ui.price(ps), x0 + dp(4f), ys + (if (b.long) -dp(3f) else boxTxt.textSize + dp(2f)), boxTxt)
             }
         }
     }

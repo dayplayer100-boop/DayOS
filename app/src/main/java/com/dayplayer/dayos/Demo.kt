@@ -56,6 +56,8 @@ object Demo {
                 DemoEngine.Pos(p.getLong("id"), p.getString("ex"), p.getString("coin"), p.getBoolean("long"), p.getDouble("margin"), p.getDouble("lev"),
                     p.getDouble("entry"), p.getDouble("sl"), p.getDouble("tp"), p.getDouble("risk"), p.getBoolean("open"), p.getLong("since")).apply {
                     checked = p.getLong("checked"); fillT = p.getLong("fillT"); fillDur = p.getLong("fillDur"); feeIn = p.getDouble("feeIn"); last = p.getDouble("last")
+                    if (p.has("rDist")) rDist = p.getDouble("rDist")
+                    realized = p.optDouble("real", 0.0); mg = mgFrom(p.optJSONArray("mg"))
                 }
             }.toMutableList()).also { acc = it; raw = s }
         } catch (e: Exception) { null }
@@ -66,9 +68,66 @@ object Demo {
         val l = JSONArray()
         for (p in a.pos) l.put(JSONObject().put("id", p.id).put("ex", p.ex).put("coin", p.coin).put("long", p.long).put("margin", p.margin).put("lev", p.lev)
             .put("entry", p.entry).put("sl", p.sl).put("tp", p.tp).put("risk", p.risk).put("open", p.open).put("since", p.since).put("checked", p.checked)
-            .put("fillT", p.fillT).put("fillDur", p.fillDur).put("feeIn", p.feeIn).put("last", p.last))
+            .put("fillT", p.fillT).put("fillDur", p.fillDur).put("feeIn", p.feeIn).put("last", p.last)
+            .put("rDist", p.rDist).put("real", p.realized).put("mg", mgTo(p.mg)))
         raw = JSONObject().put("start", a.start).put("bal", a.bal).put("taker", a.taker).put("maker", a.maker).put("pos", l).toString()
         sp(c).edit().putString("acc", raw).apply()
+    }
+
+    // ---------- Trade-Management (Breakeven / Teil-TP / Full-TP bei x R) ----------
+
+    fun mgFrom(a: JSONArray?): MutableList<DemoEngine.Mgmt> = if (a == null) ArrayList() else (0 until a.length()).map {
+        val o = a.getJSONObject(it); DemoEngine.Mgmt(o.getDouble("r"), o.getInt("k"), o.optInt("p", 50), o.optBoolean("on", true), o.optBoolean("d", false)) }.toMutableList()
+    fun mgTo(l: List<DemoEngine.Mgmt>) = JSONArray().apply { for (m in l) put(JSONObject().put("r", m.r).put("k", m.kind).put("p", m.pct).put("on", m.on).put("d", m.done)) }
+
+    /** Vorlage aus den Einstellungen; Standard: BE bei 1R, 50 % bei 2R, Rest bei 3R. */
+    fun mgTemplate(c: Context): MutableList<DemoEngine.Mgmt> =
+        sp(c).getString("mg", null)?.let { try { mgFrom(JSONArray(it)) } catch (e: Exception) { null } }
+            ?: mutableListOf(DemoEngine.Mgmt(1.0, 0), DemoEngine.Mgmt(2.0, 1, 50), DemoEngine.Mgmt(3.0, 2))
+    fun mgOn(c: Context) = sp(c).getBoolean("mgOn", true)
+    /** R-Wert der aktiven Full-TP-Regel (wird dann zum Ziel). */
+    fun mgFull(c: Context): Double? = if (!mgOn(c)) null else mgTemplate(c).filter { it.on && it.kind == 2 }.minOfOrNull { it.r }
+
+    /** Regeln bearbeiten: an/aus, R-Wert, Art, Anteil; hinzufügen/entfernen. */
+    fun mgEditor(a: Activity, changed: () -> Unit) {
+        val l = mgTemplate(a)
+        fun store() { sp(a).edit().putString("mg", mgTo(l.sortedBy { it.r }).toString()).apply(); changed() }
+        Sheet.open(a, "Trade-Management", widthDp = 400, solid = true) { p, _ ->
+            fun build() {
+                p.removeAllViews()
+                Sheet.toggle(p, "Management aktiv", "gilt für neue Demo-Orders", mgOn(a)) { on -> sp(a).edit().putBoolean("mgOn", on).apply(); changed() }
+                Sheet.note(p, "Stufen in R (1R = Abstand Einstieg → Stop). Beispiel: 1R Breakeven, 2R Teil-TP 50 %, 3R Full TP.")
+                for (m in l.sortedBy { it.r }) {
+                    val c = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; background = Ui.bg(0x33000000, a.dpf(12f), Ui.LINE); setPadding(a.dp(10), a.dp(6), a.dp(10), a.dp(8)) }
+                    Sheet.toggle(c, m.label(), null, m.on) { on -> m.on = on; store() }
+                    Sheet.chips(c, listOf("Breakeven", "Teil-TP", "Full TP"), m.kind) { i -> m.kind = i; store(); build() }
+                    val rf = field(a, c, "bei R", plain(m.r)); onText(rf) { num(rf.text.toString())?.takeIf { it > 0 }?.let { m.r = it; store() } }
+                    if (m.kind == 1) { val pf = field(a, c, "Anteil schließen (%)", m.pct.toString()); onText(pf) { num(pf.text.toString())?.let { m.pct = it.toInt().coerceIn(1, 99); store() } } }
+                    Sheet.button(c, "🗑 Stufe entfernen") { l.remove(m); store(); build() }
+                    p.addView(c, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = a.dp(8) })
+                }
+                Sheet.button(p, "＋ Stufe hinzufügen") { l.add(DemoEngine.Mgmt((l.maxOfOrNull { it.r } ?: 0.0) + 1, 1, 50)); store(); build() }
+            }
+            build()
+        }
+    }
+
+    /** Stop, Ziel oder (bei wartendem Limit) Einstieg im Chart verschoben. which: 0 Einstieg, 1 Stop, 2 Ziel. null = ok, sonst Grund. */
+    fun move(c: Context, id: Long, which: Int, v: Double, price: Double): String? {
+        val ac = acc(c) ?: return "Kein Demo-Konto"
+        val x = ac.pos.firstOrNull { it.id == id } ?: return "Position nicht mehr offen"
+        if (which == 0 && x.open) return "Einstieg ist schon ausgeführt"
+        val E = if (which == 0) v else x.entry; val S = if (which == 1) v else x.sl; val T = if (which == 2) v else x.tp
+        val err = DemoEngine.check(x.long, E, x.lev, if (x.open) price else E, S, T)
+        if (err != null) return err
+        if (!x.open && which == 0 && (if (x.long) E >= price else E <= price)) return "Limit muss " + (if (x.long) "unter" else "über") + " dem Kurs liegen"
+        val worse = which == 1 && (if (x.long) S < x.sl else S > x.sl)
+        x.entry = E; x.sl = S; x.tp = T
+        if (!x.open) { x.rDist = abs(E - S); x.risk = x.rDist / E * x.margin * x.lev; x.last = E }
+        else if (x.ex != "CME") { x.since = System.currentTimeMillis(); x.fillT = -1L }
+        save(c, ac)
+        Journal.update(c, id) { it.entry = E; it.sl = S; it.tp = T; if (x.open && worse) it.tags.add("SL verschoben") }
+        return null
     }
 
     // ---------- Kurse ----------
@@ -164,12 +223,14 @@ object Demo {
                 // Limit auf der falschen Seite würde sofort ausgeführt → wie Markt behandeln
                 val wait = limit != null && (if (long) limit < px else limit > px)
                 val entry = if (wait) limit!! else px
-                val tp = tp0 ?: (entry + (entry - sl) * 3)
+                val full = mgFull(c)
+                val tp = tp0 ?: (entry + (entry - sl) * (full ?: 3.0))
                 val err = DemoEngine.check(long, entry, lev, entry, sl, tp)
                 if (err != null) { done(err); return@post }
                 if (margin + margin * lev * a.taker / 100 > a.free) { done("Nicht genug frei: ${money(a.free)}"); return@post }
                 val risk = abs(entry - sl) / entry * margin * lev
                 val p = DemoEngine.Pos(now, ex, coin, long, margin, lev, entry, sl, tp, risk, false, if (ex == "CME") k.t + 60_000 else now)
+                if (mgOn(c)) p.mg = mgTemplate(c).filter { it.on }.map { DemoEngine.Mgmt(it.r, it.kind, it.pct) }.toMutableList()
                 val eq = a.equity { it.last }
                 a.pos.add(p)
                 if (!wait) DemoEngine.fill(a, p, false)
@@ -297,7 +358,7 @@ object Demo {
             fun entry() = if (isLimit) num(ent.text.toString()) ?: Double.NaN else price
             calc = {
                 val E = entry(); val S = num(sl.text.toString()) ?: Double.NaN; val M = num(mar.text.toString()) ?: Double.NaN
-                if (!own && !E.isNaN() && !S.isNaN()) { auto = true; tp.setText(plain(max(0.0, E + (E - S) * 3))); auto = false }
+                if (!own && !E.isNaN() && !S.isNaN()) { auto = true; tp.setText(plain(max(0.0, E + (E - S) * (mgFull(a) ?: 3.0)))); auto = false }
                 val T = num(tp.text.toString()) ?: Double.NaN
                 val err = if (M.isNaN() || M <= 0) "Einsatz eintragen" else DemoEngine.check(long, E, lev.toDouble(), E, S, T)
                 if (err != null) { res.text = "⚠ $err"; res.setTextColor(Ui.ACC) } else {
@@ -318,6 +379,10 @@ object Demo {
             onText(tp) { if (!auto) { own = true; calc() } }
             for (f in listOf(ent, mar, sl)) onText(f) { calc() }
             calc()
+            val mgTv = tv(a, 13f, Ui.MUT, "").apply { setPadding(a.dp(10), a.dp(8), a.dp(10), a.dp(8)); background = Ui.bg(0x33000000, a.dpf(12f), Ui.LINE) }
+            fun mgText() { mgTv.text = "⚙ Management: " + if (!mgOn(a)) "aus" else mgTemplate(a).filter { it.on }.sortedBy { it.r }.joinToString(" · ") { it.label() }.ifEmpty { "keine Stufe" } }
+            mgText(); mgTv.setOnClickListener { mgEditor(a) { mgText(); calc() } }
+            p.addView(mgTv, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = a.dp(6) })
             Sheet.toggle(p, "Setup passt zu meinen Regeln", "ehrlich antworten – die Analyse vergleicht das später", false) { ok = it }
             var sending = false
             Sheet.button(p, if (long) "▲ Long eröffnen (Demo)" else "▼ Short eröffnen (Demo)", true) {

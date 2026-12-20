@@ -299,6 +299,13 @@ class TradingActivity : Activity() {
         buildReplayBar(frame)
         chart.onSignal = { k, key, t -> signal(k, key, t) }
         chart.onDemoTrade = { long, price -> demoAtPrice(long, price) }
+        chart.onDemoMove = { id, which, v ->
+            val p = Demo.acc(this)?.pos?.firstOrNull { it.id == id }
+            val err = if (p == null) "Position nicht mehr offen" else Demo.move(this, id, which, v, demoPrice(p))
+            if (err != null) Toast.makeText(this, "✗ $err", Toast.LENGTH_SHORT).show()
+            else Toast.makeText(this, (when (which) { 0 -> "Limit"; 1 -> "Stop"; else -> "Ziel" }) + " → " + Ui.price(v), Toast.LENGTH_SHORT).show()
+            demoAt = 0L; updDemo()
+        }
         panel.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(4) })
         if (demo) buildDemoBar()
         loadDrawings()
@@ -1548,11 +1555,12 @@ class TradingActivity : Activity() {
         demoTv?.setTextColor(if (a.pos.none { it.open }) Ui.INK else if (open >= 0) Ui.UP else Ui.DN)
         demoPosTv?.text = "Offen ${a.pos.size}"
         chart.demoBoxes = if (replayOn) emptyList() else closedDemo() + a.pos.filter { it.coin == sel && it.ex == ex }.map { p ->
-            val pnl = p.pnl(demoPrice(p)); val r = if (p.risk > 0) pnl / p.risk else 0.0
+            val pnl = p.pnl(demoPrice(p)) + p.realized; val r = if (p.risk > 0) pnl / p.risk else 0.0
             ChartView.DemoBox(p.long, p.open, p.entry, p.sl, p.tp, if (p.open) p.filledAt else p.since, 0L, 0.0, true,
                 (if (p.long) "▲ LONG " else "▼ SHORT ") + "${p.lev.toInt()}x · " +
                     (if (p.open) Demo.money(pnl, true) + String.format(java.util.Locale.GERMANY, " · %+.2f R", r) else "Limit wartet " + Ui.price(p.entry)),
-                if (!p.open) 0 else if (pnl >= 0) 1 else -1)
+                if (!p.open) 0 else if (pnl >= 0) 1 else -1,
+                p.id, p.mg.filter { it.on && !(it.kind == 2 && kotlin.math.abs(p.lvl(it.r) - p.tp) < p.rDist * 0.01) }.map { Triple(it.r, it.label(), it.done) }, p.rDist)
         }
     }
 

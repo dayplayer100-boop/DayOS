@@ -8,11 +8,23 @@ import kotlin.math.min
 /** Demo-Konto: reine Rechenlogik (ohne Android, dadurch einzeln testbar). Kein Kontakt zu einer Börse außer Kursen lesen. */
 object DemoEngine {
     /** Demo-Position oder wartende Limit-Order (open = false). risk = Verlust bei SL in $ ohne Gebühren = 1R. */
-    class Pos(val id: Long, val ex: String, val coin: String, val long: Boolean, val margin: Double, val lev: Double, val entry: Double,
-              var sl: Double, var tp: Double, val risk: Double, var open: Boolean, var since: Long) {
+    class Pos(val id: Long, val ex: String, val coin: String, val long: Boolean, var margin: Double, val lev: Double, var entry: Double,
+              var sl: Double, var tp: Double, var risk: Double, var open: Boolean, var since: Long) {
         var checked = since; var fillT = -1L; var fillDur = 0L; var feeIn = 0.0; var last = entry; var filledAt = since
+        /** 1R als Kursabstand (Einstieg → ursprünglicher Stop); bleibt, auch wenn der Stop später auf Breakeven geht. */
+        var rDist = Math.abs(entry - sl)
+        /** Trade-Management dieser Position (Breakeven, Teil-TP, Full-TP bei x R). */
+        var mg: MutableList<Mgmt> = ArrayList()
+        /** Bereits durch Teil-Gewinne verbuchter Gewinn (nach Gebühren). */
+        var realized = 0.0
         val qty get() = margin * lev / entry
         fun pnl(price: Double) = (if (long) price - entry else entry - price) * qty
+        fun lvl(r: Double) = if (long) entry + r * rDist else entry - r * rDist
+    }
+
+    /** Management-Regel: bei r × R → kind 0 = Stop auf Breakeven, 1 = Teil-TP (pct %), 2 = komplett schließen. */
+    class Mgmt(var r: Double, var kind: Int, var pct: Int = 50, var on: Boolean = true, var done: Boolean = false) {
+        fun label() = when (kind) { 0 -> "BE"; 1 -> "TP $pct %"; else -> "Full TP" } + " @ " + String.format(Locale.GERMANY, "%.1fR", r)
     }
 
     class Acc(var start: Double, var bal: Double, var taker: Double = 0.05, var maker: Double = 0.02, val pos: MutableList<Pos> = ArrayList()) {
@@ -27,7 +39,7 @@ object DemoEngine {
     class Done(val pos: Pos, val exit: Double, val reason: String, val pnl: Double, val t: Long) {
         val r = if (pos.risk > 0) pnl / pos.risk else 0.0
         /** Wie im Journal: 1 Gewinn, −1 Verlust, 2 Breakeven. */
-        val status = if (abs(pos.pnl(exit)) < pos.risk * 0.1) 2 else if (pnl > 0) 1 else -1
+        val status = if (abs(pnl) < pos.risk * 0.1) 2 else if (pnl > 0) 1 else -1
     }
 
     /** Grobe Liquidation (isolierte Margin, 0,5 % Erhaltungsmarge). */
@@ -53,7 +65,17 @@ object DemoEngine {
         val out = fee(p, exit, if (maker) a.maker else a.taker)
         a.bal = max(0.0, a.bal + gross - out)
         a.pos.remove(p)
-        return Done(p, exit, reason, gross - p.feeIn - out, t)
+        return Done(p, exit, reason, gross - p.feeIn - out + p.realized, t)
+    }
+
+    /** Teil der Position zum Preis schließen (pct %), Gewinn sofort aufs Konto. */
+    fun partial(a: Acc, p: Pos, price: Double, pct: Int) {
+        val f = (pct.coerceIn(1, 99)) / 100.0
+        val gross = p.pnl(price) * f
+        val out = fee(p, price, a.maker) * f
+        a.bal = max(0.0, a.bal + gross - out)
+        p.realized += gross - out
+        p.margin *= (1 - f)
     }
 
     /**
@@ -82,7 +104,19 @@ object DemoEngine {
             val hitTp = if (p.long) hi >= p.tp else lo <= p.tp
             if (hitSl) {
                 val gap = !part && !inFill
-                return close(a, p, if (!gap) p.sl else if (p.long) min(p.sl, c.o) else max(p.sl, c.o), false, "Stop-Loss", c.t)
+                val be = abs(p.sl - p.entry) < p.rDist * 0.01
+                return close(a, p, if (!gap) p.sl else if (p.long) min(p.sl, c.o) else max(p.sl, c.o), false, if (be) "Breakeven" else "Stop-Loss", c.t)
+            }
+            // Trade-Management: Stufen in R der Reihe nach (vorsichtig: erst nach der Stop-Prüfung dieser Kerze)
+            for (m in p.mg.filter { it.on && !it.done }.sortedBy { it.r }) {
+                val lv = p.lvl(m.r)
+                if (if (p.long) hi < lv else lo > lv) break
+                m.done = true
+                when (m.kind) {
+                    0 -> if (if (p.long) p.sl < p.entry else p.sl > p.entry) p.sl = p.entry
+                    1 -> partial(a, p, lv, m.pct)
+                    else -> return close(a, p, lv, true, "Full TP " + String.format(Locale.GERMANY, "%.1fR", m.r), c.t)
+                }
             }
             if (hitTp) return close(a, p, p.tp, true, "Ziel erreicht", c.t)
             p.checked = if (b.done) c.t + b.dur else c.t

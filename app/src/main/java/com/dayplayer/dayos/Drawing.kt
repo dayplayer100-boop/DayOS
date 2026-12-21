@@ -14,9 +14,14 @@ class Drawing(val type: String, val pts: MutableList<Pair<Long, Double>>, var co
     /** Linienstärke in dp (0 = Standard) bzw. Schriftgröße-Faktor bei Text. */
     var width = 0f
     var dash = false
+    /** 🔒 fixiert: nicht verschiebbar/löschbar; beim Tippen haben bewegliche Zeichnungen Vorrang. */
+    var lock = false
+    /** Alarm: aus (off) bzw. schon ausgelöst (fired). */
+    var off = false
+    var fired = false
 
     fun toJson(): JSONObject = JSONObject().put("type", type).put("color", color).put("levels", levels)
-        .put("text", text).put("width", width.toDouble()).put("dash", dash)
+        .put("text", text).put("width", width.toDouble()).put("dash", dash).put("lock", lock).put("off", off).put("fired", fired)
         .put("pts", JSONArray().apply { pts.forEach { put(JSONArray().put(it.first).put(it.second)) } })
 
     /** Gewählte Fib-Stufen (leer = Standard). */
@@ -61,7 +66,7 @@ class Drawing(val type: String, val pts: MutableList<Pair<Long, Double>>, var co
                     val p = o.getJSONArray("pts")
                     val pts = (0 until p.length()).map { val q = p.getJSONArray(it); q.getLong(0) to q.getDouble(1) }.toMutableList()
                     out.add(Drawing(o.getString("type"), pts, o.optInt("color", 0), o.optString("levels", "")).apply {
-                        text = o.optString("text", ""); width = o.optDouble("width", 0.0).toFloat(); dash = o.optBoolean("dash", false)
+                        text = o.optString("text", ""); width = o.optDouble("width", 0.0).toFloat(); dash = o.optBoolean("dash", false); lock = o.optBoolean("lock", false); off = o.optBoolean("off", false); fired = o.optBoolean("fired", false)
                     })
                 }
             } catch (e: Exception) { }

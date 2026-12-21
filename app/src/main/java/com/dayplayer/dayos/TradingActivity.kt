@@ -100,6 +100,8 @@ class TradingActivity : Activity() {
     private var full = false
     private lateinit var headBox: LinearLayout
     private lateinit var toolCol: android.view.View
+    /** Lasche am Chart-Rand, wenn die Werkzeugleiste eingeklappt ist. */
+    private var toolTab: TextView? = null
     private lateinit var bodyRow: LinearLayout
     private lateinit var chartFrame: android.view.View
     private lateinit var magBtn: TextView
@@ -150,23 +152,38 @@ class TradingActivity : Activity() {
             setOnClickListener { if (Api.isCme(ex)) Cme.sheet(this@TradingActivity, sel) }
         }
         chgTv = label(if (narrow) 12f else 15f, Ui.INK, true)
+        val portraitPhone = narrow && resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        portrait = portraitPhone
         head.addView(home); head.addView(dot); head.addView(symTv)
         head.addView(exBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(6) })
-        head.addView(priceTv); head.addView(chgTv)
-        head.addView(TextView(this), LinearLayout.LayoutParams(0, 1, 1f))
-        // Kopfzeile ohne Seitwärts-Scrollen: nur das Wichtigste, Rest unter „⋯ Mehr“
-        val lp = { LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) } }
-        head.addView(chip("ƒx", false) { pickIndicators() }, lp())
-        head.addView(chip("✓", false) { openCheck() }, lp())
-        head.addView(chip("★", false) { toggleFav() }, lp())
         magBtn = chip("🧲", prefs.getBoolean("magnet", true)) { toggleMagnet() }
-        head.addView(magBtn, lp())
-        head.addView(chip("✎", false) { openEdit() }, lp())
-        head.addView(chip("⋯ Mehr", false) { openMore() }, lp())
-        head.addView(chip("⛶", false) { setFull(true) })
-        val portraitPhone = narrow && resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        if (portraitPhone) headBox.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(head) })
-        else headBox.addView(head)
+        if (portraitPhone) {
+            // Handy hochkant: nichts seitlich schieben – Funktionen in einer aufklappbaren Liste (☰), Kurs in eigener Zeile
+            head.addView(TextView(this), LinearLayout.LayoutParams(0, 1, 1f))
+            lateinit var menuB: TextView
+            menuB = chip("☰ ▾", false) { headMenu(menuB) }
+            head.addView(menuB)
+            headBox.addView(head)
+            val row2 = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(3), 0, 0) }
+            priceTv.setPadding(dp(4), 0, dp(6), 0)
+            row2.addView(priceTv); row2.addView(chgTv)
+            row2.addView(TextView(this), LinearLayout.LayoutParams(0, 1, 1f))
+            sessBox = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            row2.addView(sessBox)
+            headBox.addView(row2)
+        } else {
+            head.addView(priceTv); head.addView(chgTv)
+            head.addView(TextView(this), LinearLayout.LayoutParams(0, 1, 1f))
+            val lp = { LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) } }
+            head.addView(chip("ƒx", false) { pickIndicators() }, lp())
+            head.addView(chip("✓", false) { openCheck() }, lp())
+            head.addView(chip("★", false) { toggleFav() }, lp())
+            head.addView(magBtn, lp())
+            head.addView(chip("✎", false) { openEdit() }, lp())
+            head.addView(chip("⋯ Mehr", false) { openMore() }, lp())
+            head.addView(chip("⛶", false) { setFull(true) })
+            headBox.addView(head)
+        }
         // zweite Zeile: 24h-Werte links, Zeitrahmen-Ampel rechts
         val statsRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         statsTv = label(if (narrow) 10f else 11f, Ui.MUT).apply { setPadding(dp(4), dp(2), 0, dp(2)); maxLines = 1 }
@@ -178,14 +195,19 @@ class TradingActivity : Activity() {
         statsRow.addView(ampelTv)
         headBox.addView(statsRow)
         tfRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        if (portraitPhone) headBox.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tfRow) })
-        else headBox.addView(tfRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        headBox.addView(tfRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         panel.addView(headBox)
         buildTf()
 
         // Werkzeugleiste links + Chart
         val body = LinearLayout(this)
         val tcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        // « einklappen (wieder öffnen über die Lasche » am Chart-Rand)
+        tcol.addView(label(if (narrow) 13f else 16f, Ui.MUT, true).apply {
+            text = if (prefs.getInt("tpTools", 0) == 1) "»" else "«"; gravity = Gravity.CENTER; setPadding(0, dp(3), 0, dp(3))
+            background = Ui.bg(0x22000000, dpf(8f)); setOnClickListener { toggleTools() }
+            setOnLongClickListener { Toast.makeText(this@TradingActivity, "Werkzeugleiste einklappen", Toast.LENGTH_SHORT).show(); true }
+        }, LinearLayout.LayoutParams(dp(toolW), WRAP_CONTENT).apply { bottomMargin = dp(4) })
         for ((key, sym, name) in toolDefs) {
             val v = label(if (sym.length > 2) (if (narrow) 10f else 12f) else (if (narrow) 13f else 17f), Ui.INK, true).apply {
                 text = sym; gravity = Gravity.CENTER
@@ -293,8 +315,16 @@ class TradingActivity : Activity() {
             // immer sichtbar; ausgegraut, wenn es nichts zurückzunehmen bzw. zu wiederholen gibt
             undoB.alpha = if (u) 1f else 0.35f; redoB.alpha = if (r) 1f else 0.35f
         }
+        toolTab = label(16f, Ui.INK, true).apply {
+            text = "»"; gravity = Gravity.CENTER
+            background = Ui.bg(Sheet.GLASS, dpf(10f), Ui.LINE); setPadding(dp(6), dp(14), dp(6), dp(14))
+            setOnClickListener { toggleTools() }
+            setOnLongClickListener { Toast.makeText(this@TradingActivity, "Werkzeugleiste öffnen", Toast.LENGTH_SHORT).show(); true }
+        }
+        frame.addView(toolTab, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.TOP or Gravity.START; topMargin = dp(56) })
         body.addView(frame, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         bodyRow = body; chartFrame = frame
+        tabUi()
         buildReplayBar(frame)
         chart.onSignal = { k, key, t -> signal(k, key, t) }
         chart.onDemoTrade = { long, price -> demoAtPrice(long, price) }
@@ -363,6 +393,7 @@ class TradingActivity : Activity() {
         }
         panel.removeView(headBox)
         if (headBottom) panel.addView(headBox) else panel.addView(headBox, 0)
+        tabUi()
         (bodyRow.layoutParams as? LinearLayout.LayoutParams)?.let { it.topMargin = if (headBottom) 0 else dp(4); it.bottomMargin = if (headBottom) dp(4) else 0 }
     }
 
@@ -385,6 +416,7 @@ class TradingActivity : Activity() {
         val vis = if (on) android.view.View.GONE else android.view.View.VISIBLE
         headBox.visibility = vis
         toolCol.visibility = if (prefs.getBoolean(if (on) "fsTools" else "showTools", true)) android.view.View.VISIBLE else android.view.View.GONE
+        tabUi()
         val content = findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as? android.view.ViewGroup
         content?.getChildAt(0)?.visibility = vis    // DayOS-Leiste oben
         panel.findViewWithTag<android.view.View>("exitFs")?.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
@@ -392,6 +424,57 @@ class TradingActivity : Activity() {
         window.decorView.systemUiVisibility = if (on) (android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
             or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE) else
             (android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+    }
+
+    /** ⏰ Alarm-Liste aller Coins: an/aus, antippen = Coin öffnen und Alarm auswählen, löschen. */
+    private fun openAlarms() {
+        Sheet.open(this, "⏰ Alarme", side = false, widthDp = 420) { p, dlg ->
+            fun fill() {
+                p.removeAllViews()
+                val keys = prefs.all.keys.filter { it.startsWith("dr_") }.sorted()
+                var n = 0
+                for (k in keys) {
+                    val c = k.removePrefix("dr_")
+                    val list = if (c == sel) chart.drawings else Drawing.listFromJson(prefs.getString(k, null))
+                    for (d in list.filter { it.type == "alarm" && it.pts.isNotEmpty() }) {
+                        n++
+                        val st = if (d.off) "aus" else if (d.fired) "ausgelöst ✓" else "aktiv"
+                        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(6), dp(6), dp(6)); background = Ui.bg(0x22000000, dpf(10f)) }
+                        row.addView(label(15f, Ui.INK).apply {
+                            text = "$c · ${Ui.price(d.pts[0].second)}  "; append(st)
+                            setTextColor(if (d.off) Ui.MUT else Ui.INK)
+                            setOnClickListener { dlg.dismiss(); if (c != sel) select(c); main.postDelayed({ chart.selectDrawing(chart.drawings.firstOrNull { it.type == "alarm" && it.pts[0].second == d.pts[0].second }) }, 600) }
+                        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                        fun save() { if (c == sel) { saveDrawings(); chart.invalidate() } else prefs.edit().putString(k, Drawing.listToJson(list)).apply() }
+                        row.addView(label(17f, Ui.INK, true).apply {
+                            text = if (d.off || d.fired) "▶" else "⏸"; setPadding(dp(12), dp(6), dp(12), dp(6))
+                            setOnClickListener { if (d.off || d.fired) { d.off = false; d.fired = false } else d.off = true; save(); fill() }
+                        })
+                        row.addView(label(17f, Ui.DN, true).apply {
+                            text = "🗑"; setPadding(dp(10), dp(6), dp(10), dp(6))
+                            setOnClickListener { if (c == sel) chart.drawings.remove(d) else list.remove(d); save(); fill() }
+                        })
+                        p.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(5) })
+                    }
+                }
+                if (n == 0) Sheet.note(p, "Keine Alarme. Werkzeug ⏰ in der Leiste links, dann in den Chart tippen.")
+                Sheet.note(p, "Geprüft wird bei jedem Kurs-Update der Coins aus Chart und Watchlist. ▶ = aktivieren, ⏸ = ausschalten.")
+            }
+            fill()
+        }
+    }
+
+    /** ☰ aufklappbare Liste (Handy hochkant) statt seitlich scrollender Knopfleiste. */
+    private fun headMenu(anchor: android.view.View) {
+        val pm = android.widget.PopupMenu(this, anchor)
+        val acts = listOf<Pair<String, () -> Unit>>(
+            "ƒx  Indikatoren" to { pickIndicators() }, "✓  Pre-Trade-Check" to { openCheck() },
+            "★  Favoriten-Leiste ein/aus" to { toggleFav() }, (if (chart.magnet) "🧲  Magnet ausschalten" else "🧲  Magnet einschalten") to { toggleMagnet() },
+            "⏰  Alarme" to { openAlarms() }, "✎  Bearbeiten" to { openEdit() }, "⛶  Vollbild" to { setFull(true) },
+            "☰  Watchlist ein/aus" to { toggleWatch() }, "⋯  Mehr …" to { openMore() })
+        acts.forEachIndexed { i, (t, _) -> pm.menu.add(0, i, i, t) }
+        pm.setOnMenuItemClickListener { acts[it.itemId].second(); true }
+        pm.show()
     }
 
     private fun toggleMagnet() {
@@ -408,7 +491,7 @@ class TradingActivity : Activity() {
                 Triple("🧩", "Vorlagen") { pickTemplates() }, Triple("🎨", "Design") { pickLook() },
                 Triple("✎", "Werkzeuge ein/aus") { toggleTools() }, Triple("📒", "Journal") { startActivity(android.content.Intent(this, JournalActivity::class.java)) },
                 Triple("📰", "Termine & News") { startActivity(android.content.Intent(this, NewsActivity::class.java)) },
-                Triple("▦", "Anordnung") { pickArrangement() }
+                Triple("▦", "Anordnung") { pickArrangement() }, Triple("⏰", "Alarme") { openAlarms() }
             )
             for (row in items.chunked(3)) {
                 val r = LinearLayout(this)
@@ -428,6 +511,16 @@ class TradingActivity : Activity() {
         val on = !prefs.getBoolean(key, true)
         prefs.edit().putBoolean(key, on).apply()
         toolCol.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
+        tabUi()
+    }
+
+    /** Lasche zeigen, wenn die Leiste eingeklappt ist (im Vollbild übernimmt das die Vollbild-Leiste). */
+    private fun tabUi() {
+        val t = toolTab ?: return
+        val right = prefs.getInt("tpTools", 0) == 1
+        t.text = if (right) "«" else "»"
+        (t.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { it.gravity = Gravity.TOP or (if (right) Gravity.END else Gravity.START); t.layoutParams = it }
+        t.visibility = if (!full && toolCol.visibility != android.view.View.VISIBLE) android.view.View.VISIBLE else android.view.View.GONE
     }
 
     private fun pickExchange() {
@@ -1019,30 +1112,53 @@ class TradingActivity : Activity() {
 
     private fun favs(): List<String> = (prefs.getString("favs", null) ?: "ema,liq,sk,liqlive,fib,hline,long,short").split(",").filter { it.isNotBlank() }
 
+    /** ★ Favoriten: ein Knopf, der eine aufklappbare Liste öffnet (kein seitliches Schieben mehr). */
     private fun refreshFav() {
         if (!::favRow.isInitialized) return
         favRow.removeAllViews()
-        for (k in favs()) {
-            val ind = indDefs.firstOrNull { it.first == k }
-            val tl = toolDefs.firstOrNull { it.first == k && k.isNotEmpty() }
-            if (ind == null && tl == null) continue
-            val on = if (ind != null) prefs.getBoolean(k, indDef(k)) else chart.tool == k
-            val v = label(12.5f, if (on) Ui.BG else Ui.INK, true).apply {
-                text = ind?.second ?: tl!!.second; gravity = Gravity.CENTER
-                setPadding(dp(10), dp(6), dp(10), dp(6))
-                background = Ui.bg(if (on) Ui.ACC else 0x33000000, dpf(9f), if (on) Ui.ACC else Ui.LINE)
+        val fs = favItems()
+        val onN = fs.count { it.third }
+        lateinit var b: TextView
+        b = label(13f, Ui.INK, true).apply {
+            text = "★ Favoriten" + (if (onN > 0) " · $onN an" else "") + " ▾"; gravity = Gravity.CENTER
+            setPadding(dp(12), dp(6), dp(12), dp(6)); background = Ui.bg(0x33000000, dpf(9f), Ui.LINE)
+            setOnClickListener { favPopup(b) }
+        }
+        favRow.addView(b)
+        favRow.addView(label(14f, Ui.MUT, true).apply { text = "✕"; setPadding(dp(8), dp(4), dp(8), dp(4)); setOnClickListener { toggleFav() } })
+        favBox.visibility = if (prefs.getBoolean("favBar", true)) android.view.View.VISIBLE else android.view.View.GONE
+    }
+
+    /** (Schlüssel, Name mit Symbol, an?) aller Favoriten – Indikatoren und Werkzeuge. */
+    private fun favItems(): List<Triple<String, String, Boolean>> = favs().mapNotNull { k ->
+        val ind = indDefs.firstOrNull { it.first == k }
+        val tl = toolDefs.firstOrNull { it.first == k && k.isNotEmpty() }
+        if (ind == null && tl == null) null
+        else Triple(k, if (ind != null) ind.second + "  " + ind.third else tl!!.second + "  " + tl.third, if (ind != null) prefs.getBoolean(k, indDef(k)) else chart.tool == k)
+    }
+
+    private fun favPopup(anchor: android.view.View) {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(6), dp(6), dp(6), dp(6)) }
+        val pw = android.widget.PopupWindow(ScrollView(this).apply { addView(col) }, dp(260), WRAP_CONTENT, true)
+        fun fill() {
+            col.removeAllViews()
+            for ((k, name, on) in favItems()) col.addView(label(14f, if (on) Ui.BG else Ui.INK, on).apply {
+                text = (if (on) "✓ " else "    ") + name; maxLines = 1; setPadding(dp(10), dp(9), dp(10), dp(9))
+                background = Ui.bg(if (on) Ui.ACC else 0x22000000, dpf(8f))
                 setOnClickListener {
-                    if (ind != null) { val n = !prefs.getBoolean(k, indDef(k)); prefs.edit().putBoolean(k, n).apply(); applyInd(k, n) }
-                    else toggleTool(k)
+                    if (indDefs.any { it.first == k }) { val n = !prefs.getBoolean(k, indDef(k)); prefs.edit().putBoolean(k, n).apply(); applyInd(k, n); fill() }
+                    else { pw.dismiss(); toggleTool(k) }
                     refreshFav()
                 }
-                setOnLongClickListener { Toast.makeText(this@TradingActivity, ind?.third ?: tl!!.third, Toast.LENGTH_SHORT).show(); true }
-            }
-            favRow.addView(v, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(4) })
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(4) })
+            col.addView(label(14f, Ui.MUT, true).apply { text = "⚙  Favoriten auswählen …"; setPadding(dp(10), dp(9), dp(10), dp(9)); setOnClickListener { pw.dismiss(); editFavs() } })
         }
-        favRow.addView(label(14f, Ui.MUT, true).apply { text = "⚙"; setPadding(dp(8), dp(4), dp(6), dp(4)); setOnClickListener { editFavs() } })
-        favRow.addView(label(14f, Ui.MUT, true).apply { text = "✕"; setPadding(dp(6), dp(4), dp(8), dp(4)); setOnClickListener { toggleFav() } })
-        favBox.visibility = if (prefs.getBoolean("favBar", true)) android.view.View.VISIBLE else android.view.View.GONE
+        fill()
+        pw.setBackgroundDrawable(Ui.bg(0xF2121922.toInt(), dpf(12f), Ui.LINE))
+        pw.elevation = dpf(8f)
+        val dm = resources.displayMetrics
+        pw.showAsDropDown(anchor, 0, -dp(8), Gravity.START)
+        pw.update(anchor, dp(260), minOf(dm.heightPixels / 2, dp(48) * (favItems().size + 1) + dp(16)))
     }
 
     /** Favoriten-Leiste schnell ein-/ausblenden (★ oben oder im Vollbild). */
@@ -1089,6 +1205,9 @@ class TradingActivity : Activity() {
     }
 
     private var sessTv: TextView? = null
+    /** Handy hochkant: Platz der Sitzungs-Anzeige in der Kurszeile. */
+    private var sessBox: LinearLayout? = null
+    private var portrait = false
 
     /** Marktphase (Asien/London/NY/Wochenende) oben in der Leiste neben den Zeiteinheiten. */
     private fun updSession() {
@@ -1106,11 +1225,15 @@ class TradingActivity : Activity() {
             tfRow.addView(chip(k, k == tf) {
                 tf = k; prefs.edit().putString("tf", k).apply()
                 buildTf(); chart.clear(); needFull = true; refreshSoon()
-            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(if (narrow) 4 else 6) })
+            }, (if (portrait) LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f) else LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)).apply { rightMargin = dp(if (narrow) 4 else 6) })
         }
-        sessTv = label(if (narrow) 11f else 13f, Ui.INK).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(4), dp(10), dp(4)) }
-        tfRow.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        tfRow.addView(sessTv, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(8) })
+        sessTv = label(if (narrow) 11f else 13f, Ui.INK).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(4), dp(10), dp(4)); maxLines = 1 }
+        val sb = sessBox
+        if (sb != null) { sb.removeAllViews(); sb.addView(sessTv) }
+        else {
+            tfRow.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            tfRow.addView(sessTv, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(8) })
+        }
         updSession()
         updAmpel()
     }
@@ -1198,19 +1321,19 @@ class TradingActivity : Activity() {
         return Tick(last.c, if (ref > 0) (last.c - ref) / ref * 100 else 0.0, day.maxOf { it.h }, day.minOf { it.l }, day.sumOf { it.v })
     }
 
-    /** Alarme prüfen: Linie zwischen altem und neuem Preis gekreuzt → Ton + Meldung, Alarm wird entfernt. */
+    /** Alarme prüfen: Linie zwischen altem und neuem Preis gekreuzt → Ton + Meldung, Alarm gilt als ausgelöst (✓, in der Alarm-Liste wieder aktivierbar). */
     private fun checkAlarms(c: String, old: Tick?, now: Tick) {
         if (old == null) return
         val key = "dr_$c"
         val list = if (c == sel) chart.drawings else Drawing.listFromJson(prefs.getString(key, null))
         val hit = list.filter { d ->
-            d.type == "alarm" && d.pts.isNotEmpty() && run {
+            d.type == "alarm" && !d.off && !d.fired && d.pts.isNotEmpty() && run {
                 val lvl = d.pts[0].second
                 (old.p < lvl && now.p >= lvl) || (old.p > lvl && now.p <= lvl)
             }
         }
         if (hit.isEmpty()) return
-        list.removeAll(hit)
+        for (d in hit) d.fired = true
         prefs.edit().putString(key, Drawing.listToJson(list)).apply()
         if (c == sel) chart.invalidate()
         for (d in hit) {
@@ -1548,7 +1671,9 @@ class TradingActivity : Activity() {
         chart.demoLines = emptyList()
         if (a == null) { demoTv?.text = "🎮 Konto anlegen"; chart.demoBoxes = emptyList(); return }
         val open = a.pos.filter { it.open }.sumOf { it.pnl(demoPrice(it)) }
-        demoTv?.text = "🎮 ${Demo.money(a.bal + open)} ⚙" + (if (a.pos.any { it.open }) "\noffen ${Demo.money(open, true)}" else "")
+        val mPct = if (a.bal > 0) a.used / a.bal * 100 else 0.0
+        demoTv?.text = "🎮 ${Demo.money(a.bal + open)} ⚙" + (if (a.pos.any { it.open }) "\noffen ${Demo.money(open, true)}" else "") +
+            (if (a.used > 0) (if (a.pos.any { it.open }) " · " else "\n") + "Margin ${Demo.money(a.used)} (${String.format(java.util.Locale.GERMANY, "%.1f", mPct)} %)" else "")
         demoTv?.setTextColor(if (a.pos.none { it.open }) Ui.INK else if (open >= 0) Ui.UP else Ui.DN)
         demoPosTv?.text = "Offen ${a.pos.size}"
         chart.demoBoxes = if (replayOn) emptyList() else closedDemo() + a.pos.filter { it.coin == sel && it.ex == ex }.map { p ->

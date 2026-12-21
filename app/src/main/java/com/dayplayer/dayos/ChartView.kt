@@ -25,6 +25,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -916,9 +917,9 @@ class ChartView(ctx: Context) : View(ctx) {
             val y = yOf(p)
             dashP.color = col; path.reset(); path.moveTo(x0, y); path.lineTo(x1, y); cv.drawPath(path, dashP)
             zoneTxt.color = col or 0xFF000000.toInt(); zoneTxt.textAlign = Paint.Align.LEFT
-            val tw = zoneTxt.measureText(t)
-            fillP.color = 0xCC0B0F17.toInt(); cv.drawRect(x0 + dp(2f), y - dp(11f), x0 + dp(6f) + tw, y + dp(2f), fillP)
-            cv.drawText(t, x0 + dp(4f), y - dp(1f), zoneTxt)
+            val tw = zoneTxt.measureText(t); val ty = slotY(t, x0 + dp(4f), y - dp(1f), zoneTxt)
+            fillP.color = 0xCC0B0F17.toInt(); cv.drawRect(x0 + dp(2f), ty - dp(10f), x0 + dp(6f) + tw, ty + dp(3f), fillP)
+            cv.drawText(t, x0 + dp(4f), ty, zoneTxt)
         }
         ln(entry, 0xFFE8EEF4.toInt(), "${if (long) "LONG" else "SHORT"}-Plan ${stars(bestSc)} 1:${fmtCrv(planCrv)} · Einstieg ${Ui.price(entry)}")
         ln(sl, 0xFFEF4444.toInt(), "SL ${Ui.price(sl)} (Zone + ¼ ATR)")
@@ -1215,11 +1216,11 @@ class ChartView(ctx: Context) : View(ctx) {
                     editMode = -1; editDrag = false
                     if (e.x < plotW && tbRects.none { it.first.contains(e.x, e.y) }) {
                         val sel = selected
-                        val a = if (sel != null) anchorAt(sel, e.x, e.y) else -1
+                        val a = if (sel != null && !sel.lock) anchorAt(sel, e.x, e.y) else -1
                         if (sel != null && a >= 0) editMode = a
                         else {
                             val h = hitDrawing(e.x, e.y)
-                            if (h != null) { selected = h; editMode = -2 }
+                            if (h != null) { selected = h; editMode = if (h.lock) -1 else -2; invalidate() }
                         }
                         if (editMode != -1) {
                             editStartX = e.x; editStartY = e.y
@@ -1369,6 +1370,8 @@ class ChartView(ctx: Context) : View(ctx) {
     }
 
     fun selectedDrawing(): Drawing? = selected
+    /** Zeichnung auswählen (z. B. aus der Alarm-Liste). */
+    fun selectDrawing(d: Drawing?) { selected = d; invalidate() }
 
     /** Demo-Trading: Einstieg, Stop und Ziel der offenen Demo-Positionen (Preis, Farbe, Text). */
     var demoLines: List<Triple<Double, Int, String>> = emptyList(); set(v) { if (v != field) { field = v; invalidate() } }
@@ -1537,7 +1540,7 @@ class ChartView(ctx: Context) : View(ctx) {
             dashP.color = 0xFF60A5FA.toInt()
             path.reset(); path.moveTo(0f, y); path.lineTo(plotW, y); cv.drawPath(path, dashP)
             lblP.textAlign = Paint.Align.LEFT; lblP.color = 0xFF60A5FA.toInt()
-            cv.drawText("${pr.second} ${Ui.price(price)}", dp(4f), y - dp(3f), lblP)
+            freeText(cv, "${pr.second} ${Ui.price(price)}", dp(4f), y - dp(3f), lblP)
         }
     }
 
@@ -1567,9 +1570,10 @@ class ChartView(ctx: Context) : View(ctx) {
         return hypot(px - (ax + t * dx), py - (ay + t * dy))
     }
 
-    /** Oberste Zeichnung unter dem Finger. */
+    /** Oberste Zeichnung unter dem Finger; fixierte (🔒) nur, wenn keine bewegliche getroffen wird. */
     private fun hitDrawing(x: Float, y: Float): Drawing? {
         val tol = dp(14f)
+        var locked: Drawing? = null
         for (d in drawings.asReversed()) {
             if (d.pts.isEmpty()) continue
             val hit = when (d.type) {
@@ -1608,9 +1612,9 @@ class ChartView(ctx: Context) : View(ctx) {
                     (0 until a.size - 1).any { distSeg(x, y, a[it].x, a[it].y, a[it + 1].x, a[it + 1].y) < tol }
                 }
             }
-            if (hit) return d
+            if (hit) { if (!d.lock) return d; if (locked == null) locked = d }
         }
-        return null
+        return locked
     }
 
     /** Ankerpunkt oder ganze Zeichnung beim Ziehen verändern. */
@@ -1643,7 +1647,9 @@ class ChartView(ctx: Context) : View(ctx) {
     private fun toolbarAction(a: String) {
         val d = selected ?: return
         when (a) {
-            "del" -> { snapshot(); drawings.remove(d); selected = null; onDrawingsChanged?.invoke() }
+            "del" -> if (d.lock) android.widget.Toast.makeText(context, "🔒 Fixiert – zuerst lösen", android.widget.Toast.LENGTH_SHORT).show()
+                else { snapshot(); drawings.remove(d); selected = null; onDrawingsChanged?.invoke() }
+            "lock" -> toggleLock(d)
             "x" -> selected = null
             "color" -> {
                 val names = arrayOf("Blau", "Grün", "Rot", "Orange", "Gelb", "Lila", "Türkis", "Weiß")
@@ -1660,8 +1666,15 @@ class ChartView(ctx: Context) : View(ctx) {
         invalidate()
     }
 
+    /** Fixieren / Lösen (🔒). */
+    fun toggleLock(d: Drawing) {
+        snapshot(); d.lock = !d.lock; onDrawingsChanged?.invoke(); invalidate()
+        android.widget.Toast.makeText(context, if (d.lock) "🔒 Fixiert – nicht mehr verschiebbar" else "🔓 Gelöst", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     private fun settingsDialog(d: Drawing) {
         val opts = ArrayList<Pair<String, () -> Unit>>()
+        opts.add((if (d.lock) "🔓 Lösen (wieder verschiebbar)" else "🔒 Fixieren (nicht verschiebbar)") to { toggleLock(d) })
         when (d.type) {
             "fib", "ext" -> opts.add((if (d.type == "fib") "Fibonacci-Stufen …" else "Extension-Stufen …") to { specialSettings(d) })
             "long", "short" -> opts.add("CRV …" to { specialSettings(d) })
@@ -1683,8 +1696,15 @@ class ChartView(ctx: Context) : View(ctx) {
             })
             opts.add((if (d.dash) "Durchgezogen" else "Gestrichelt") to { snapshot(); d.dash = !d.dash; onDrawingsChanged?.invoke(); invalidate() })
         }
-        AlertDialog.Builder(context, R.style.DayDialog).setTitle("Einstellungen")
-            .setItems(opts.map { it.first }.toTypedArray()) { _, i -> opts[i].second() }.show()
+        val act = context as? android.app.Activity
+        if (act == null) { AlertDialog.Builder(context, R.style.DayDialog).setTitle("Einstellungen").setItems(opts.map { it.first }.toTypedArray()) { _, i -> opts[i].second() }.show(); return }
+        // als verschiebbares Fenster (Kopf ziehen = verschieben, ◢ = Größe)
+        Sheet.open(act, "Einstellungen", side = false, widthDp = 340) { pnl, dlg ->
+            for ((t, f) in opts) pnl.addView(android.widget.TextView(act).apply {
+                text = t; textSize = 15f; setTextColor(Ui.INK); setPadding(act.dp(12), act.dp(11), act.dp(12), act.dp(11))
+                background = Ui.bg(0x22000000, act.dpf(10f)); setOnClickListener { dlg.dismiss(); f() }
+            }, android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = act.dp(5) })
+        }
     }
 
     private fun specialSettings(d: Drawing) {
@@ -1801,6 +1821,7 @@ class ChartView(ctx: Context) : View(ctx) {
     }
 
     private fun drawAll(cv: Canvas) {
+        lblBoxes.clear()
         val W = width.toFloat()
         val H = height.toFloat()
         val n = candles.size
@@ -1865,13 +1886,15 @@ class ChartView(ctx: Context) : View(ctx) {
         }
         // Sitzungen als zarte Farbfelder (Asien blau, London grün, New York orange, Überschneidung lila)
         if (sessionBg && !compact && interval() <= 3_600_000L) {
-            var prevC = -1
+            var prevC = -1; var lblEnd = -1e9f
             for (i in i0..i1) {
                 val sc = Sessions.color(candles[i].t)
                 if (sessionLbl && elOn("sess") && sc != prevC && sc != 0) {
                     val nm = Sessions.short(candles[i].t)
                     lblP.textSize = sp(9f) * elS("sess"); lblP.textAlign = Paint.Align.LEFT; lblP.color = (0xCC shl 24) or (sc and 0xFFFFFF)
-                    cv.drawText(nm, xOfIdx(i.toFloat()) - cw / 2 + dp(2f), elY("sess", mainH, mainH - dp(6f) - lblP.textSize) + lblP.textSize, lblP)
+                    val lx = xOfIdx(i.toFloat()) - cw / 2 + dp(2f)
+                    // nur zeichnen, wenn Platz bis zur vorigen Beschriftung (sonst überlappen die Namen)
+                    if (lx > lblEnd + dp(4f)) { cv.drawText(nm, lx, elY("sess", mainH, mainH - dp(6f) - lblP.textSize) + lblP.textSize, lblP); lblEnd = lx + lblP.measureText(nm) }
                     lblP.textSize = sp(10f)
                 }
                 prevC = sc
@@ -1887,11 +1910,18 @@ class ChartView(ctx: Context) : View(ctx) {
         txtP.textAlign = Paint.Align.LEFT
         val axOn = elOn("axis"); val axX = elX("axis", W, plotW) + 6f
         txtP.textSize = sp(11f) * elS("axis")
-        for (j in 0..5) {
-            val v = mn + (mx - mn) * j / 5
-            val yy = yOf(v)
-            if (showGrid) cv.drawLine(0f, yy, plotW, yy, gridP)
-            if (axOn) cv.drawText(Ui.price(v), axX, min(priceH, max(txtP.textSize, yy + txtP.textSize / 3)), txtP)
+        // runde Preise in dichtem Abstand (ca. alle 30 dp) statt nur 6 Stufen
+        val step = niceStep((mx - mn) / max(4f, priceH / dp(30f) * elS("axis").coerceAtLeast(0.6f)))
+        if (step > 0 && step.isFinite()) {
+            var v = ceil(mn / step) * step; var guard = 0
+            while (v <= mx && guard++ < 200) {
+                val yy = yOf(v)
+                if (yy in 0f..priceH) {
+                    if (showGrid) cv.drawLine(0f, yy, plotW, yy, gridP)
+                    if (axOn && yy > txtP.textSize * 0.6f) cv.drawText(Ui.price(v), axX, yy + txtP.textSize / 3, txtP)
+                }
+                v += step
+            }
         }
         txtP.textSize = sp(11f)
         // Zeitachse
@@ -2036,7 +2066,8 @@ class ChartView(ctx: Context) : View(ctx) {
         for (d in drawings) drawDrawing(cv, d)
         for (p in pending) { dotP.color = Ui.ACC; cv.drawCircle(xOfT(p.first), yOf(p.second), dp(5f), dotP) }
         selected?.let { s ->
-            for (a in anchors(s)) {
+            if (s.lock) anchors(s).firstOrNull()?.let { a -> infoP.color = 0xFFFFD54F.toInt(); cv.drawText("🔒 fixiert", a.x + dp(8f), a.y - dp(8f), infoP); infoP.color = Ui.INK }
+            else for (a in anchors(s)) {
                 dotP.color = Ui.BG; cv.drawCircle(a.x, a.y, dp(7f), dotP)
                 dotP.color = if (s.color != 0) s.color else Ui.ACC; cv.drawCircle(a.x, a.y, dp(4.5f), dotP)
             }
@@ -2105,7 +2136,9 @@ class ChartView(ctx: Context) : View(ctx) {
         }
         if (!yAuto && !compact) {
             infoP.color = Ui.ACC; infoP.textAlign = Paint.Align.CENTER
-            cv.drawText("⟲ Auto", plotW + (W - plotW) / 2, priceH - dp(4f), infoP)
+            val aw = infoP.measureText("⟲ Auto"); val ax = plotW + (W - plotW) / 2
+            fillP.color = Ui.BG; cv.drawRoundRect(RectF(ax - aw / 2 - dp(3f), priceH - dp(4f) - infoP.textSize - dp(2f), ax + aw / 2 + dp(3f), priceH), dp(4f), dp(4f), fillP)
+            cv.drawText("⟲ Auto", ax, priceH - dp(4f), infoP)
             infoP.color = Ui.INK; infoP.textAlign = Paint.Align.LEFT
         }
 
@@ -2146,7 +2179,7 @@ class ChartView(ctx: Context) : View(ctx) {
 
         // Mini-Werkzeugleiste der ausgewählten Zeichnung
         if (selected != null && !compact && !inLoupe) {
-            val btns = listOf("🎨" to "color", "⚙" to "set", "⧉" to "copy", "🗑" to "del", "✕" to "x")
+            val btns = listOf("🎨" to "color", "⚙" to "set", (if (selected!!.lock) "🔓" else "🔒") to "lock", "⧉" to "copy", "🗑" to "del", "✕" to "x")
             val bwid = dp(40f); val bh = dp(34f)
             var x = plotW / 2 - btns.size * bwid / 2
             val y = dp(40f)
@@ -2329,7 +2362,7 @@ class ChartView(ctx: Context) : View(ctx) {
             lvlP.color = 0xFFFFD54F.toInt()
             cv.drawLine(plotW * 0.6f, yOf(pocP), plotW, yOf(pocP), lvlP)
             zoneTxt.color = 0xFFFFD54F.toInt(); zoneTxt.textAlign = Paint.Align.RIGHT
-            cv.drawText("POC", plotW - context.dpf(3f), yOf(pocP) - context.dpf(3f), zoneTxt)
+            freeText(cv, "POC", plotW - context.dpf(3f), yOf(pocP) - context.dpf(3f), zoneTxt)
         }
 
         // VWAP + Bänder
@@ -2356,7 +2389,7 @@ class ChartView(ctx: Context) : View(ctx) {
             zoneP.color = (alpha shl 24) or base
             cv.drawRect(x0, y1, plotW, y2, zoneP)
             zoneTxt.color = (0xFF shl 24) or base; zoneTxt.textAlign = Paint.Align.LEFT
-            cv.drawText((if (o.bull) "OB ▲ " else "OB ▼ ") + (if (showStars) stars(sc) + " " else "") + "($sc/5)", x0 + context.dpf(3f), y1 + zoneTxt.textSize, zoneTxt)
+            freeText(cv, (if (o.bull) "OB ▲ " else "OB ▼ ") + (if (showStars) stars(sc) + " " else "") + "($sc/5)", x0 + context.dpf(3f), y1 + zoneTxt.textSize, zoneTxt)
         }
         if (showPlan && !compact && !inLoupe) drawPlan(cv, hvn)
 
@@ -2368,7 +2401,7 @@ class ChartView(ctx: Context) : View(ctx) {
             path.reset(); path.moveTo(max(0f, xOfIdx(l.idx.toFloat())), y); path.lineTo(plotW, y)
             cv.drawPath(path, dashP)
             zoneTxt.color = dashP.color; zoneTxt.textAlign = Paint.Align.LEFT
-            cv.drawText(l.text, max(0f, xOfIdx(l.idx.toFloat())) + context.dpf(3f), y - context.dpf(2f), zoneTxt)
+            freeText(cv, l.text, max(0f, xOfIdx(l.idx.toFloat())) + context.dpf(3f), y - context.dpf(2f), zoneTxt)
         }
     }
 
@@ -2452,6 +2485,28 @@ class ChartView(ctx: Context) : View(ctx) {
         tagTxtP.textSize = sp(11f)
     }
 
+    // Beschriftungen im Chart ohne Überlappung (pro Zeichnen neu)
+    private val lblBoxes = ArrayList<RectF>()
+    /** Freie Textzeile suchen: bei Überlappung bis zu 2 Zeilen nach oben/unten ausweichen. Gibt die y-Grundlinie zurück (reserviert den Platz). */
+    private fun slotY(t: String, x: Float, y: Float, p: Paint): Float {
+        val w = p.measureText(t); val h = p.textSize * 1.1f
+        val l = when (p.textAlign) { Paint.Align.CENTER -> x - w / 2; Paint.Align.RIGHT -> x - w; else -> x }
+        for (dy in floatArrayOf(0f, -h, h, -2 * h, 2 * h)) {
+            val r = RectF(l - 2f, y + dy - p.textSize, l + w + 2f, y + dy + p.textSize * 0.25f)
+            if (lblBoxes.none { RectF.intersects(it, r) }) { lblBoxes.add(r); return y + dy }
+        }
+        lblBoxes.add(RectF(l, y - p.textSize, l + w, y)); return y
+    }
+    private fun freeText(cv: Canvas, t: String, x: Float, y: Float, p: Paint) = cv.drawText(t, x, slotY(t, x, y, p), p)
+
+    /** „Runde“ Schrittweite 1 / 2 / 2,5 / 5 × 10^k, mindestens raw. */
+    private fun niceStep(raw: Double): Double {
+        if (!(raw > 0) || !raw.isFinite()) return 0.0
+        val p = Math.pow(10.0, floor(log10(raw)))
+        for (m in doubleArrayOf(1.0, 2.0, 2.5, 5.0, 10.0)) if (m * p >= raw) return m * p
+        return 10 * p
+    }
+
     private fun level(cv: Canvas, x0: Float, price: Double, color: Int, label: String) {
         val y = yOf(price)
         if (y < -2 || y > priceH + 2) return
@@ -2459,7 +2514,7 @@ class ChartView(ctx: Context) : View(ctx) {
         cv.drawLine(max(0f, x0), y, plotW, y, lvlP)
         lblP.color = color
         lblP.textAlign = Paint.Align.RIGHT
-        cv.drawText("$label  ${Ui.price(price)}", plotW - dp(4f), y - dp(3f), lblP)
+        freeText(cv, "$label  ${Ui.price(price)}", plotW - dp(4f), y - dp(3f), lblP)
     }
 
     private val FIBC = mapOf(0.0 to 0xFF7F8C9B.toInt(), 0.236 to 0xFFEA3943.toInt(), 0.382 to 0xFFF7931A.toInt(), 0.5 to 0xFF16C784.toInt(),
@@ -2544,7 +2599,7 @@ class ChartView(ctx: Context) : View(ctx) {
 
             "line" -> if (d.pts.size >= 2) cv.drawLine(xOfT(d.pts[0].first), yOf(d.pts[0].second), xOfT(d.pts[1].first), yOf(d.pts[1].second), drP)
             "hline" -> level(cv, 0f, d.pts[0].second, col, "")
-            "alarm" -> level(cv, 0f, d.pts[0].second, col, "⏰ Alarm")
+            "alarm" -> level(cv, 0f, d.pts[0].second, if (d.off) Ui.MUT else col, if (d.off) "⏰ Alarm (aus)" else if (d.fired) "⏰ Alarm ✓" else "⏰ Alarm")
             "rect" -> if (d.pts.size >= 2) {
                 val r = RectF(min(xOfT(d.pts[0].first), xOfT(d.pts[1].first)), min(yOf(d.pts[0].second), yOf(d.pts[1].second)),
                     max(xOfT(d.pts[0].first), xOfT(d.pts[1].first)), max(yOf(d.pts[0].second), yOf(d.pts[1].second)))

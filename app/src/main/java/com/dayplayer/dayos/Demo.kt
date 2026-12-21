@@ -273,6 +273,35 @@ object Demo {
         return e
     }
 
+    /** Feld für Datum/Uhrzeit (TT.MM.JJJJ HH:MM). */
+    private fun tfield(a: Activity, p: LinearLayout, label: String, value: String): EditText = field(a, p, label, value, "TT.MM.JJJJ HH:MM").apply {
+        keyListener = DigitsKeyListener.getInstance("0123456789.: "); setRawInputType(InputType.TYPE_CLASS_DATETIME)
+    }
+
+    /** 📜 Vergangenen Trade eintragen. Mit Ausstieg → sofort abgeschlossen; ohne → läuft ab Einstieg weiter (sync rechnet nach). Meldet null bei Erfolg. */
+    private fun retroSave(c: Activity, ex: String, coin: String, tf: String, long: Boolean, t0: Long?, E: Double?, S: Double, T: Double, M: Double, lev: Double,
+                          hasExit: Boolean, tx: Long?, X: Double?, rules: Boolean): String? {
+        val a = acc(c) ?: return "Kein Demo-Konto"
+        val now = System.currentTimeMillis()
+        if (t0 == null) return "Einstiegszeit als TT.MM.JJJJ HH:MM eintragen"
+        if (t0 >= now) return "Einstiegszeit muss in der Vergangenheit liegen"
+        if (E == null || E <= 0) return "Einstiegspreis eintragen"
+        DemoEngine.check(long, E, lev, E, S, T)?.let { return it }
+        if (hasExit || X != null) {
+            if (tx == null || X == null || X <= 0) return "Für den Ausstieg Zeit und Preis eintragen (oder beides leer)"
+            if (tx <= t0) return "Ausstieg muss nach dem Einstieg liegen"
+            if (tx > now) return "Ausstieg darf nicht in der Zukunft liegen"
+        }
+        if (M + M * lev * a.taker / 100 > a.free) return "Nicht genug frei: ${money(a.free)}"
+        val risk = abs(E - S) / E * M * lev
+        val p = DemoEngine.Pos(now, ex, coin, long, M, lev, E, S, T, risk, false, t0)
+        if (mgOn(c)) p.mg = mgTemplate(c).filter { it.on }.map { DemoEngine.Mgmt(it.r, it.kind, it.pct) }.toMutableList()
+        a.pos.add(p); DemoEngine.fill(a, p, false); p.filledAt = t0
+        Journal.add(c, Journal.E(now, t0, coin, long, E, S, T, risk, rules, 0, linkedSetOf("Nachgetragen"), "").apply { demo = true; this.tf = tf; this.lev = lev; filled = true })
+        if (X != null && tx != null) { val d = DemoEngine.close(a, p, X, false, "Nachgetragen", tx); save(c, a); book(c, d) } else save(c, a)
+        return null
+    }
+
     private fun onText(e: EditText, f: () -> Unit) = e.addTextChangedListener(object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, af: Int) {}
         override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
@@ -344,10 +373,37 @@ object Demo {
             var calc: () -> Unit = {}
             val lim = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
             fun showLim() { lim.visibility = if (isLimit) android.view.View.VISIBLE else android.view.View.GONE }
-            Sheet.chips(p, listOf("Markt (jetzt)", "Limit-Order"), if (isLimit) 1 else 0) { i -> isLimit = i == 1; showLim(); calc() }
+            var retro = false
+            val rbox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
+            Sheet.chips(p, listOf("Markt (jetzt)", "Limit-Order", "📜 Nachtragen"), if (isLimit) 1 else 0) { i -> isLimit = i == 1; retro = i == 2; showLim(); rbox.visibility = if (retro) android.view.View.VISIBLE else android.view.View.GONE; calc() }
             p.addView(lim); showLim()
+            p.addView(rbox)
             val ent = field(a, lim, "Limit-Preis", plain(e0))
-            val mar = field(a, p, "Einsatz / Margin ($)", plain(min(s.getFloat("margin", 0f).toDouble().let { if (it > 0) it else ac.start * 0.1 }, max(0.01, ac.free * 0.95))))
+            // 📜 Trade nachtragen: Einstieg (und optional Ausstieg) in der Vergangenheit
+            val dfm = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY)
+            Sheet.note(rbox, "Vergangenen Trade eintragen. Ohne Ausstieg läuft er ab dem Einstieg weiter – Stop/Ziel werden mit echten Kerzen nachgerechnet.")
+            val rT = tfield(a, rbox, "Einstieg Zeit", dfm.format(java.util.Date(System.currentTimeMillis() - 3_600_000L)))
+            val rE = field(a, rbox, "Einstieg Preis", plain(e0))
+            val rXT = tfield(a, rbox, "Ausstieg Zeit (optional)", "")
+            val rX = field(a, rbox, "Ausstieg Preis (optional)", "")
+            fun pt(e: EditText): Long? = try { dfm.parse(e.text.toString().trim())?.time } catch (x: Exception) { null }
+            Sheet.button(rbox, "⟳ Kurs zur Einstiegszeit holen") {
+                val t0 = pt(rT) ?: run { toast(a, "Zeit als TT.MM.JJJJ HH:MM eintragen"); return@button }
+                io.execute {
+                    val k = try {
+                        if (ex == "Binance" || ex == "Binance Futures" || ex == "TradFi") binance(ex != "Binance", coin, t0).firstOrNull()
+                        else Api.klinesEx(ex, coin, "1m", 1000).lastOrNull { it.t <= t0 }?.takeIf { t0 - it.t < 120_000 }
+                    } catch (x: Exception) { null }
+                    main.post { if (k == null) toast(a, "Kein Kurs für diese Zeit gefunden – bitte eintragen") else rE.setText(plain(k.o)) }
+                }
+            }
+            // Größe: Margin in $, Margin in % vom Konto oder Risiko in % vom Konto (bis zum Stop)
+            var mode = s.getInt("szMode", 0)
+            val modeNames = listOf("Margin $", "Margin %", "Risiko %")
+            Sheet.note(p, "Größe festlegen über")
+            lateinit var mar: EditText
+            Sheet.chips(p, modeNames, mode) { i -> mode = i; s.edit().putInt("szMode", i).apply(); mar.setText(plain(s.getFloat("szV$i", if (i == 0) 0f else if (i == 1) 10f else 1f).toDouble().let { if (i == 0 && it <= 0) ac.start * 0.1 else it })); calc() }
+            mar = field(a, p, "Wert", plain(if (mode == 0) min(s.getFloat("margin", 0f).toDouble().let { if (it > 0) it else ac.start * 0.1 }, max(0.01, ac.free * 0.95)) else s.getFloat("szV$mode", if (mode == 1) 10f else 1f).toDouble()))
             Sheet.note(p, "Hebel")
             val levs = listOf(1, 2, 3, 5, 10)
             val res = tv(a, 14.5f, Ui.INK, "").apply { setPadding(a.dp(10), a.dp(8), a.dp(10), a.dp(8)); background = Ui.bg(0x33000000, a.dpf(12f)) }
@@ -355,9 +411,15 @@ object Demo {
             val sl = field(a, p, "Stop-Loss", plain(sl0))
             val tp = field(a, p, "Ziel (Take-Profit)", plain(tp0))
             p.addView(res, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = a.dp(6); bottomMargin = a.dp(6) })
-            fun entry() = if (isLimit) num(ent.text.toString()) ?: Double.NaN else price
+            fun entry() = if (retro) num(rE.text.toString()) ?: Double.NaN else if (isLimit) num(ent.text.toString()) ?: Double.NaN else price
+            /** Margin in $ aus der gewählten Größen-Art. */
+            fun marginOf(v: Double, E: Double, S: Double): Double = when (mode) {
+                1 -> ac.bal * v / 100
+                2 -> { val d = abs(E - S) / E * lev; if (d > 0) ac.bal * v / 100 / d else Double.NaN }
+                else -> v
+            }
             calc = {
-                val E = entry(); val S = num(sl.text.toString()) ?: Double.NaN; val M = num(mar.text.toString()) ?: Double.NaN
+                val E = entry(); val S = num(sl.text.toString()) ?: Double.NaN; val M = marginOf(num(mar.text.toString()) ?: Double.NaN, E, S)
                 if (!own && !E.isNaN() && !S.isNaN()) { auto = true; tp.setText(plain(max(0.0, E + (E - S) * (mgFull(a) ?: 3.0)))); auto = false }
                 val T = num(tp.text.toString()) ?: Double.NaN
                 val err = if (M.isNaN() || M <= 0) "Einsatz eintragen" else DemoEngine.check(long, E, lev.toDouble(), E, S, T)
@@ -370,14 +432,15 @@ object Demo {
                     if (crv < 2.95) w.add("⚠ CRV unter 3:1")
                     if (eq > 0 && loss / eq > 0.02) w.add("⚠ mehr als 2 % vom Konto riskiert")
                     if (M > ac.free) w.add("⚠ mehr als frei ist (${money(ac.free)})")
-                    res.text = "Position ${money(size)} · CRV 1:${String.format(Locale.GERMANY, "%.1f", crv)}\n" +
+                    res.text = "Margin ${money(M)} · ${String.format(Locale.GERMANY, "%.2f", if (ac.bal > 0) M / ac.bal * 100 else 0.0)} % vom Konto · frei danach ${money(ac.free - M)}\n" +
+                        "Position ${money(size)} · CRV 1:${String.format(Locale.GERMANY, "%.1f", crv)}\n" +
                         "Stop: ${money(-loss, true)} (${String.format(Locale.GERMANY, "%.1f", if (eq > 0) loss / eq * 100 else 0.0)} % vom Konto)\nZiel: ${money(win, true)}   inkl. Gebühren\n" +
                         "Liquidation ca. ${Ui.price(DemoEngine.liq(E, lev.toDouble(), long))}" + (if (w.isEmpty()) "" else "\n" + w.joinToString("\n"))
                     res.setTextColor(if (w.isEmpty()) Ui.INK else Ui.ACC)
                 }
             }
             onText(tp) { if (!auto) { own = true; calc() } }
-            for (f in listOf(ent, mar, sl)) onText(f) { calc() }
+            for (f in listOf(ent, mar, sl, rE)) onText(f) { calc() }
             calc()
             val mgTv = tv(a, 13f, Ui.MUT, "").apply { setPadding(a.dp(10), a.dp(8), a.dp(10), a.dp(8)); background = Ui.bg(0x33000000, a.dpf(12f), Ui.LINE) }
             fun mgText() { mgTv.text = "⚙ Management: " + if (!mgOn(a)) "aus" else mgTemplate(a).filter { it.on }.sortedBy { it.r }.joinToString(" · ") { it.label() }.ifEmpty { "keine Stufe" } }
@@ -386,12 +449,19 @@ object Demo {
             Sheet.toggle(p, "Setup passt zu meinen Regeln", "ehrlich antworten – die Analyse vergleicht das später", false) { ok = it }
             var sending = false
             Sheet.button(p, if (long) "▲ Long eröffnen (Demo)" else "▼ Short eröffnen (Demo)", true) {
-                val S = num(sl.text.toString()); val T = num(tp.text.toString()); val M = num(mar.text.toString()); val E = num(ent.text.toString())
+                val S = num(sl.text.toString()); val T = num(tp.text.toString()); val V = num(mar.text.toString()); val E = num(ent.text.toString())
                 if (sending) return@button
+                val M = if (S == null || V == null) null else marginOf(V, entry(), S).takeIf { it.isFinite() }
                 if (S == null || T == null || M == null || M <= 0 || isLimit && E == null) { toast(a, "Felder ausfüllen"); return@button }
+                s.edit().putInt("lev", lev).putFloat("szV$mode", V!!.toFloat()).apply()
+                if (mode == 0) s.edit().putFloat("margin", M.toFloat()).apply()
+                if (retro) {
+                    val err = retroSave(a, ex, coin, tf, long, pt(rT), num(rE.text.toString()), S, T, M, lev.toDouble(), rXT.text.isNotBlank(), pt(rXT), num(rX.text.toString()), ok)
+                    if (err != null) toast(a, "✗ $err") else { d.dismiss(); toast(a, "✓ Nachgetragen · im Journal"); changed() }
+                    return@button
+                }
                 val plan = if (isLimit) E!! else price
                 sending = true
-                s.edit().putInt("lev", lev).putFloat("margin", M.toFloat()).apply()
                 order(a, ex, coin, tf, long, if (isLimit) E else null, M, lev.toDouble(), S, if (own) T else null, ok, abs(T - plan) / abs(plan - S) >= 2.95) { r ->
                     sending = false
                     if (a.isFinishing) return@order
@@ -412,7 +482,7 @@ object Demo {
                 for (x in ac.pos.toList()) {
                     val c = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; background = Ui.bg(0x33000000, a.dpf(12f), Ui.LINE); setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(10)) }
                     c.addView(tv(a, 16f, if (x.long) Ui.UP else Ui.DN, "${if (x.long) "▲ LONG" else "▼ SHORT"} ${x.coin} · ${x.lev.toInt()}x" + if (x.open) "" else " · Limit wartet", true))
-                    c.addView(tv(a, 13f, Ui.MUT, "Einstieg ${Ui.price(x.entry)} · Einsatz ${money(x.margin)}\nStop ${Ui.price(x.sl)} · Ziel ${Ui.price(x.tp)}"))
+                    c.addView(tv(a, 13f, Ui.MUT, "Einstieg ${Ui.price(x.entry)} · Margin ${money(x.margin)} (${String.format(Locale.GERMANY, "%.2f", if (ac.bal > 0) x.margin / ac.bal * 100 else 0.0)} % vom Konto)\nStop ${Ui.price(x.sl)} · Ziel ${Ui.price(x.tp)} · Risiko ${money(x.risk)}"))
                     val v = tv(a, 18f, Ui.INK, "", true); c.addView(v)
                     live.add { val g = if (x.open) x.pnl(price(x)) else 0.0
                         v.text = if (x.open) "${money(g, true)}   ${String.format(Locale.GERMANY, "%+.1f R", if (x.risk > 0) g / x.risk else 0.0)}" else "Kurs ${Ui.price(price(x))}"

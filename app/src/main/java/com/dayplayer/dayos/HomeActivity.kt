@@ -193,7 +193,7 @@ class HomeActivity : Activity() {
             date.textSize = 18f
             val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
             val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            left.addView(clock); left.addView(date)
+            left.addView(clockRow()); left.addView(date)
             head.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             btc.gravity = Gravity.END
             head.addView(btc)
@@ -205,7 +205,7 @@ class HomeActivity : Activity() {
             val narrowP = resources.configuration.smallestScreenWidthDp < 600 && !land
             val topRow = LinearLayout(this).apply { orientation = if (narrowP) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-            left.addView(clock); left.addView(date); left.addView(btc)
+            left.addView(clockRow()); left.addView(date); left.addView(btc)
             val chartH = if (big) (scrH * 0.45f).toInt() else if (land) 175 else 190
             topRow.addView(left, if (narrowP) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, if (big) 0.30f else 0.42f))
@@ -445,6 +445,15 @@ class HomeActivity : Activity() {
     private var miniAt = 0L
 
     /** BTC-Mini-Chart rechts neben der Uhr, Zeiteinheit oben wählbar. */
+    /** Runde Uhr links neben der Digitaluhr. */
+    private fun clockRow(): View {
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL or Gravity.CENTER_HORIZONTAL }
+        val sz = dp(if (resources.configuration.smallestScreenWidthDp >= 600) 96 else 72)
+        row.addView(ClockView(this), LinearLayout.LayoutParams(sz, sz).apply { rightMargin = dp(12) })
+        row.addView(clock)
+        return row
+    }
+
     private fun buildMiniChart(): View {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; background = Ui.tile(dpf(16f)); setPadding(dp(8), dp(6), dp(8), dp(6))

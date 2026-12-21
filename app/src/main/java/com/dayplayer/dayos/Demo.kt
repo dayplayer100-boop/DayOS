@@ -57,19 +57,23 @@ object Demo {
                     p.getDouble("entry"), p.getDouble("sl"), p.getDouble("tp"), p.getDouble("risk"), p.getBoolean("open"), p.getLong("since")).apply {
                     checked = p.getLong("checked"); fillT = p.getLong("fillT"); fillDur = p.getLong("fillDur"); feeIn = p.getDouble("feeIn"); last = p.getDouble("last")
                     if (p.has("rDist")) rDist = p.getDouble("rDist")
-                    realized = p.optDouble("real", 0.0); mg = mgFrom(p.optJSONArray("mg"))
+                    realized = p.optDouble("real", 0.0); mg = mgFrom(p.optJSONArray("mg")); filledAt = p.optLong("filledAt", since)
+                    val x = JSONObject(); for (k in p.keys()) if (k !in POS_KEYS) x.put(k, p.get(k)); if (x.length() > 0) extra = x
                 }
             }.toMutableList()).also { acc = it; raw = s }
         } catch (e: Exception) { null }
     }
 
+    private val POS_KEYS = setOf("id", "ex", "coin", "long", "margin", "lev", "entry", "sl", "tp", "risk", "open", "since", "checked",
+        "fillT", "fillDur", "feeIn", "last", "rDist", "real", "mg", "filledAt")
+
     private fun save(c: Context, a: DemoEngine.Acc) {
         acc = a
         val l = JSONArray()
-        for (p in a.pos) l.put(JSONObject().put("id", p.id).put("ex", p.ex).put("coin", p.coin).put("long", p.long).put("margin", p.margin).put("lev", p.lev)
+        for (p in a.pos) l.put(JSONObject(p.extra?.toString() ?: "{}").put("id", p.id).put("ex", p.ex).put("coin", p.coin).put("long", p.long).put("margin", p.margin).put("lev", p.lev)
             .put("entry", p.entry).put("sl", p.sl).put("tp", p.tp).put("risk", p.risk).put("open", p.open).put("since", p.since).put("checked", p.checked)
             .put("fillT", p.fillT).put("fillDur", p.fillDur).put("feeIn", p.feeIn).put("last", p.last)
-            .put("rDist", p.rDist).put("real", p.realized).put("mg", mgTo(p.mg)))
+            .put("rDist", p.rDist).put("real", p.realized).put("mg", mgTo(p.mg)).put("filledAt", p.filledAt))
         raw = JSONObject().put("start", a.start).put("bal", a.bal).put("taker", a.taker).put("maker", a.maker).put("pos", l).toString()
         sp(c).edit().putString("acc", raw).apply()
     }
@@ -202,6 +206,13 @@ object Demo {
     /** Ergebnis ins Journal schreiben. */
     private fun book(c: Context, d: DemoEngine.Done) {
         if (d.status == -1) sp(c).edit().putLong("lastLoss", d.t).apply()
+        // Am PC eröffnete Position: hier noch kein Journal-Eintrag → anlegen, damit das Ergebnis nicht verloren geht
+        if (Journal.load(c).none { it.id == d.pos.id }) {
+            val x = d.pos.extra; val tg = x?.optJSONArray("tags")
+            Journal.add(c, Journal.E(d.pos.id, d.pos.filledAt, d.pos.coin, d.pos.long, d.pos.entry, x?.optDouble("sl0", d.pos.sl) ?: d.pos.sl, d.pos.tp, d.pos.risk, false, 0,
+                (0 until (tg?.length() ?: 0)).map { tg!!.getString(it) }.toMutableSet(), "").apply {
+                demo = true; tf = x?.optString("tf", "") ?: ""; lev = d.pos.lev; extra = JSONObject().put("ex", d.pos.ex) })
+        }
         Journal.update(c, d.pos.id) {
             it.status = d.status; it.real = d.r; it.pnl = d.pnl; it.exit = d.exit; it.tEnd = d.t; it.reason = d.reason; it.filled = true
             if (d.reason == "Von Hand" && d.pnl > 0) it.tags.add("Zu früh raus")

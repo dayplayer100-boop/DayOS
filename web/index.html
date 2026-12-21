@@ -410,7 +410,7 @@ const DE={qty:p=>p.margin*p.lev/p.entry,pnl:(p,x)=>(p.long?x-p.entry:p.entry-x)*
  worseSl:(long,o,n)=>long?n<o:n>o,fee:(p,x,f)=>DE.qty(p)*x*f/100,
  fill(a,p,maker){p.open=true;p.feeIn=DE.fee(p,p.entry,maker?a.maker:a.taker);a.bal-=p.feeIn},
  close(a,p,exit,maker,reason,t){const gross=Math.max(DE.pnl(p,exit),-p.margin),out=DE.fee(p,exit,maker?a.maker:a.taker);a.bal=Math.max(0,a.bal+gross-out);a.pos=a.pos.filter(x=>x!==p);
-  const pnl=gross-p.feeIn-out+p.realized,d={id:p.id,key:p.key,long:p.long,entry:p.entry,sl:p.sl0,tp:p.tp,exit,reason,pnl,r:p.risk>0?pnl/p.risk:0,t0:p.filledAt,t,tf:p.tf,tags:p.tags||[]};
+  const pnl=gross-p.feeIn-out+p.realized,d={id:p.id,key:p.key,long:p.long,entry:p.entry,sl:p.sl0,tp:p.tp,exit,reason,pnl,r:p.risk>0?pnl/p.risk:0,t0:p.filledAt,t,tf:p.tf,tags:p.tags||[],risk:p.risk,lev:p.lev};
   d.status=Math.abs(pnl)<p.risk*.1?2:pnl>0?1:-1;a.closed.push(d);return d},
  partial(a,p,x,pct){const f=Math.min(99,Math.max(1,pct))/100,g=DE.pnl(p,x)*f,o=DE.fee(p,x,a.maker)*f;a.bal=Math.max(0,a.bal+g-o);p.realized+=g-o;p.margin*=1-f},
  run(a,p,bars){for(const b of bars){const c=b.c;if(c.t+b.dur<=p.since||c.t<p.checked&&c.t+b.dur<=p.checked)continue;p.last=c.c;
@@ -1454,8 +1454,24 @@ const gp=p=>p.split(".").reduce((o,k)=>o==null?o:o[k],S),spth=(p,v)=>{const a=p.
 const cv_=(t,v)=>t=="b"?!!v:t=="i"?Math.round(+v):t=="f"?+v:v;
 const argb=h=>{const n=parseInt(String(h).slice(1),16);return(0xFF000000|n)|0},hexc=v=>v?"#"+((+v>>>0)&0xFFFFFF).toString(16).padStart(6,"0").toUpperCase():null;
 const phEx=()=>{const d=HUB.doc||SYNC.doc,e=d&&d.settings["trading:ex"];return e&&SHORT[e.v]?e.v:"Binance"};
-const drOut=a=>JSON.stringify(a.map(d=>({type:d.type,color:d.color?argb(d.color):0,levels:d.levels||"",text:d.text||"",width:d.width||0,dash:!!d.dash,pts:d.pts})));
-const drIn=s=>{try{return JSON.parse(s).map(o=>({type:o.type,pts:o.pts,color:hexc(o.color)||dcol(o.type),levels:o.levels||"",text:o.text||"",width:o.width||0,dash:!!o.dash}))}catch(e){return null}};
+const drOut=a=>JSON.stringify(a.map(d=>{const o={};for(const k in d)if(k!="mv"&&k[0]!="_"&&typeof d[k]!="function")o[k]=d[k];
+ return Object.assign(o,{type:d.type,color:d.color?argb(d.color):0,levels:d.levels||"",text:d.text||"",width:d.width||0,dash:!!d.dash,lock:!!d.lock,off:!!d.off,fired:!!d.fired,pts:d.pts})}));
+const drIn=s=>{try{return JSON.parse(s).map(o=>{const d=Object.assign({},o,{color:hexc(o.color)||dcol(o.type),levels:o.levels||"",text:o.text||"",width:o.width||0,dash:!!o.dash});for(const k of["lock","off","fired"])if(!d[k])delete d[k];return d})}catch(e){return null}};
+/** Demo-Konto im Geräte-Format (Demo.kt): Positionen mit ex/coin, Management als {r,k,p,on,d}. PC-Felder (sl0, tf, tags) reisen mit. */
+const accOut=()=>JSON.stringify({start:A.start,bal:A.bal,taker:A.taker,maker:A.maker,pos:A.pos.map(p=>{const[ex,coin]=split(p.key),o={};
+ for(const k in p)if(k!="key"&&k!="realized"&&k!="mg")o[k]=p[k];
+ return Object.assign(o,{ex,coin,real:p.realized||0,filledAt:p.filledAt||p.since,mg:(p.mg||[]).map(m=>({r:m.r,k:m.kind,p:m.pct==null?50:m.pct,on:m.on!==false,d:!!m.done}))})})});
+const accIn=j=>{const o=JSON.parse(j),old=new Map(A.pos.map(p=>[p.id,p]));if(!Array.isArray(o.pos)||!(o.start>0))return null;
+ return{start:o.start,bal:o.bal,taker:o.taker,maker:o.maker,closed:A.closed,pos:o.pos.map(q=>{const p=Object.assign({},q),w=old.get(q.id)||{};delete p.ex;delete p.coin;delete p.real;
+  p.key=q.ex+":"+q.coin;p.realized=q.real||0;p.mg=(q.mg||[]).map(m=>({r:m.r,kind:m.k,pct:m.p,on:m.on,done:m.d}));
+  p.sl0=q.sl0??w.sl0??q.sl;p.tf=q.tf??w.tf??"";p.tags=q.tags??w.tags??[];p.filledAt=q.filledAt??q.since;return p})}};
+/** Abgeschlossener Demo-Trade ↔ Journal-Eintrag (Journal.kt). Felder anderer Geräte (Notiz, Regeln, Tags) bleiben erhalten. */
+const jOut=(d,base)=>{const[ex,coin]=split(d.key),b=base||{};return Object.assign({},b,{id:d.id,t:d.t0||d.t,coin,ex,long:d.long,entry:d.entry,sl:d.sl,tp:d.tp,
+ risk:d.risk??(d.r?Math.abs(d.pnl/d.r):b.risk||0),rulesOk:!!b.rulesOk,status:d.status,tags:[...new Set([...(b.tags||[]),...(d.tags||[])])],note:b.note||"",
+ demo:true,filled:true,pnl:d.pnl,exit:d.exit,tEnd:d.t,tf:d.tf||b.tf||"",lev:d.lev||b.lev||0,reason:d.reason||"",real:d.r})};
+const jIn=(e,ex)=>e&&e.demo&&[1,-1,2].includes(e.status)&&e.tEnd>0?{id:e.id,key:(e.ex||ex)+":"+e.coin,long:e.long,entry:e.entry,sl:e.sl,tp:e.tp,exit:e.exit,reason:e.reason||"",
+ pnl:e.pnl||0,r:e.real??(e.risk>0?(e.pnl||0)/e.risk:0),t0:e.t,t:e.tEnd,tf:e.tf||"",tags:e.tags||[],status:e.status,risk:e.risk,lev:e.lev}:null;
+const jDoc=()=>((HUB.ok?HUB.doc:SYNC.doc)||{journal:{items:{}}}).journal.items;
 /** Aktueller PC-Stand in Geräte-Schlüsseln. */
 function mapOut(){const o={};for(const m of SMAP){const v=gp(m.p);if(v!=null)o[m.sk]={t:m.t,v:cv_(m.t,v)}}const ex=phEx();
  for(const[k,a]of Object.entries(S.dr)){const[e,c]=split(k);if(e==ex&&/^[A-Z0-9]{1,20}$/.test(c))o["trading:dr_"+c]={t:"s",v:drOut(a)}}
@@ -1463,11 +1479,18 @@ function mapOut(){const o={};for(const m of SMAP){const v=gp(m.p);if(v!=null)o[m
  o["@desktop:web:ui"]={t:"j",v:{ui:S.ui,look:S.look,p:S.p||null,lay}};return o}
 const SYNC={sent:{},auto:localStorage.dayosAuto!="0",pend:0,doc:null};
 /** Fremde Werte übernehmen (vom Hub oder aus Firebase). */
-function fromDoc(d,full){if(!d||W)return;let n=0,ui=false;const st=d.settings||{},ex=phEx();
+function fromDoc(d,full){if(!d||W)return;let n=0,ui=false,dm=false;const st=d.settings||{},ex=phEx();
  for(const m of SMAP){const e=st[m.sk];if(!e)continue;const v=cv_(m.t,e.v);SYNC.sent[m.sk]=JSON.stringify(v);if(JSON.stringify(gp(m.p))!==JSON.stringify(v)){spth(m.p,v);n++}}
  for(const[k,e]of Object.entries(st)){if(k.startsWith("trading:dr_")){SYNC.sent[k]=JSON.stringify(e.v);const a=drIn(e.v);if(a){S.dr[ex+":"+k.slice(11)]=a;n++}}}
  if(st["trading:coins"]){const e=st["trading:coins"];SYNC.sent["trading:coins"]=JSON.stringify(e.v);const want=String(e.v||"").split(",").filter(Boolean).map(c=>ex+":"+c);
   const keep=S.fav.filter(k=>split(k)[0]!=ex||want.includes(k));want.forEach(k=>keep.includes(k)||keep.push(k));if(keep.join()!=S.fav.join()){S.fav=keep;n++}}
+ if(d.demo&&typeof d.demo.v=="string"&&(d.demo.u>(+localStorage.dayosDemoU||0)||!localStorage.dayosDemoU)){try{const a=accIn(d.demo.v);
+  if(a){A=a;localStorage.dayosDemoU=d.demo.u;localStorage.dayosDemoS=accOut();saveA();n++;dm=true}}catch(e){}}
+ const ji=(d.journal&&d.journal.items)||{},jd=(d.journal&&d.journal.del)||{};
+ for(const[id,e]of Object.entries(ji)){const c=jIn(e&&e.v,ex);if(!c)continue;SYNC.sent["j:"+id]=JSON.stringify(jOut(c,e.v));const i=A.closed.findIndex(x=>String(x.id)==id);
+  if(i<0){A.closed.push(c);n++;dm=true}else if(JSON.stringify(A.closed[i])!==JSON.stringify(Object.assign({},A.closed[i],c))){A.closed[i]=Object.assign({},A.closed[i],c);n++;dm=true}}
+ for(const id of Object.keys(jd)){const i=A.closed.findIndex(x=>String(x.id)==id);delete SYNC.sent["j:"+id];if(i>=0&&!ji[id]){A.closed.splice(i,1);n++;dm=true}}
+ if(dm){A.closed.sort((a,b)=>a.t-b.t);saveA();side();if($("jour")&&typeof journal=="function")journal()}
  const w=d.profiles&&d.profiles.desktop&&d.profiles.desktop["web:ui"];
  if(w&&w.v){SYNC.sent["@desktop:web:ui"]=JSON.stringify(w.v);const o=w.v;if(o.ui)S.ui=Object.assign(JSON.parse(JSON.stringify(UI0)),o.ui);if(o.look)S.look=Object.assign(S.look,o.look);if(o.p)S.p=o.p;if(o.lay){lay=o.lay;localStorage.dayosLay=JSON.stringify(lay)}ui=true;n++}
  if(!n)return;save();mark();wl();if(ui){applyUi();if(typeof place=="function")place()}clearTimeout(SYNC.bt);SYNC.bt=setTimeout(()=>{if(ch)build()},150)}
@@ -1475,14 +1498,19 @@ function fromDoc(d,full){if(!d||W)return;let n=0,ui=false;const st=d.settings||{
 function syncTick(force){if(W||!(HUB.ok?HUB.doc:code&&SYNC.doc))return;const o=mapOut(),p=emptyDoc(),t=Date.now();let n=0;
  for(const[k,e]of Object.entries(o)){const j=JSON.stringify(e.v);if(!force&&SYNC.sent[k]===j)continue;const E={t:e.t,v:e.v,u:t,d:PCDEV};
   if(k.startsWith("@desktop:"))p.profiles.desktop[k.slice(9)]=E;else p.settings[k]=E;n++}
+ const ac=accOut(),core=j=>(j||"").replace(/"(checked|last)":[^,}]*,?/g,"");
+ if(ac!==localStorage.dayosDemoS&&(HUB.ok||force||core(ac)!==core(localStorage.dayosDemoS)||t-(SYNC.dT||0)>15e3)){p.demo={v:ac,u:t,d:PCDEV};n++}
+ const items=jDoc(),js={};for(const c of A.closed){const id=String(c.id),v=jOut(c,items[id]&&items[id].v),j=JSON.stringify(v);js[id]=j;if(SYNC.sent["j:"+id]!==j){p.journal.items[id]={v,u:t,d:PCDEV};n++}}
+ for(const k of Object.keys(SYNC.sent))if(k.startsWith("j:")&&!js[k.slice(2)]){p.journal.del[k.slice(2)]=t;n++}
  if(!n)return;if(!SYNC.auto&&!force){SYNC.pend=n;hubUi();return}
- if(docPatch(p)){for(const[k,e]of Object.entries(o))SYNC.sent[k]=JSON.stringify(e.v);SYNC.pend=0;hubUi()}}
+ if(docPatch(p)){for(const[k,e]of Object.entries(o))SYNC.sent[k]=JSON.stringify(e.v);for(const[id,j]of Object.entries(js))SYNC.sent["j:"+id]=j;
+  for(const id of Object.keys(p.journal.del))delete SYNC.sent["j:"+id];if(p.demo){localStorage.dayosDemoS=ac;localStorage.dayosDemoU=t;SYNC.dT=t}SYNC.pend=0;hubUi()}}
 setInterval(()=>syncTick(false),500);
 /** Änderung an alle Geräte: über den Hub (sofort) oder direkt in Firebase (Mehrpfad-Update). */
 function docPatch(p){p.schemaVersion=2;if(HUB.ok){docMerge(HUB.doc||(HUB.doc=emptyDoc()),p);return hubTx({type:"patch",doc:p})}
  if(!code)return false;const P={};let mx=0;const e=(k,v)=>{P[k]=v;mx=Math.max(mx,v&&v.u||0)};
  Object.entries(p.settings).forEach(([k,v])=>e("settings/"+k,v));KINDS.forEach(kd=>Object.entries(p.profiles[kd]).forEach(([k,v])=>e(`profiles/${kd}/${k}`,v)));
- Object.entries(p.journal.items).forEach(([k,v])=>e("journal/items/"+k,v));Object.entries(p.journal.del).forEach(([k,u])=>{P["journal/del/"+k]=u;P["journal/items/"+k]=null;mx=Math.max(mx,u)});
+ Object.entries(p.journal.items).forEach(([k,v])=>e("journal/items/"+k,v));Object.entries(p.journal.del).forEach(([k,u])=>{P["journal/del/"+k]=u;P["journal/items/"+k]=null;mx=Math.max(mx,u)});if(p.demo)e("demo",p.demo);
  P.updatedAt=mx;P.schemaVersion=2;fb("v2","PATCH",P).catch(()=>{});if(SYNC.doc)docMerge(SYNC.doc,p);return true}
 /** Lokale Kopie wie merge.js nachführen (für die Anzeige im Studio). */
 function docMerge(d,p){const nw=(a,b)=>!a||b.u>a.u||(b.u==a.u&&String(b.d||"")>String(a.d||""));const mm=(dst,src)=>{for(const[k,e]of Object.entries(src||{}))if(nw(dst[k],e))dst[k]=e};

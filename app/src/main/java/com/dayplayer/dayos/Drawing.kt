@@ -19,8 +19,10 @@ class Drawing(val type: String, val pts: MutableList<Pair<Long, Double>>, var co
     /** Alarm: aus (off) bzw. schon ausgelöst (fired). */
     var off = false
     var fired = false
+    /** Felder anderer Geräte (z. B. PC: Zeitrahmen-Sichtbarkeit), unverändert durchgereicht, damit der Sync nichts verliert. */
+    var extra = JSONObject()
 
-    fun toJson(): JSONObject = JSONObject().put("type", type).put("color", color).put("levels", levels)
+    fun toJson(): JSONObject = JSONObject(extra.toString()).put("type", type).put("color", color).put("levels", levels)
         .put("text", text).put("width", width.toDouble()).put("dash", dash).put("lock", lock).put("off", off).put("fired", fired)
         .put("pts", JSONArray().apply { pts.forEach { put(JSONArray().put(it.first).put(it.second)) } })
 
@@ -67,11 +69,14 @@ class Drawing(val type: String, val pts: MutableList<Pair<Long, Double>>, var co
                     val pts = (0 until p.length()).map { val q = p.getJSONArray(it); q.getLong(0) to q.getDouble(1) }.toMutableList()
                     out.add(Drawing(o.getString("type"), pts, o.optInt("color", 0), o.optString("levels", "")).apply {
                         text = o.optString("text", ""); width = o.optDouble("width", 0.0).toFloat(); dash = o.optBoolean("dash", false); lock = o.optBoolean("lock", false); off = o.optBoolean("off", false); fired = o.optBoolean("fired", false)
+                        for (k in o.keys()) if (k !in KNOWN) extra.put(k, o.get(k))
                     })
                 }
             } catch (e: Exception) { }
             return out
         }
+
+        private val KNOWN = setOf("type", "color", "levels", "text", "width", "dash", "lock", "off", "fired", "pts")
 
         fun listToJson(l: List<Drawing>): String = JSONArray().apply { l.forEach { put(it.toJson()) } }.toString()
     }

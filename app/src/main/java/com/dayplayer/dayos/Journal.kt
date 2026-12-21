@@ -29,6 +29,8 @@ object Journal {
             var risk: Double, var rulesOk: Boolean, var status: Int, var tags: MutableSet<String>, var note: String) {
         // nur Demo-Trades: echtes Ergebnis inkl. Gebühren
         var demo = false; var filled = true; var real: Double? = null; var pnl = 0.0; var exit = 0.0; var tEnd = 0L; var tf = ""; var lev = 0.0; var reason = ""
+        /** Felder anderer Geräte (PC: Börse), unverändert durchgereicht. */
+        var extra: JSONObject? = null
         /** Ergebnis in R: Gewinn = CRV, Verlust = −1, Breakeven = 0; Demo = tatsächlich erreicht. */
         val r: Double get() = real ?: when (status) {
             1 -> abs(tp - entry) / abs(entry - sl).coerceAtLeast(1e-12)
@@ -40,6 +42,9 @@ object Journal {
 
     val TAGS = listOf("✓ Nach Plan", "FOMO", "Wiedereinstieg", "Zu groß", "SL verschoben", "Zu früh raus", "Regel gebrochen", "Langeweile")
     val STATUS = mapOf(0 to "offen", 1 to "Gewinn", -1 to "Verlust", 2 to "Breakeven", 3 to "nicht ausgelöst")
+
+    private val KEYS = setOf("id", "t", "coin", "long", "entry", "sl", "tp", "risk", "rulesOk", "status", "tags", "note",
+        "demo", "filled", "real", "pnl", "exit", "tEnd", "tf", "lev", "reason")
 
     private fun p(ctx: Context) = ctx.getSharedPreferences("trading", Context.MODE_PRIVATE)
 
@@ -57,6 +62,7 @@ object Journal {
                         demo = true; filled = o.optBoolean("filled", true); real = if (o.has("real")) o.getDouble("real") else null; pnl = o.optDouble("pnl", 0.0)
                         exit = o.optDouble("exit", 0.0); tEnd = o.optLong("tEnd", 0L); tf = o.optString("tf", ""); lev = o.optDouble("lev", 0.0); reason = o.optString("reason", "")
                     }
+                    val x = JSONObject(); for (k in o.keys()) if (k !in KEYS) x.put(k, o.get(k)); if (x.length() > 0) extra = x
                 })
             }
         } catch (e: Exception) { }
@@ -65,7 +71,7 @@ object Journal {
 
     fun save(ctx: Context, l: List<E>) {
         val a = JSONArray()
-        for (e in l) a.put(JSONObject().put("id", e.id).put("t", e.t).put("coin", e.coin).put("long", e.long).put("entry", e.entry)
+        for (e in l) a.put(JSONObject(e.extra?.toString() ?: "{}").put("id", e.id).put("t", e.t).put("coin", e.coin).put("long", e.long).put("entry", e.entry)
             .put("sl", e.sl).put("tp", e.tp).put("risk", e.risk).put("rulesOk", e.rulesOk).put("status", e.status)
             .put("tags", JSONArray(e.tags.toList())).put("note", e.note).apply {
                 if (e.demo) { put("demo", true).put("filled", e.filled).put("pnl", e.pnl).put("exit", e.exit).put("tEnd", e.tEnd).put("tf", e.tf).put("lev", e.lev).put("reason", e.reason)

@@ -17,6 +17,8 @@ object DemoEngine {
         var mg: MutableList<Mgmt> = ArrayList()
         /** Bereits durch Teil-Gewinne verbuchter Gewinn (nach Gebühren). */
         var realized = 0.0
+        /** Felder anderer Geräte (PC: ursprünglicher Stop, Zeitrahmen, Tags), unverändert durchgereicht. */
+        var extra: org.json.JSONObject? = null
         val qty get() = margin * lev / entry
         fun pnl(price: Double) = (if (long) price - entry else entry - price) * qty
         fun lvl(r: Double) = if (long) entry + r * rDist else entry - r * rDist

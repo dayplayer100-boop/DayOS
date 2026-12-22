@@ -61,9 +61,11 @@ object Updater {
         checking = true; lastCheck = System.currentTimeMillis(); ping()
         Thread {
             val l = latestCode(); checking = false
-            if (l == null) { set(state, "GitHub nicht erreichbar"); return@Thread }
+            if (l == null) { main.post { error = "GitHub nicht erreichbar"; ping() }; return@Thread }
             latest = l
-            if (state == S.IDLE && l > currentCode(c) && apkCode(c) == l) set(S.READY) else set(state)
+            val have = l > currentCode(c) && apkCode(c) == l
+            // Stand erst im Hauptthread lesen: inzwischen kann ein Download laufen
+            main.post { if (state == S.IDLE && have) state = S.READY; error = ""; ping() }
             val p = c.getSharedPreferences("home", Context.MODE_PRIVATE)
             if (auto && l > currentCode(c) && p.getBoolean("autoUpd", true) && p.getLong("askedVer", 0L) != l) {
                 p.edit().putLong("askedVer", l).apply(); main.post { start(c) }

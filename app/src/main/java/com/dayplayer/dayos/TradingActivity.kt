@@ -627,7 +627,7 @@ class TradingActivity : Activity() {
             t("stoch", "Stochastik 14 / 3", null) { chart.showStoch = it }
             Sheet.section(p, "Volumen & Zonen")
             t("vol", "Volumen", null, true) { chart.showVol = it }
-            t("zones", "Zonen-Score", "Order Blocks, Volumenprofil, Vector Candles") { chart.zones = it }
+            t("zones", "Zonen-Score", "Order Blocks, Volumenprofil, Vector Candles") { chart.zones = it; prefs.edit().putBoolean("zonesAuto", false).apply() }
             t("lux", "LuxAlgo-Stil", "Order Blocks + Cluster") { chart.showLux = it }
             Sheet.section(p, "Eigene (AIO)")
             t("aio", "AIO + Spot/Futures + Wellenanker", "dein Indikator") { on -> chart.showAio = on; aioKey = ""; if (on) loadAio() }
@@ -649,7 +649,7 @@ class TradingActivity : Activity() {
             val planBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             t("plan", "Trade-Plan an Zonen ★★☆+", "Einstieg, SL, BE und Ziel an der nächsten starken Zone") { on ->
                 chart.showPlan = on; planBox.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
-                if (on && !chart.zones) { chart.zones = true; prefs.edit().putBoolean("zones", true).apply() }
+                planDep(on)
             }
             planBox.visibility = if (chart.showPlan) android.view.View.VISIBLE else android.view.View.GONE
             p.addView(planBox)
@@ -1094,15 +1094,21 @@ class TradingActivity : Activity() {
     private lateinit var favRow: LinearLayout
     private lateinit var favBox: android.view.View
 
+    /** Plan schaltet Zonen mit ein – und beim Ausschalten wieder aus, wenn der Plan sie eingeschaltet hat. */
+    private fun planDep(on: Boolean) {
+        if (on && !chart.zones) { chart.zones = true; prefs.edit().putBoolean("zones", true).putBoolean("zonesAuto", true).apply() }
+        else if (!on && prefs.getBoolean("zonesAuto", false)) { chart.zones = false; prefs.edit().putBoolean("zones", false).putBoolean("zonesAuto", false).apply() }
+    }
+
     private fun applyInd(k: String, on: Boolean) {
         when (k) {
             "ema" -> chart.showEma = on; "vwap" -> chart.showVwap = on; "lor" -> chart.showLor = on
             "rsi" -> chart.showRsi = on; "vol" -> chart.showVol = on
             "macd" -> chart.showMacd = on; "stoch" -> chart.showStoch = on; "bb" -> chart.showBb = on; "sma" -> chart.showSma = on
-            "zones" -> chart.zones = on; "lux" -> chart.showLux = on
+            "zones" -> { chart.zones = on; prefs.edit().putBoolean("zonesAuto", false).apply() }; "lux" -> chart.showLux = on
             "aio" -> { chart.showAio = on; aioKey = ""; if (on) loadAio() }
             "sk" -> chart.showSk = on
-            "plan" -> { chart.showPlan = on; if (on && !chart.zones) { chart.zones = true; prefs.edit().putBoolean("zones", true).apply() } }
+            "plan" -> { chart.showPlan = on; planDep(on) }
             "liq" -> { chart.liqOn = on; if (on) { oiKey = ""; loadOi() } }
             "book" -> { chart.showBook = on; liveBook = 0L; loadLive() }
             "liqlive" -> { chart.showLiqLive = on; liveLiq = 0L; loadLive() }

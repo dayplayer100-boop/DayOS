@@ -96,10 +96,12 @@ function progWin(tag) {
   return w
 }
 
+/** Windows: keine eigene Titelzeile – DayOS-Kopfzeile (Logo + Watchlist-Ticker) ist die oberste Zeile, Fensterknöpfe rechts darüber. */
+const TB = process.platform === 'win32' ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#000000', symbolColor: '#E8EEF4', height: 50 } } : {}
 function create() {
   let b = { width: 1440, height: 900 }
   try { b = { ...b, ...JSON.parse(fs.readFileSync(winFile(), 'utf8')) } } catch {}
-  win = new BrowserWindow({ ...b, backgroundColor: '#000000', autoHideMenuBar: true, title: 'DayOS',
+  win = new BrowserWindow({ ...b, ...TB, backgroundColor: '#000000', autoHideMenuBar: true, title: 'DayOS',
     webPreferences: { contextIsolation: true, sandbox: true } })
   if (b.max) win.maximize()
   win.loadFile(page())
@@ -113,7 +115,7 @@ app.on('web-contents-created', (_, wc) => {
     if (url.startsWith('file:')) {
       // Lage aus dem Layout (left/top/width/height) übernehmen → Fenster öffnet auf dem gespeicherten Monitor
       const f = {}; String(features || '').split(',').forEach(kv => { const [k, v] = kv.split('='); if (k && v && /^-?\d+$/.test(v.trim())) f[k.trim()] = +v.trim() })
-      const o = { width: f.width || 1440, height: f.height || 900, backgroundColor: '#000000', autoHideMenuBar: true, title: 'DayOS', webPreferences: { contextIsolation: true, sandbox: true } }
+      const o = { width: f.width || 1440, height: f.height || 900, ...TB, backgroundColor: '#000000', autoHideMenuBar: true, title: 'DayOS', webPreferences: { contextIsolation: true, sandbox: true } }
       if (f.left != null && f.top != null) { o.x = f.left; o.y = f.top }
       return { action: 'allow', overrideBrowserWindowOptions: o }
     }

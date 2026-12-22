@@ -278,6 +278,7 @@ class ChartView(ctx: Context) : View(ctx) {
     private var priceH = 1f
     private var oscTop = 0f
     private var oscH = 0f
+    private var sepDrag = false
     private var first = 0f
     private var cw = 1f
     private var mn = 0.0
@@ -1147,6 +1148,26 @@ class ChartView(ctx: Context) : View(ctx) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         lastUser = System.currentTimeMillis()
+        // 0a) Trennlinie Chart ↔ Oszillator ziehen = Höhe ändern (ohne Bearbeiten-Modus), wird gespeichert und synchronisiert
+        if (oscH > 0f && tool == null && boxDrag == null) {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> if (e.x < plotW && abs(e.y - mainH) < dp(14f)) {
+                    sepDrag = true; parent?.requestDisallowInterceptTouchEvent(true); invalidate(); return true
+                }
+                MotionEvent.ACTION_MOVE -> if (sepDrag) {
+                    val base = plotH * (if (showAio && aio != null) 0.32f else 0.24f)
+                    val want = (plotH - e.y).coerceIn(plotH * 0.1f, plotH * 0.7f)
+                    val o = layout.optJSONObject("osc") ?: JSONObject().also { layout.put("osc", it) }
+                    o.put("s", (want / base * 100f).toDouble().coerceIn(30.0, 400.0)); invalidate(); return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (sepDrag) {
+                    sepDrag = false
+                    context.getSharedPreferences("trading", Context.MODE_PRIVATE).edit().putString("layout", layout.toString()).apply()
+                    invalidate(); return true
+                }
+            }
+            if (sepDrag) return true
+        }
         // 0) Demo-Box: Stop (rot), Ziel (grün) oder Limit-Einstieg hoch/runter ziehen
         if (boxDrag == null && e.actionMasked == MotionEvent.ACTION_DOWN && tool == null && !crossDrag && e.x < plotW) {
             val tol = dp(16f)
@@ -2250,6 +2271,9 @@ class ChartView(ctx: Context) : View(ctx) {
         if (h < dp(20f)) return
         fun y(v: Double) = (top + (100 - v) / 100 * h).toFloat()
         cv.drawLine(0f, top - dp(2f), W, top - dp(2f), gridP)
+        // Griff: Trennlinie ziehen = Höhe ändern
+        fillP.color = if (sepDrag) Ui.ACC else 0x667F8C9B
+        cv.drawRoundRect(plotW / 2 - dp(18f), top - dp(4f), plotW / 2 + dp(18f), top, dp(2f), dp(2f), fillP)
         dashP.color = Ui.LINE
         for (lv in doubleArrayOf(30.0, 50.0, 70.0)) { path.reset(); path.moveTo(0f, y(lv)); path.lineTo(plotW, y(lv)); cv.drawPath(path, dashP) }
         txtP.textAlign = Paint.Align.LEFT

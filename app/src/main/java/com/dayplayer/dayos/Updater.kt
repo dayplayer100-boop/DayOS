@@ -28,13 +28,13 @@ object Updater {
     private const val CH = "dayos_update"
 
     /** System-Meldung (erscheint auch außerhalb der App, in der Statusleiste). Tippen öffnet DayOS mit dem Update-Fenster. */
-    fun notify(ctx: Context, title: String, text: String, panel: Boolean = true) {
+    fun notify(ctx: Context, title: String, text: String, panel: Boolean = true, id: Int = 42) {
         try {
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(NotificationChannel(CH, "DayOS Updates", NotificationManager.IMPORTANCE_HIGH))
             val open = Intent(ctx, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("updates", panel)
-            nm.notify(42, Notification.Builder(ctx, CH).setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle(title).setContentText(text).setAutoCancel(true)
-                .setContentIntent(PendingIntent.getActivity(ctx, 42, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build())
+            nm.notify(id, Notification.Builder(ctx, CH).setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle(title).setContentText(text).setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(ctx, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build())
         } catch (e: Exception) { }
     }
 

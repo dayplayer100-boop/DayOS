@@ -11,6 +11,19 @@ object VoiceTrade {
     class Order(val id: Long, val t: Long, val long: Boolean, val coin: String, val ex: String, val tf: String, val entry: Double?, val limit: Double?,
                 val sl: Double, val tp: Double?, val size: Double?, val unit: Int, val lev: Double?, val rules: Boolean?, val exit: Double?, val tExit: Long?)
 
+    /** Tatsächlicher Einstieg und Ziel zum Kurs px; wait = Limit wartet noch. full = R-Wert des Full-TP, falls kein Ziel angesagt. */
+    class Plan(val entry: Double, val tp: Double, val wait: Boolean, sl: Double) {
+        val crv = Math.abs(tp - entry) / Math.abs(entry - sl)
+        /** Ziel, das genau 3:1 ergäbe. */
+        val tp3 = entry + (entry - sl) * 3
+        val ok get() = crv >= 2.95
+    }
+    fun plan(o: Order, px: Double, full: Double): Plan {
+        val wait = o.limit != null && (if (o.long) o.limit < px else o.limit > px)
+        val e = if (wait) o.limit!! else px
+        return Plan(e, o.tp ?: (e + (e - o.sl) * full), wait, o.sl)
+    }
+
     class Bad(msg: String) : Exception(msg)
 
     const val PREFIX = "TRADE "

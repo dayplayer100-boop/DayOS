@@ -20,5 +20,6 @@ Der ganze Auftrag steht im **Dateinamen** (Inhalt egal, `text/plain`, nicht in e
 | REGEL | `ja` / `nein`: Setup passt zu den Regeln | keine Angabe |
 | X, XT | Ausstiegspreis und -zeit (Trade ist schon zu) | Trade läuft weiter |
 
+- Unter 3:1 fragt DayOS erst nach („Nicht eintragen“ / „Trotzdem eintragen“). Ist die App im Hintergrund, kommt eine Meldung.
 - Eine Datei = ein Trade. Ändern geht nur in DayOS. Dateien älter als 7 Tage werden ignoriert.
 - Einrichten: Ordner auf „Jeder mit dem Link · Betrachter“, Link in DayOS unter ⚙ → 🎙 Trades per Sprache einfügen (einmal; der Geräte-Sync verteilt ihn).

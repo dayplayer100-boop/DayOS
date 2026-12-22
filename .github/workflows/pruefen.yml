@@ -1,0 +1,19 @@
+name: DayOS prüfen
+
+# Baut und testet Pull Requests, veröffentlicht nichts
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - run: chmod +x gradlew && ./gradlew assembleTabletDebug assemblePhoneDebug testTabletDebugUnitTest --no-daemon

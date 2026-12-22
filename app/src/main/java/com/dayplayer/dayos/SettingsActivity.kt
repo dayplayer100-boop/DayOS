@@ -877,6 +877,26 @@ class SettingsActivity : Activity() {
             }
         }
 
+        // ---- Trades per Sprache ----
+        val vo = card("🎙 Trades per Sprache")
+        Sheet.note(vo, "Du sagst Claude einen Trade, DayOS holt ihn aus deinem Google-Drive-Ordner und trägt ihn ins Demo-Konto ein (ca. 1 Min). " +
+            "Der Ordner muss auf „Jeder mit dem Link · Betrachter“ stehen. Der Link gilt für alle Geräte in deiner Sync-Gruppe.")
+        val vf = Demo.voiceFolder(this)
+        row(vo, "Status", if (vf.isEmpty()) "aus" else Demo.voiceStatus(this).ifEmpty { "wartet …" }, null)
+        button(vo, if (vf.isEmpty()) "🔗 Ordner-Link einfügen …" else "🔗 Ordner-Link ändern …", vf.isEmpty()) {
+            val inp = android.widget.EditText(this).apply {
+                hint = "https://drive.google.com/drive/folders/…"; setText(vf); setTextColor(Ui.INK); setHintTextColor(Ui.MUT)
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            }
+            android.app.AlertDialog.Builder(this, R.style.DayDialog).setTitle("Google-Drive-Ordner").setView(inp)
+                .setPositiveButton("Speichern") { _, _ ->
+                    val id = VoiceTrade.folderId(inp.text.toString())
+                    if (id == null) Toast.makeText(this, "✗ Das ist kein Ordner-Link", Toast.LENGTH_LONG).show() else { Demo.setVoiceFolder(this, id); show("backup") }
+                }
+                .setNegativeButton("Abbrechen", null).show()
+        }
+        if (vf.isNotEmpty()) button(vo, "Ausschalten") { Demo.setVoiceFolder(this, ""); show("backup") }
+
         val c = card("Speichern")
         row(c, "Speicherort", "Tablet › Download › DayOS-Sicherung-….json", null)
         val last = prefs.getString("lastBackup", null)

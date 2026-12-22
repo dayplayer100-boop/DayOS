@@ -14,7 +14,7 @@ object VoiceTrade {
     class Bad(msg: String) : Exception(msg)
 
     const val PREFIX = "TRADE "
-    private val EX = listOf("Binance", "Binance Futures", "TradFi", "OKX", "Bybit", "BingX", "CME")
+    private val EX = listOf("Binance", "Binance Futures", "TradFi", "OKX", "Bybit", "BingX", "Kraken", "Kraken Futures", "CME")
     private val KEYS = setOf("E", "LIMIT", "SL", "TP", "M", "RISIKO", "H", "TF", "EX", "REGEL", "X", "XT")
     private val LINK = Regex("<a\\s[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", RegexOption.DOT_MATCHES_ALL)
     private val FILE = Regex("/d/([\\w-]{10,})")

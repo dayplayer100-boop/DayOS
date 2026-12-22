@@ -16,7 +16,7 @@ Der ganze Auftrag steht im **Dateinamen** (Inhalt egal, `text/plain`, nicht in e
 | TP | Ziel | 3R bzw. Full-TP aus dem Trade-Management |
 | M / RISIKO | Margin in $ (`M=10`) oder % (`M=10%`) / Risiko in % (`RISIKO=1%`) | zuletzt benutzte Margin |
 | H | Hebel 1–10 | zuletzt benutzter Hebel |
-| TF, EX | Zeiteinheit, Börse (`Binance`, `Binance_Futures`, `TradFi`, `OKX`, `Bybit`, `BingX`, `CME`) | leer, Binance |
+| TF, EX | Zeiteinheit, Börse (`Binance`, `Binance_Futures`, `TradFi`, `OKX`, `Bybit`, `BingX`, `Kraken`, `Kraken_Futures`, `CME`) | leer, Binance |
 | REGEL | `ja` / `nein`: Setup passt zu den Regeln | keine Angabe |
 | X, XT | Ausstiegspreis und -zeit (Trade ist schon zu) | Trade läuft weiter |
 

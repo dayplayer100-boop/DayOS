@@ -21,4 +21,4 @@ Der ganze Auftrag steht im **Dateinamen** (Inhalt egal, `text/plain`, nicht in e
 | X, XT | Ausstiegspreis und -zeit (Trade ist schon zu) | Trade läuft weiter |
 
 - Eine Datei = ein Trade. Ändern geht nur in DayOS. Dateien älter als 7 Tage werden ignoriert.
-- Einrichten: Ordner auf „Jeder mit dem Link · Betrachter“, Link in DayOS unter ⚙ → Sicherung → 🎙 Trades per Sprache einfügen (einmal; der Geräte-Sync verteilt ihn).
+- Einrichten: Ordner auf „Jeder mit dem Link · Betrachter“, Link in DayOS unter ⚙ → 🎙 Trades per Sprache einfügen (einmal; der Geräte-Sync verteilt ihn).

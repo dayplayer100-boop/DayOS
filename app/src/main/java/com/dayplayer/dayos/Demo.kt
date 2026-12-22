@@ -262,10 +262,13 @@ object Demo {
     private fun ts(c: Context) = c.getSharedPreferences("trading", Context.MODE_PRIVATE)
     /** ID des freigegebenen Drive-Ordners; liegt bei den Trading-Einstellungen und wandert per Geräte-Sync mit. Leer = aus. */
     fun voiceFolder(c: Context): String = ts(c).getString("voiceFolder", "") ?: ""
-    fun setVoiceFolder(c: Context, id: String) { ts(c).edit().putString("voiceFolder", id).apply(); voiceAt = 0L }
+    fun setVoiceFolder(c: Context, id: String) { ts(c).edit().putString("voiceFolder", id).apply(); sp(c).edit().remove("voiceMsg").apply(); voiceAt = 0L; voiceLast = 0L }
     fun voiceStatus(c: Context): String = sp(c).getString("voiceMsg", "") ?: ""
     private var voiceAt = 0L
     private var voiceBusy = false
+    /** Letzte abgeschlossene Prüfung (ms), 0 = seit dem Start noch keine. */
+    var voiceLast = 0L; private set
+    fun voiceNow(c: Context, say: (String) -> Unit) { voiceAt = 0L; voiceTick(c, say) }
 
     /** Alle 10 s aufrufen; schaut höchstens jede Minute in den Ordner. Neue Trades landen im Demo-Konto, say meldet Ergebnis oder Fehler. */
     fun voiceTick(ctx: Context, say: (String) -> Unit) {
@@ -287,7 +290,7 @@ object Demo {
                 }
             } catch (e: Exception) { err = "Drive: ${e.message}" }
             main.post {
-                voiceBusy = false
+                voiceBusy = false; voiceLast = System.currentTimeMillis()
                 val done = ArrayList<String>(); val msg = ArrayList<String>()
                 for ((id, o, x) in res.sortedBy { it.second?.t ?: 0L }) {
                     if (o == null) { done.add(id); if (x != null) msg.add("✗ Sprach-Trade: $x"); continue }

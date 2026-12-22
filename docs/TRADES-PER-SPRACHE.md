@@ -16,9 +16,10 @@ Der ganze Auftrag steht im **Dateinamen** (Inhalt egal, `text/plain`, nicht in e
 | TP | Ziel | 3R bzw. Full-TP aus dem Trade-Management |
 | M / RISIKO | Margin in $ (`M=10`) oder % (`M=10%`) / Risiko in % (`RISIKO=1%`) | zuletzt benutzte Margin |
 | H | Hebel 1–10 | zuletzt benutzter Hebel |
-| TF, EX | Zeiteinheit, Börse (`Binance`, `Binance_Futures`, `TradFi`, `OKX`, `Bybit`, `BingX`, `CME`) | leer, Binance |
+| TF, EX | Zeiteinheit, Börse (`Binance`, `Binance_Futures`, `TradFi`, `OKX`, `Bybit`, `BingX`, `Kraken`, `Kraken_Futures`, `CME`) | leer, Binance |
 | REGEL | `ja` / `nein`: Setup passt zu den Regeln | keine Angabe |
 | X, XT | Ausstiegspreis und -zeit (Trade ist schon zu) | Trade läuft weiter |
 
+- Unter 3:1 fragt DayOS erst nach („Nicht eintragen“ / „Trotzdem eintragen“). Ist die App im Hintergrund, kommt eine Meldung.
 - Eine Datei = ein Trade. Ändern geht nur in DayOS. Dateien älter als 7 Tage werden ignoriert.
-- Einrichten: Ordner auf „Jeder mit dem Link · Betrachter“, Link in DayOS unter ⚙ → Sicherung → 🎙 Trades per Sprache einfügen (einmal; der Geräte-Sync verteilt ihn).
+- Einrichten: Ordner auf „Jeder mit dem Link · Betrachter“, Link in DayOS unter ⚙ → 🎙 Trades per Sprache einfügen (einmal; der Geräte-Sync verteilt ihn).

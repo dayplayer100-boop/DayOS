@@ -886,29 +886,25 @@ class ChartView(ctx: Context) : View(ctx) {
         }
     }
 
-    /** Trade-Plan an der nächsten starken Zone (★★☆ oder besser): Einstieg, SL, BE, TP1, Ziel. */
-    private fun drawPlan(cv: Canvas, hvn: List<Double>) {
+    /** Trade-Plan wie am PC (Plan.kt): nur abgeschlossene Kerzen, ohne Blick in die Zukunft; gecacht bis zur nächsten geschlossenen Kerze. */
+    private var planKey = ""
+    private var planRes: Plan.Res? = null
+    private fun planNow(): Plan.Res? {
         val n = candles.size
-        if (obs.isEmpty() || n < 30) return
-        val last = candles[n - 1].c
-        val atr = atrLast()
-        var best: Ob? = null; var bestD = Double.MAX_VALUE; var bestSc = 0
-        for (o in obs) {
-            val sc = score(o.lo, o.hi, hvn, n - 1)
-            if (sc < planMinScore) continue
-            val d = if (o.bull && o.hi < last) last - o.hi else if (!o.bull && o.lo > last) o.lo - last else continue
-            if (d < bestD) { bestD = d; best = o; bestSc = sc }
+        if (n < 31) return null
+        val bar = candles[n - 1].t - candles[n - 2].t
+        val key = "$n|${candles[n - 2].t}|${candles[0].t}|$planCrv|$planMinScore"
+        if (key != planKey) {
+            planKey = key
+            planRes = try { Plan.last(candles.subList(0, n - 1), planCrv, planMinScore, if (bar >= 86_400_000L) 604_800_000L else 86_400_000L) } catch (e: Exception) { null }
         }
-        val o = best ?: return
-        val long = o.bull
-        val entry = if (long) o.hi else o.lo
-        val sl = if (long) o.lo - 0.25 * atr else o.hi + 0.25 * atr
-        val risk = abs(entry - sl)
-        if (risk <= 0) return
-        val dir = if (long) 1 else -1
-        val be = entry + dir * risk * planCrv / 3
-        val tp1 = entry + dir * risk * planCrv * 2 / 3
-        val tp2 = entry + dir * risk * planCrv
+        return planRes
+    }
+
+    private fun drawPlan(cv: Canvas, @Suppress("UNUSED_PARAMETER") hvn: List<Double>) {
+        val n = candles.size
+        val p = planNow() ?: return
+        val long = p.long; val entry = p.e; val sl = p.sl; val be = p.be; val tp1 = p.t1; val tp2 = p.tp; val bestSc = p.sc
         val x0 = xOfIdx((n - 1).toFloat()) + cw
         val x1 = min(plotW - dp(4f), x0 + max(dp(90f), cw * 15))
         if (x1 - x0 < dp(30f)) return

@@ -78,8 +78,8 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
 #setO .sw{background:rgba(15,20,27,.88);border:1px solid #2a3644;border-radius:16px;width:440px;max-width:94vw;max-height:86vh;overflow:auto;padding:16px;box-shadow:0 20px 60px #000}
 #setO .sets button{display:block;width:100%;text-align:left;margin:4px 0}#setO h4{margin:12px 0 4px;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 #setO label{display:flex;justify-content:space-between;align-items:center;padding:3px 0}.tkl{display:flex;flex-wrap:wrap;gap:4px}.tkl label{border:1px solid var(--line);border-radius:8px;padding:2px 8px!important;gap:6px}
-body.wlC #wl,body.sideC #side{display:none}.cH{position:absolute;top:50%;z-index:20;width:16px;height:64px;padding:0;border-radius:8px;font-size:11px;opacity:.75;display:none}.cH:hover{opacity:1}
-body.wlC #wlH,body.sideC #sideH{display:block}#wlH{left:0}#sideH{right:0}#trade{position:relative}
+body.wlC #wl,body.sideC #side{display:none}.cH{flex:none;align-self:stretch;width:26px;padding:10px 0;border-radius:0;font-size:12px;font-weight:600;writing-mode:vertical-rl;letter-spacing:.5px;color:var(--acc);background:#111821;border:0;display:none;cursor:pointer}.cH:hover{background:#1A2430}
+body.wlC #wlH,body.sideC #sideH{display:block}#wlH{border-right:1px solid var(--line)}#sideH{order:99;border-left:1px solid var(--line)}#trade{position:relative}
 .pnl[data-p]>h3{cursor:pointer;user-select:none}.pnl[data-p]>h3::after{content:"▾";float:right;color:var(--mut);transition:transform .2s}.pnl.cl>h3::after{transform:rotate(-90deg)}.pnl.cl>:not(h3){display:none!important}.pnl.cl>h3{margin-bottom:0}
 .colB{padding:1px 6px;font-size:12px}
 #itip{position:fixed;z-index:90;max-width:320px;background:rgba(15,20,27,.97);border:1px solid #2a3644;border-radius:10px;padding:8px 10px;font-size:12.5px;pointer-events:none;box-shadow:0 10px 30px #000;display:none}#itip b{color:var(--acc)}
@@ -152,7 +152,7 @@ body:not(.noanim) .w{transition:background .6s}
 </div>
 
 <div class="view" id="trade">
- <button class="cH" id="wlH" title="Watchlist ausklappen">»</button><button class="cH" id="sideH" title="Demo-Konto/Order/Positionen ausklappen">«</button>
+ <button class="cH" id="wlH" title="Watchlist ausklappen">» Watchlist</button><button class="cH" id="sideH" title="Demo-Konto/Order/Positionen ausklappen">« Konto · Order · Positionen</button>
  <div id="wl"><div id="wlh"></div><div id="wlL"></div></div>
  <div id="mid">
   <div id="tabs"></div>

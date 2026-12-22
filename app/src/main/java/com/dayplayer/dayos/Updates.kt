@@ -73,7 +73,7 @@ object Updates {
                     Updater.checking -> "Suche …"; new && s == Updater.S.READY -> "⬆ Version 1.$l ist geladen"; new -> "⬆ Neue Version 1.$l"
                     Updater.latest > 0 -> "✓ Du hast die neueste Version"; else -> "Neueste Version unbekannt"
                 }
-                st.setTextColor(if (new || Updater.latest > 0) Ui.UP else Ui.INK)
+                st.setTextColor(if (s == Updater.S.LOAD || s == Updater.S.INSTALL) Ui.ACC else if (new) Ui.DN else if (Updater.latest > 0) Ui.UP else Ui.INK)
                 sub.text = "Installiert: 1.$cur" + if (Updater.latest > 0) "   ·   Neueste: 1.$l" else ""
                 bar.progress = Updater.pct; show(bar, s == Updater.S.LOAD)
                 err.text = Updater.error; show(err, Updater.error.isNotEmpty()); show(web, new && Updater.error.isNotEmpty())
@@ -93,8 +93,8 @@ object Updates {
                     if (r == null) { note("Änderungen gerade nicht abrufbar."); return@runOnUiThread }
                     list.removeAllViews()
                     for (x in r.filter { it.text.isNotEmpty() || it.n >= cur }) {
-                        val c = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; background = Ui.bg(0x33000000, a.dpf(12f), if (x.n > cur) Ui.UP else Ui.LINE); setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(10)) }
-                        c.addView(tv(15f, if (x.n > cur) Ui.UP else Ui.INK, "1.${x.n} · ${x.date}" + when { x.n > cur -> "   NEU"; x.n == cur -> "   ✓ installiert"; else -> "" }, true))
+                        val c = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; background = Ui.bg(0x33000000, a.dpf(12f), if (x.n > cur) Ui.DN else if (x.n == cur) Ui.UP else Ui.LINE); setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(10)) }
+                        c.addView(tv(15f, if (x.n > cur) Ui.DN else if (x.n == cur) Ui.UP else Ui.INK, "1.${x.n} · ${x.date}" + when { x.n > cur -> "   NEU"; x.n == cur -> "   ✓ installiert"; else -> "" }, true))
                         c.addView(tv(14f, Ui.INK, x.text.ifEmpty { "Ohne Beschreibung" }).apply { setPadding(0, a.dp(4), 0, 0) })
                         list.addView(c, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = a.dp(8) })
                     }

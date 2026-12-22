@@ -195,6 +195,8 @@ class App : Application() {
                     resumed?.let { act -> Alarms.ring(act); android.widget.Toast.makeText(act, msg, android.widget.Toast.LENGTH_LONG).show(); Alarms.speak(act, msg) }
                 }
             } catch (e: Exception) { }
+            // Demo-Trades, die Claude per Sprache in den Drive-Ordner gelegt hat
+            try { Demo.voiceTick(this@App) { msg -> android.widget.Toast.makeText(this@App, "🎙 $msg", android.widget.Toast.LENGTH_LONG).show() } } catch (e: Exception) { }
             // Geräte-Sync: neuere Einstellungen von einem anderen Gerät übernehmen
             try {
                 Sync.tick(this@App) {

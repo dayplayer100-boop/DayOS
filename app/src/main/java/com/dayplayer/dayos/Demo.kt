@@ -257,6 +257,98 @@ object Demo {
         }
     }
 
+    // ---------- Trades per Sprache (Google Drive) ----------
+
+    private fun ts(c: Context) = c.getSharedPreferences("trading", Context.MODE_PRIVATE)
+    /** ID des freigegebenen Drive-Ordners; liegt bei den Trading-Einstellungen und wandert per Geräte-Sync mit. Leer = aus. */
+    fun voiceFolder(c: Context): String = ts(c).getString("voiceFolder", "") ?: ""
+    fun setVoiceFolder(c: Context, id: String) { ts(c).edit().putString("voiceFolder", id).apply(); voiceAt = 0L }
+    fun voiceStatus(c: Context): String = sp(c).getString("voiceMsg", "") ?: ""
+    private var voiceAt = 0L
+    private var voiceBusy = false
+
+    /** Alle 10 s aufrufen; schaut höchstens jede Minute in den Ordner. Neue Trades landen im Demo-Konto, say meldet Ergebnis oder Fehler. */
+    fun voiceTick(ctx: Context, say: (String) -> Unit) {
+        val c = ctx.applicationContext; val folder = voiceFolder(c); val now = System.currentTimeMillis()
+        if (folder.isEmpty() || voiceBusy || now - voiceAt < 60_000) return
+        voiceAt = now; voiceBusy = true
+        val seen = (sp(c).getString("voiceSeen", "") ?: "").split(',').filter { it.isNotEmpty() }
+        io.execute {
+            var err: String? = null
+            val res = ArrayList<Triple<String, VoiceTrade.Order?, Any?>>()      // Datei, Auftrag, Kurs bzw. Fehlertext
+            try {
+                val html = Net.get("https://drive.google.com/embeddedfolderview?id=$folder")
+                if (!html.contains("<title", true) || html.contains("accounts.google.com/v3/signin")) throw RuntimeException("Ordner nicht freigegeben")
+                for ((id, name) in VoiceTrade.files(html)) {
+                    if (!name.startsWith(VoiceTrade.PREFIX) || id in seen) continue
+                    val o = try { VoiceTrade.parse(id, name, now) } catch (e: VoiceTrade.Bad) { res.add(Triple(id, null, e.message)); continue }
+                    if (now - o.t > 7 * 86_400_000L) { res.add(Triple(id, null, null)); continue }      // alte Dateien nicht nachholen
+                    res.add(Triple(id, o, o.entry ?: try { priceAt(o.ex, o.coin, o.t) } catch (e: Exception) { null }))
+                }
+            } catch (e: Exception) { err = "Drive: ${e.message}" }
+            main.post {
+                voiceBusy = false
+                val done = ArrayList<String>(); val msg = ArrayList<String>()
+                for ((id, o, x) in res.sortedBy { it.second?.t ?: 0L }) {
+                    if (o == null) { done.add(id); if (x != null) msg.add("✗ Sprach-Trade: $x"); continue }
+                    if (voiceKnown(c, o.id)) { done.add(id); continue }
+                    // Konto oder Kurs fehlt → Datei bleibt offen, nächste Minute neuer Versuch
+                    if (acc(c) == null) { err = "Erst ein Demo-Konto anlegen"; continue }
+                    if (x == null) { err = "Kein Kurs für ${o.coin} (${o.ex})"; continue }
+                    val e = voicePlace(c, o, x as Double)
+                    done.add(id)
+                    msg.add(if (e == null) "✓ Demo-${if (o.long) "Long" else "Short"} ${o.coin} eingetragen" else "✗ ${o.coin}: $e")
+                }
+                val time = java.text.SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY).format(java.util.Date())
+                val ed = sp(c).edit()
+                if (done.isNotEmpty()) ed.putString("voiceSeen", (seen + done).takeLast(500).joinToString(","))
+                val st = err?.let { "✗ $it" } ?: msg.lastOrNull()
+                if (st != null) ed.putString("voiceMsg", "$time · $st") else if (voiceStatus(c).let { it.isEmpty() || "✗ Drive" in it || "✗ Kein Kurs" in it || "✗ Erst" in it }) ed.putString("voiceMsg", "$time · ✓ verbunden")
+                ed.apply()
+                msg.forEach(say)
+                if (msg.any { it.startsWith("✓") }) { onChange?.invoke(); sync(c) { l -> l.forEach(say) } }
+            }
+        }
+    }
+
+    /** Schon eingetragen (auch von einem anderen Gerät) oder im Journal gelöscht? */
+    private fun voiceKnown(c: Context, id: Long) = acc(c)?.pos?.any { it.id == id } == true || Journal.load(c).any { it.id == id } ||
+        try { JSONObject(c.getSharedPreferences("sync", Context.MODE_PRIVATE).getString("jdel", "{}") ?: "{}").has(id.toString()) } catch (e: Exception) { false }
+
+    /** Kurs zur Zeit t aus der 1-Minuten-Kerze; null = (noch) keiner. */
+    private fun priceAt(ex: String, coin: String, t: Long): Double? {
+        if (ex == "Binance" || ex == "TradFi" || ex == "Binance Futures") return binance(ex != "Binance", coin, t).firstOrNull()?.takeIf { it.t <= t }?.c
+        val n = ((System.currentTimeMillis() - t) / 60_000).toInt() + 5
+        return Api.klinesEx(ex, coin, "1m", min(n, 1000)).lastOrNull { it.t <= t }?.takeIf { t - it.t < if (ex == "CME") 1_800_000 else 120_000 }?.c
+    }
+
+    /** Auftrag ins Demo-Konto. Gerechnet ab der Zeit, zu der er angesagt wurde – die Verzögerung über Drive ändert das Ergebnis nicht. */
+    private fun voicePlace(c: Context, o: VoiceTrade.Order, px: Double): String? {
+        val a = acc(c) ?: return "Kein Demo-Konto"
+        val wait = o.limit != null && (if (o.long) o.limit < px else o.limit > px)
+        val E = if (wait) o.limit!! else px
+        val T = o.tp ?: (E + (E - o.sl) * (mgFull(c) ?: 3.0))
+        val lev = o.lev ?: sp(c).getInt("lev", 10).toDouble()
+        DemoEngine.check(o.long, E, lev, E, o.sl, T)?.let { return it }
+        val size = o.size ?: sp(c).getFloat("margin", 0f).toDouble().takeIf { it > 0 } ?: (a.start * 0.1)
+        val M = when (o.unit) { 1 -> a.bal * size / 100; 2 -> a.bal * size / 100 / (abs(E - o.sl) / E * lev); else -> size }
+        if (M + M * lev * a.taker / 100 > a.free) return "Nicht genug frei: ${money(a.free)}"
+        val risk = abs(E - o.sl) / E * M * lev
+        val eq = a.equity { it.last }
+        val p = DemoEngine.Pos(o.id, o.ex, o.coin, o.long, M, lev, E, o.sl, T, risk, false, o.t)
+        if (mgOn(c)) p.mg = mgTemplate(c).filter { it.on }.map { DemoEngine.Mgmt(it.r, it.kind, it.pct) }.toMutableList()
+        a.pos.add(p)
+        if (!wait) DemoEngine.fill(a, p, false)
+        val tags = LinkedHashSet<String>()
+        if (o.t - sp(c).getLong("lastLoss", 0L) in 0 until 30 * 60_000L) tags.add("Wiedereinstieg")
+        if (eq > 0 && risk / eq > 0.02) tags.add("Zu groß")
+        val crvOk = abs(T - E) / abs(E - o.sl) >= 2.95
+        if (o.rules == false || !crvOk) tags.add("Regel gebrochen")
+        Journal.add(c, Journal.E(o.id, o.t, o.coin, o.long, E, o.sl, T, risk, o.rules == true && crvOk, 0, tags, "🎙 per Sprache").apply { demo = true; tf = o.tf; this.lev = lev; filled = !wait })
+        if (o.exit != null && o.tExit != null) { val d = DemoEngine.close(a, p, o.exit, false, "Nachgetragen", o.tExit); save(c, a); book(c, d) } else save(c, a)
+        return null
+    }
+
     // ---------- Anzeige ----------
 
     fun money(v: Double, sign: Boolean = false) = String.format(Locale.GERMANY, if (sign) "%+,.${dec(v)}f $" else "%,.${dec(v)}f $", v)

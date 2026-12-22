@@ -54,6 +54,25 @@ function createHub ({ dir, port = 8787, host = '0.0.0.0', name = os.hostname(), 
       cloudState = 'ok'
     } catch (e) { cloudState = 'Fehler'; log('cloud', e.message) }
   }
+  // Firebase meldet Änderungen sofort (Server-Sent Events auf updatedAt); das Abfragen alle 15 s bleibt als Reserve
+  let closed = false, sse = null, sseT = null
+  async function listen () {
+    if (closed || !cloud) return
+    clearTimeout(sseT); if (sse) sse.abort(); if (!cfg.code) return
+    const ac = sse = new AbortController(); let dog = null, pull = null
+    const alive = () => { clearTimeout(dog); dog = setTimeout(() => ac.abort(), 75000) }     // Firebase schickt alle 30 s ein Lebenszeichen
+    try {
+      alive()
+      const r = await fetch(`${FB}/dayos/${cfg.code}/v2/updatedAt.json`, { headers: { Accept: 'text/event-stream' }, signal: ac.signal })
+      if (!r.ok) throw new Error('Firebase ' + r.status)
+      const dec = new TextDecoder(); let buf = ''
+      for await (const ch of r.body) {
+        alive(); buf += dec.decode(ch, { stream: true }); const parts = buf.split('\n\n'); buf = parts.pop()
+        for (const p of parts) { const m = p.match(/^event: put\ndata: (.*)$/m); if (m && JSON.parse(m[1]).data > cloudAt) { clearTimeout(pull); pull = setTimeout(() => pullCloud(), 200) } }
+      }
+    } catch (e) { if (!ac.signal.aborted) log('sse', e.message) }
+    clearTimeout(dog); if (sse === ac && !closed) sseT = setTimeout(listen, 5000)
+  }
   async function announce () { if (!cfg.code || !cloud) return; try { await fb('hub', 'PUT', { ips: ips(), port, name, ver: version, ts: Date.now() }) } catch {} }
   const timers = [setInterval(() => pullCloud(), 15000), setInterval(announce, 60000), setInterval(() => {
     const now = Date.now(); for (const d of Object.values(devices)) d.online = [...clients].some(c => c.dev === d.dev) || now - d.lastSeen < 30000
@@ -104,7 +123,7 @@ function createHub ({ dir, port = 8787, host = '0.0.0.0', name = os.hostname(), 
       ws.on('message', raw => {
         let m; try { m = JSON.parse(raw) } catch { return }
         switch (m.type) {
-          case 'config': if (c.local && typeof m.code === 'string' && /^[A-Za-z0-9_-]{0,40}$/.test(m.code) && m.code !== cfg.code) { cfg.code = m.code; fs.writeFileSync(F('hub.json'), JSON.stringify(cfg)); cloudAt = 0; pullCloud(true); announce() } send(c, stats()); break
+          case 'config': if (c.local && typeof m.code === 'string' && /^[A-Za-z0-9_-]{0,40}$/.test(m.code) && m.code !== cfg.code) { cfg.code = m.code; fs.writeFileSync(F('hub.json'), JSON.stringify(cfg)); cloudAt = 0; pullCloud(true); announce(); listen() } send(c, stats()); break
           case 'hello': c.dev = String(m.dev || '').slice(0, 64); c.kind = M.KINDS.includes(m.kind) ? m.kind : 'phone'; c.name = String(m.name || c.kind).slice(0, 60); c.sync = true
             if (m.doc) { try { apply(m.doc, c) } catch (e) { send(c, { type: 'error', error: e.message }) } }
             send(c, { type: 'doc', doc, rev: doc.rev, hub: { name, version } }); seen(c); break
@@ -123,8 +142,8 @@ function createHub ({ dir, port = 8787, host = '0.0.0.0', name = os.hostname(), 
 
   return new Promise((ok, no) => {
     server.once('error', no)
-    server.listen(port, host, () => { log('hub', 'läuft auf Port ' + server.address().port); pullCloud(true); announce()
-      ok({ port: server.address().port, doc: () => doc, close: () => { timers.forEach(clearInterval); clearInterval(hb); live.stopAll(); for (const c of clients) c.ws.terminate(); wss.close(); return new Promise(r => server.close(r)) } }) })
+    server.listen(port, host, () => { log('hub', 'läuft auf Port ' + server.address().port); pullCloud(true); announce(); listen()
+      ok({ port: server.address().port, doc: () => doc, close: () => { closed = true; clearTimeout(sseT); clearTimeout(cloudT); if (sse) sse.abort(); timers.forEach(clearInterval); clearInterval(hb); live.stopAll(); for (const c of clients) c.ws.terminate(); wss.close(); return new Promise(r => server.close(r)) } }) })
   })
 }
 

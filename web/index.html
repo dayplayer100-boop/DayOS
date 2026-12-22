@@ -80,7 +80,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
 #setO label{display:flex;justify-content:space-between;align-items:center;padding:3px 0}.tkl{display:flex;flex-wrap:wrap;gap:4px}.tkl label{border:1px solid var(--line);border-radius:8px;padding:2px 8px!important;gap:6px}
 body.wlC #wl,body.sideC #side{display:none}.cH{position:absolute;top:50%;z-index:20;width:16px;height:64px;padding:0;border-radius:8px;font-size:11px;opacity:.75;display:none}.cH:hover{opacity:1}
 body.wlC #wlH,body.sideC #sideH{display:block}#wlH{left:0}#sideH{right:0}#trade{position:relative}
-.pnl>h3{cursor:pointer;user-select:none}.pnl>h3::after{content:"▾";float:right;color:var(--mut);transition:transform .2s}.pnl.cl>h3::after{transform:rotate(-90deg)}.pnl.cl>:not(h3){display:none!important}.pnl.cl>h3{margin-bottom:0}
+.pnl[data-p]>h3{cursor:pointer;user-select:none}.pnl[data-p]>h3::after{content:"▾";float:right;color:var(--mut);transition:transform .2s}.pnl.cl>h3::after{transform:rotate(-90deg)}.pnl.cl>:not(h3){display:none!important}.pnl.cl>h3{margin-bottom:0}
 .colB{padding:1px 6px;font-size:12px}
 #itip{position:fixed;z-index:90;max-width:320px;background:rgba(15,20,27,.97);border:1px solid #2a3644;border-radius:10px;padding:8px 10px;font-size:12.5px;pointer-events:none;box-shadow:0 10px 30px #000;display:none}#itip b{color:var(--acc)}
 body:not(.noanim) .view.act{animation:vIn .22s ease-out}@keyframes vIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -99,12 +99,25 @@ body:not(.noanim) .w{transition:background .6s}
 #atabs .atab.dragO{outline:2px dashed var(--acc)}
 .wv{flex-direction:column}.wv .bar{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line)}.wv .bar input{flex:1}.wv iframe{flex:1;border:0;width:100%;background:#fff}
 #fngv{flex-direction:column;padding:16px;gap:14px;overflow:auto}#fngv .fg{display:flex;gap:16px;flex-wrap:wrap}#fngv .tile{cursor:default}#fngC{width:100%;height:320px;display:block}
+
+/* ---- Paket C ---- */
+#sigB{position:relative}#sigB.on{background:#3a2a05;border-color:var(--acc)}#sigB b{position:absolute;top:-5px;right:-5px;background:var(--dn);color:#fff;border-radius:9px;font-size:10px;padding:0 5px;display:none}
+#sigS{position:fixed;top:58px;right:14px;z-index:85;display:flex;flex-direction:column;gap:8px;max-width:360px}
+.sgt{background:rgba(15,20,27,.96);border:1px solid var(--acc);border-left:4px solid var(--acc);border-radius:10px;padding:8px 12px;cursor:pointer;box-shadow:0 10px 30px #000;animation:sgIn .35s cubic-bezier(.2,1.4,.4,1)}.sgt:hover{background:#16202b}.sgt small{color:var(--mut)}
+@keyframes sgIn{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:none}}
+#offB{display:none;position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:80;background:#4a2a05;border:1px solid var(--acc);border-radius:10px;padding:6px 14px;font-weight:600}
+#jflt{display:flex;gap:6px;flex-wrap:wrap;align-items:center}#jeq{width:100%;height:220px;display:block}.jgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.jgrid table td,.jgrid table th{padding:3px 6px}.lim{border-radius:8px;padding:6px 8px;margin-top:6px;font-weight:600}.lim.d{background:rgba(255,23,68,.15)}.lim.u{background:rgba(0,230,118,.12)}
+#calcD,#keysD,#shotD{display:none;position:fixed;inset:0;z-index:72;background:rgba(0,0,0,.45);align-items:center;justify-content:center}
+#keysD table td{text-align:left;padding:4px 8px}#keysD kbd{background:#1A222D;border:1px solid #2a3644;border-radius:5px;padding:1px 6px;font:12px monospace}
+#shotD img{max-width:90vw;max-height:80vh;border-radius:10px;border:1px solid #2a3644}
+#shotB{position:absolute;z-index:6;bottom:34px;right:116px;width:30px;height:30px;padding:0;border-radius:50%;font-size:14px;opacity:.75}#shotB:hover{opacity:1}
 </style>
 </head>
 <body>
 <header>
  <span class="logo">◆ DayOS</span><span id="atabs"></span>
- <div id="tick" class="grow" title="Watchlist-Kurse · Klick = Chart · Rechtsklick = ausblenden"></div><button id="setB" title="Alle Einstellungen an einem Ort">⚙ Einstellungen</button><button id="edB" title="Bearbeiten-Modus: Kacheln und Bereiche direkt verschieben, Größe ziehen, ausblenden (Esc = fertig)">✎ Bearbeiten</button><button id="uiB" style="display:none" title="Oberfläche anpassen: ein/aus, verschieben, Farben, Größe, Import vom Handy">🎛 Oberfläche</button><span id="hubSt" class="m"></span><span class="m" id="st">offline</span>
+ <div id="tick" class="grow" title="Watchlist-Kurse · Klick = Chart · Rechtsklick = ausblenden"></div><button id="sigB" title="Signalton: an/aus · Rechtsklick = letzte Signale">🔕<b></b></button><button id="setB" title="Alle Einstellungen an einem Ort">⚙ Einstellungen</button><button id="edB" title="Bearbeiten-Modus: Kacheln und Bereiche direkt verschieben, Größe ziehen, ausblenden (Esc = fertig)">✎ Bearbeiten</button><button id="uiB" style="display:none" title="Oberfläche anpassen: ein/aus, verschieben, Farben, Größe, Import vom Handy">🎛 Oberfläche</button><span id="hubSt" class="m"></span><span class="m" id="st">offline</span>
  <input id="code" placeholder="Sync-Code" style="width:110px"><button id="conn">Verbinden</button><span class="clock" id="clk"></span>
 </header>
 
@@ -120,6 +133,11 @@ body:not(.noanim) .w{transition:background .6s}
  <div class="tile" data-hk="fng"><h3>Stimmung · Fear &amp; Greed</h3><div id="hFng">–</div></div>
  <div class="tile" data-hk="news"><h3>Nachrichten</h3><div id="hNews" style="max-height:260px;overflow:auto">–</div></div>
  <div class="tile" data-hk="cal"><h3>Wirtschaftstermine (wichtig)</h3><div id="hCal">–</div></div>
+ <div class="tile" data-hk="pnl" data-v2="jour"><h3>Demo heute</h3><div id="hPnl" class="m">–</div></div>
+ <div class="tile" data-hk="fund"><h3>Funding &amp; Open Interest</h3><div id="hFund" class="m">–</div></div>
+ <div class="tile" data-hk="mov"><h3>Top &amp; Flop · Watchlist</h3><div id="hMov" class="m">–</div></div>
+ <div class="tile" data-hk="alm"><h3>Aktive Alarme</h3><div id="hAlm" class="m">–</div></div>
+ <div class="tile" data-hk="cor"><h3>Korrelation zu BTC (30 T)</h3><div id="hCor" class="m">–</div></div>
  <div class="tile" data-hk="macro"><h3>Makro USA (FRED)</h3><div id="hMacro">–</div></div>
 </div>
 <div class="view" id="dev">
@@ -147,7 +165,7 @@ body:not(.noanim) .w{transition:background .6s}
    <div id="cv"></div>
    <div id="dtb"><button data-a="color" title="Farbe">🎨</button><button data-a="set" title="Einstellungen / Text">⚙</button><button data-a="lock" id="dtbL" title="Fixieren: nicht mehr verschiebbar">🔒</button><button data-a="copy" title="Kopieren">⧉</button><button data-a="del" title="Löschen">🗑</button><button data-a="x" title="Schließen">✕</button></div>
    <div id="iset"></div><div id="otr"></div>
-   <button id="fitB" title="Chart neu ausrichten: letzte Kerzen, aktueller Preis, Preisachse automatisch (Alt+R)">⟲</button>
+   <button id="shotB" title="Chart-Screenshot ins Journal (zum offenen oder letzten Trade dieses Coins)">📷</button><button id="fitB" title="Chart neu ausrichten: letzte Kerzen, aktueller Preis, Preisachse automatisch (Alt+R)">⟲</button>
    <div class="ov" id="o_legend"><span class="t"></span><i class="h"></i></div>
    <div class="ov" id="o_ohlc"><span class="t"></span><i class="h"></i></div>
    <div class="ov" id="o_wm"><span class="t" id="wm"></span><i class="h"></i></div>
@@ -175,7 +193,7 @@ body:not(.noanim) .w{transition:background .6s}
    <label style="justify-content:flex-start"><input type="checkbox" id="mgOn" style="width:auto"> <b>⚙ Trade-Management</b></label>
    <div id="mgl"></div><button id="mgAdd" style="margin:4px 0 8px;font-size:12px">+ Stufe</button>
    <div class="seg"><button id="tGo" class="on">Order platzieren</button><button id="tClr" title="Vorschau entfernen">✕</button></div>
-   <button id="tRetro" style="width:100%;margin-top:6px" title="Einen Trade mit vergangener Zeit eintragen">📜 Trade nachtragen</button><button id="tBt" style="width:100%;margin-top:6px" title="Plan-Indikator auf vergangenen Kerzen testen oder automatisch im Demo handeln lassen">🧪 Plan-Backtest / 🤖 Auto-Demo</button>
+   <button id="tCalc" style="width:100%;margin-top:6px" title="Positionsgröße, Margin, Liquidation, Gebühren (Taste K)">🧮 Positionsrechner</button><button id="tRetro" style="width:100%;margin-top:6px" title="Einen Trade mit vergangener Zeit eintragen">📜 Trade nachtragen</button><button id="tBt" style="width:100%;margin-top:6px" title="Plan-Indikator auf vergangenen Kerzen testen oder automatisch im Demo handeln lassen">🧪 Plan-Backtest / 🤖 Auto-Demo</button>
    <div class="m">Box im Chart: rote/grüne Kante und Limit-Linie mit der Maus ziehen. Rechtsklick im Chart = Long/Short hier.</div>
   </div>
   <div class="pnl" data-p="pos"><h3>Positionen & Orders</h3><div id="pos" class="m">Keine.</div></div>
@@ -188,15 +206,20 @@ body:not(.noanim) .w{transition:background .6s}
 </div>
 
 <div class="view" id="jour">
+ <div id="jflt"></div>
  <div class="stats" id="jst"></div>
+ <div class="pnl"><h3>Kurve (R kumuliert) <span class="m" style="float:right">historisch, rückblickend</span></h3><canvas id="jeq"></canvas></div>
+ <div class="jgrid" id="jbr"></div>
  <div class="pnl"><h3>Abgeschlossene Demo-Trades</h3><div id="jtab"></div></div>
  <div class="pnl" style="max-width:520px"><h3>Konto-Einstellungen</h3>
   <label>Startkapital $ <input id="aStart" type="number" step="100"></label>
   <label>Taker-Gebühr % <input id="aTk" type="number" step="0.01"></label><label>Maker-Gebühr % <input id="aMk" type="number" step="0.01"></label>
+  <label>Tagesziel % (0 = aus) <input id="aGoal" type="number" step="0.5" min="0"></label><label>Tages-Verlustlimit % (0 = aus) <input id="aLoss" type="number" step="0.5" min="0"></label>
+  <label>Bei Verlustlimit neue Orders sperren (bis 0 Uhr) <input id="aLock" type="checkbox" style="width:auto"></label>
   <div class="seg" style="margin-top:6px"><button id="aSave">Speichern</button><button id="aReset" class="S">Konto zurücksetzen</button></div>
  </div>
 </div>
-<div id="edBar"></div><div id="ipk"></div><div id="odlg"></div><div id="rtd"></div><div id="setO"></div><div id="itip"></div><div id="btd"></div><div id="ctx"></div><div id="toast"></div><div id="uied"></div>
+<div id="edBar"></div><div id="ipk"></div><div id="odlg"></div><div id="rtd"></div><div id="setO"></div><div id="sigS"></div><div id="offB"></div><div id="calcD"></div><div id="keysD"></div><div id="shotD"></div><div id="itip"></div><div id="btd"></div><div id="ctx"></div><div id="toast"></div><div id="uied"></div>
 <div id="ask"><div class="pnl"><b id="askT"></b><textarea id="askI" rows="3"></textarea><div class="seg"><button id="askOk" class="on">OK</button><button id="askNo">Abbrechen</button></div></div></div>
 
 <script>
@@ -222,7 +245,7 @@ const toast=t=>{const e=$("toast");e.textContent=t;e.style.display="block";clear
 setInterval(()=>$("clk").textContent=new Date().toLocaleTimeString("de-DE"),500);
 
 function show(v){if(!$(v)){const t=(S.atabs||[]).find(t=>t.v==v);if(t)atView(t);if(!$(v))v="home"}if(S.av!=v){S.av=v;save()}if(v=="fngv")fngView();const wv=$(v);if(wv&&wv.classList.contains("wv")){const f=wv.querySelector("iframe");if(f&&!f.src)f.src=f.dataset.src}if(typeof edBar=="function")setTimeout(edBar,0);if(v=="dev")setTimeout(()=>studio(),0);document.querySelectorAll(".view").forEach(e=>e.classList.toggle("act",e.id==v));document.querySelectorAll("header [data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
- if(v=="multi")multi();else stopMulti();if(v=="home"){setTimeout(()=>{homeChart();clockTick()},0)}else if(typeof homeStop=="function")homeStop();if(v=="jour")journal();if(v=="trade")requestAnimationFrame(fit)}
+ if(v=="multi")multi();else stopMulti();if(v=="home"){setTimeout(()=>{homeChart();clockTick();if(typeof homeX=="function")homeX()},0)}else if(typeof homeStop=="function")homeStop();if(v=="jour")journal();if(v=="trade")requestAnimationFrame(fit)}
 
 // ---------- Daten: alle Börsen (im PC-Programm ohne CORS-Sperre) ----------
 const J=async u=>{const r=await fetch(u);if(!r.ok)throw Error(r.status);return r.json()};
@@ -362,7 +385,9 @@ function setOUi(open){const o=$("setO");if(open)o.classList.add("open");if(!o.cl
  <h4>Oberfläche</h4><label>Animationen <input type="checkbox" data-so="anim" ${S.ui.anim!==false?"checked":""}></label>
  <label>Kurs-Ticker oben (Watchlist) <input type="checkbox" data-so="tick" ${S.tickOn!==false?"checked":""}></label>
  <div class="m">Im Ticker zeigen:</div><div class="tkl">${S.fav.map(k=>`<label><input type="checkbox" data-tk="${k}" ${S.tickHide.includes(k)?"":"checked"}> ${esc(label(k).split(" · ")[0])}</label>`).join("")||'<span class="m">Watchlist ist leer.</span>'}</div>
- <h4>Trading-Ansicht</h4><label>Watchlist links <input type="checkbox" data-so="wl" ${S.col&&S.col.wl?"":"checked"}></label><label>Rechte Leiste (Demo-Konto, Order, Positionen) <input type="checkbox" data-so="side" ${S.col&&S.col.side?"":"checked"}></label></div>`}
+ <h4>Trading-Ansicht</h4><label>Watchlist links <input type="checkbox" data-so="wl" ${S.col&&S.col.wl?"":"checked"}></label><label>Rechte Leiste (Demo-Konto, Order, Positionen) <input type="checkbox" data-so="side" ${S.col&&S.col.side?"":"checked"}></label>${sigSet()}
+ <h4>Werkzeuge</h4><button data-sox2="calc" style="width:100%;margin:2px 0">🧮 Positionsrechner (K)</button><button data-sox2="keys" style="width:100%;margin:2px 0">⌨ Tastenkürzel (?)</button></div>`}
+$("setO").addEventListener("click",e=>{const k=e.target.dataset.sox2;if(!k)return;$("setO").classList.remove("open");if(k=="calc")calcUi();else keysUi()});
 $("setO").addEventListener("click",e=>{const t=e.target;if(t.id=="setO"||t.dataset.sox!=null){$("setO").classList.remove("open");return}const b=t.closest("[data-set]");if(b){if(b.dataset.set=="upd"){setGo("upd");setTimeout(()=>{$("soVer")&&($("soVer").textContent=$("hVer").textContent)},50);return}$("setO").classList.remove("open");setGo(b.dataset.set)}});
 $("setO").addEventListener("change",e=>{const t=e.target,k=t.dataset.so;if(t.dataset.tk){const h=new Set(S.tickHide||[]);t.checked?h.delete(t.dataset.tk):h.add(t.dataset.tk);S.tickHide=[...h];save();tickUi();return}
  if(k=="anim"){S.ui.anim=t.checked;applyAnim()}else if(k=="tick"){S.tickOn=t.checked;tickUi()}else if(k=="wl"||k=="side"){colSet(k,!t.checked);return}else return;save()});
@@ -589,7 +614,7 @@ $("tMode").value=S.tMode||"r";if(S.tVal&&S.tVal[$("tMode").value]!=null)$("tR").
 $("tL").onclick=()=>{if(!T.long)ticket(true,T.lim?+$("tE").value:null)};$("tS").onclick=()=>{if(T.long)ticket(false,T.lim?+$("tE").value:null)};
 $("tM").onclick=()=>{T.lim=false;tUi()};$("tLi").onclick=()=>{T.lim=true;tUi()};$("bL").onclick=()=>ticket(true);$("bS").onclick=()=>ticket(false);
 $("tClr").onclick=()=>{$("tSl").value=$("tTp").value="";tUi()};
-$("tGo").onclick=()=>{const v=tVals();if(!v.px){toast("Kurs lädt noch …");return}
+$("tGo").onclick=()=>{if(limState().lock){toast("⛔ Tages-Verlustlimit erreicht – neue Orders bis 0 Uhr gesperrt");return}const v=tVals();if(!v.px){toast("Kurs lädt noch …");return}
  const err=DE.check(T.long,v.E,v.lev,T.lim?v.E:v.px,v.sl,v.tp)||(T.lim&&(T.long?v.E>=v.px:v.E<=v.px)?"Limit muss "+(T.long?"unter":"über")+" dem Kurs liegen – sonst Markt-Order":null);if(err){toast("✗ "+err);return}
  const z=tSize(v);if(!z){toast("✗ Größe eintragen");return}const R=z.R,qty=z.qty,margin=z.margin;if(margin>free()){toast("✗ Zu wenig freie Margin");return}
  const now=Date.now(),p={id:now,key:S.key,tf:S.tf,long:T.long,margin,lev:v.lev,entry:v.E,sl:v.sl,sl0:v.sl,tp:v.tp,risk:qty*R,open:false,since:now,checked:now,fillT:-1,fillDur:0,feeIn:0,last:v.E,filledAt:now,rDist:R,
@@ -611,7 +636,8 @@ function move(id,which,v){if(id==-1){$(which==0?"tE":which==1?"tSl":"tTp").value
  saveA();toast(["Limit","Stop","Ziel"][which]+" → "+fmt(v));side()}
 function side(){const eq=A.bal+A.pos.filter(p=>p.open).reduce((s,p)=>s+DE.pnl(p,price(p.key)??p.last),0);
  const h=`<div class="row"><span>Saldo</span><b>${n2(A.bal)} $</b></div><div class="row"><span>Equity</span><b class="${cls(eq-A.bal)}">${n2(eq)} $</b></div><div class="row m"><span>Margin genutzt</span><span>${n2(A.bal-free())} $ · ${pctA(A.bal-free())}</span></div><div class="row m"><span>Frei</span><span>${n2(free())} $</span></div><div class="row m"><span>Gesamt</span><span class="${cls(eq-A.start)}">${usd(eq-A.start)}</span></div>`;
- $("acc").innerHTML=h;$("hDemo").innerHTML=h+`<div class="m">${A.pos.length} offen · ${A.closed.length} abgeschlossen</div>`;
+ const lm=limState();const h2=h+(lm.lock?`<div class="lim d">⛔ Verlustlimit erreicht (${n2(lm.pc,1)} %) – neue Orders gesperrt bis 0 Uhr</div>`:lm.goal?`<div class="lim u">🎯 Tagesziel erreicht (+${n2(lm.pc,1)} %)</div>`:lm.on?`<div class="row m"><span>Heute</span><span class="${cls(lm.pnl)}">${usd(lm.pnl)} · ${n2(lm.pc,1)} %</span></div>`:"");
+ $("acc").innerHTML=h2;$("hDemo").innerHTML=h+`<div class="m">${A.pos.length} offen · ${A.closed.length} abgeschlossen</div>`;
  $("pos").innerHTML=A.pos.map(p=>{const px=price(p.key)??p.last,pl=p.open?DE.pnl(p,px)+p.realized:0;
   return`<div class="pos"><div class="row"><b class="${p.long?"u":"d"}">${p.long?"LONG":"SHORT"}</b><span data-go="${p.key}" style="cursor:pointer">${label(p.key)}</span><span data-cl="${p.id}" style="cursor:pointer" title="${p.open?"Zum Kurs schließen":"Order löschen"}">✕</span></div>
   <div class="row m"><span>${p.open?"Einstieg":"Limit wartet"} ${fmt(p.entry)}</span><span>${p.lev}x</span></div><div class="row m"><span>Margin ${n2(p.margin)} $ · ${pctA(p.margin)}</span><span>Risiko ${n2(p.risk)} $</span></div><div class="row m"><span class="d">SL ${fmt(p.sl)}</span><span class="u">TP ${fmt(p.tp)}</span></div>
@@ -1144,7 +1170,7 @@ $("btd").addEventListener("click",async e=>{const t=e.target,d=t.closest("[data-
   BT.res=btRun(k,{...planOpt(tf),tp1:S.plan.tp1,maker:A.maker,taker:A.taker});BT.key=key;BT.tf=tf;BOX.req&&BOX.req()}catch(er){toast("✗ Backtest abgebrochen (Kerzen nicht geladen)")}BT.busy=false;btUi()}});
 /** Auto-Demo: je aktivem Chart alle 30 s den Plan der letzten abgeschlossenen Kerze prüfen; neue Order, geänderte ersetzen, weggefallene löschen. */
 let autoBusy=false;
-async function autoTick(){if(W||autoBusy||!(S.plan.autos||[]).length)return;autoBusy=true;let ch_=false;
+async function autoTick(){if(W||autoBusy||!(S.plan.autos||[]).length||limState().lock)return;autoBusy=true;let ch_=false;
  try{for(const a of S.plan.autos){const id=a.key+"|"+a.tf,[ex,c]=split(a.key);let k;try{k=a.key==S.key&&a.tf==S.tf&&K.length>200?K:await kl(ex,c,a.tf,600)}catch(er){continue}
   const cl=k.slice(0,-1);if(cl.length<60)continue;const P=planSeries(cl,planOpt(a.tf)).pop(),mine=A.pos.filter(p=>p.auto==id);if(mine.some(p=>p.open))continue;
   const used=new Set(A.closed.filter(d=>d.key==a.key&&(d.tags||[]).includes("Plan-Auto")).map(d=>d.entry+"|"+d.sl)),pend=mine[0];
@@ -1483,13 +1509,13 @@ function multi(){stopMulti();const[n,cols,rows]=LAYS[S.lay]||LAYS["2x2"];documen
     e1.update({time:k.t/1e3,value:a1[j]});e2.update({time:k.t/1e3,value:a2[j]});hd()})}}
 
 // ---------- Journal ----------
-function journal(){const C=A.closed,n=C.length,w=C.filter(d=>d.pnl>0).length,sr=C.reduce((s,d)=>s+d.r,0),gp=C.filter(d=>d.pnl>0).reduce((s,d)=>s+d.pnl,0),gl=-C.filter(d=>d.pnl<0).reduce((s,d)=>s+d.pnl,0);
+function journal(){const C=jFilt(A.closed),n=C.length,w=C.filter(d=>d.pnl>0).length,sr=C.reduce((s,d)=>s+d.r,0),gp=C.filter(d=>d.pnl>0).reduce((s,d)=>s+d.pnl,0),gl=-C.filter(d=>d.pnl<0).reduce((s,d)=>s+d.pnl,0);
  let s=0,top=0,dd=0;C.forEach(d=>{s+=d.r;top=Math.max(top,s);dd=Math.max(dd,top-s)});
  const t=(h,v,c="")=>`<div class="tile"><h3>${h}</h3><div class="big ${c}" style="font-size:24px">${v}</div></div>`;
  $("jst").innerHTML=t("Trades",n)+t("Trefferquote",n?Math.round(w*100/n)+" %":"–")+t("Summe",rr(sr),cls(sr))+t("Ø je Trade",n?rr(sr/n):"–",cls(sr))+t("Profit-Faktor",gl>0?n2(gp/gl):"–")+t("Max. Drawdown",n2(dd,1)+"R")+t("Saldo",n2(A.bal)+" $",cls(A.bal-A.start));
- $("jtab").innerHTML=n?`<table><tr><th>Zeit</th><th>Markt</th><th>Seite</th><th>Einstieg</th><th>Stop</th><th>Ziel</th><th>Ausstieg</th><th>Grund</th><th>R</th><th>$</th></tr>`+C.slice().reverse().map(d=>`<tr><td>${new Date(d.t).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"})}</td><td data-go="${d.key}" style="cursor:pointer">${label(d.key)}</td><td class="${d.long?"u":"d"}">${d.long?"Long":"Short"}</td><td>${fmt(d.entry)}</td><td>${fmt(d.sl)}</td><td>${fmt(d.tp)}</td><td>${fmt(d.exit)}</td><td>${d.reason}${(d.tags||[]).length?` <span class="y">${d.tags.join(", ")}</span>`:""}</td><td class="${cls(d.r)}">${rr(d.r)}</td><td class="${cls(d.pnl)}">${usd(d.pnl)}</td></tr>`).join("")+"</table>":`<div class="m">Noch keine abgeschlossenen Trades.</div>`;
- $("aStart").value=A.start;$("aTk").value=A.taker;$("aMk").value=A.maker}
-$("aSave").onclick=()=>{A.taker=+$("aTk").value||0;A.maker=+$("aMk").value||0;const st=+$("aStart").value;if(st>0&&st!=A.start){A.bal+=st-A.start;A.start=st}saveA();journal();side();toast("✓ Gespeichert")};
+ $("jtab").innerHTML=n?`<table><tr><th>Zeit</th><th>Markt</th><th>Seite</th><th>Einstieg</th><th>Stop</th><th>Ziel</th><th>Ausstieg</th><th>Grund</th><th>R</th><th>$</th></tr>`+C.slice().reverse().map(d=>`<tr><td>${new Date(d.t).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"})}</td><td data-go="${d.key}" style="cursor:pointer">${label(d.key)}</td><td class="${d.long?"u":"d"}">${d.long?"Long":"Short"}</td><td>${fmt(d.entry)}</td><td>${fmt(d.sl)}</td><td>${fmt(d.tp)}</td><td>${fmt(d.exit)}</td><td>${d.reason}${(d.tags||[]).length?` <span class="y">${d.tags.join(", ")}</span>`:""}</td><td class="${cls(d.r)}">${rr(d.r)}</td><td class="${cls(d.pnl)}">${usd(d.pnl)}${SHOTN[d.id]?` <span data-shot="${d.id}" style="cursor:pointer" title="Screenshots ansehen">📷${SHOTN[d.id]}</span>`:""}</td></tr>`).join("")+"</table>":`<div class="m">Noch keine abgeschlossenen Trades.</div>`;
+ $("aStart").value=A.start;$("aTk").value=A.taker;$("aMk").value=A.maker;const L=A.lim||{};$("aGoal").value=L.goal||0;$("aLoss").value=L.loss||0;$("aLock").checked=L.lock!==false;jStats()}
+$("aSave").onclick=()=>{A.lim={goal:Math.max(0,+$("aGoal").value||0),loss:Math.max(0,+$("aLoss").value||0),lock:$("aLock").checked};A.taker=+$("aTk").value||0;A.maker=+$("aMk").value||0;const st=+$("aStart").value;if(st>0&&st!=A.start){A.bal+=st-A.start;A.start=st}saveA();journal();side();toast("✓ Gespeichert")};
 $("aReset").onclick=()=>{if(!confirm("Demo-Konto zurücksetzen? Alle Positionen und das Journal werden gelöscht."))return;const st=+$("aStart").value||1e4;A={start:st,bal:st,taker:A.taker,maker:A.maker,pos:[],closed:[]};saveA();journal();side()};
 
 // ---------- Bearbeiten-Modus: gleiches Layout-Modell wie die App {id:{on,x,y,s}} ----------
@@ -1844,6 +1870,119 @@ $("dev").addEventListener("input",e=>{const d=e.target.dataset;if(d.pf&&d.t=="r"
 function setRaw(sec,k,t,v){const p=emptyDoc(),E={t,v:t=="i"||t=="l"?Math.round(v):v,u:Date.now(),d:PCDEV};if(sec=="settings")p.settings[k]=E;else p.profiles[sec.split("/")[1]][k]=E;docPatch(p);if(sec=="settings")fromDoc(p,false);toast("✓ "+k+" übertragen")}
 window.addEventListener("resize",()=>{if($("dev").classList.contains("act")&&ST.tab=="look")preview()});
 
+
+// ---------- Tageslimit: Ziel und Verlustlimit (realisiert seit 0 Uhr, bezogen auf den Saldo zu Tagesbeginn) ----------
+function limState(){const L=A.lim||{},d0=new Date();d0.setHours(0,0,0,0);const pnl=A.closed.filter(d=>d.t>=d0.getTime()).reduce((s,d)=>s+d.pnl,0),base=Math.max(1,A.bal-pnl),pc=pnl/base*100;
+ return{on:!!(L.goal||L.loss),pnl,pc,lock:!!(L.loss&&pc<=-L.loss&&L.lock!==false),hit:!!(L.loss&&pc<=-L.loss),goal:!!(L.goal&&pc>=L.goal)}}
+// ---------- Signalton: AIO-Signale, neue Plan-Signale, Kurs erreicht Plan-Zone (Order-Block mit Zusammentreffen) ----------
+const SIG0={on:false,tone:"doppel",vol:.7,src:{aio:true,plan:true,touch:true,div:false},keys:[]};
+const SG=()=>{S.sig=Object.assign({},SIG0,S.sig||{});S.sig.src=Object.assign({},SIG0.src,S.sig.src||{});return S.sig};
+let ACX=null;const TONES={piep:"Piep",doppel:"Doppel-Piep",gong:"Gong",glocke:"Glocke",kasse:"Kasse",sonar:"Sonar",eigen:"Eigener Ton (Datei)"};
+function tone(kind,vol){const v=Math.max(0,Math.min(1,vol??SG().vol));if(kind=="eigen"){const d=localStorage.dayosTone;if(d){const a=new Audio(d);a.volume=v;a.play().catch(()=>{})}return}
+ try{ACX=ACX||new(window.AudioContext||window.webkitAudioContext)();ACX.resume&&ACX.resume()}catch(e){return}const c=ACX,t0=c.currentTime+.01,g0=c.createGain();g0.gain.value=v;g0.connect(c.destination);
+ const osc=(f,st,dur,type="sine",a=.5,dec=dur)=>{const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.setValueAtTime(f,t0+st);g.gain.setValueAtTime(0,t0+st);g.gain.linearRampToValueAtTime(a,t0+st+.01);g.gain.exponentialRampToValueAtTime(.0008,t0+st+dec);o.connect(g);g.connect(g0);o.start(t0+st);o.stop(t0+st+dec+.05)};
+ if(kind=="piep")osc(880,0,.18,"square",.25);else if(kind=="doppel"){osc(988,0,.12,"square",.22);osc(1318,.16,.16,"square",.22)}
+ else if(kind=="gong"){osc(196,0,2.2,"sine",.6);osc(392,0,1.6,"sine",.25);osc(587,0,1.1,"sine",.12)}else if(kind=="glocke"){osc(1318,0,1.4,"sine",.4);osc(2637,0,.8,"sine",.18);osc(1976,0,1,"triangle",.1)}
+ else if(kind=="kasse"){osc(1568,0,.12,"triangle",.35);osc(2093,.1,.5,"triangle",.35);osc(2637,.1,.4,"sine",.15)}else osc(1046,0,1.2,"sine",.45)}
+const SIGLOG=[],SEEN=new Set(JSON.parse(localStorage.dayosSigSeen||"[]")),PRIMED=new Set();
+const seenAdd=id=>{SEEN.add(id);localStorage.dayosSigSeen=JSON.stringify([...SEEN].slice(-300))};
+function sigFire(key,tf,title,det){SIGLOG.unshift({key,tf,title,det,t:Date.now()});SIGLOG.length=Math.min(SIGLOG.length,30);if(!SG().on)return;tone(SG().tone);
+ const b=$("sigB").querySelector("b");b.textContent=SIGLOG.length;b.style.display="block";
+ const el=document.createElement("div");el.className="sgt";el.innerHTML=`<b>🔔 ${esc(label(key).split(" · ")[0])} ${tf} · ${esc(title)}</b><div><small>${esc(det||"")} · Klick = Chart</small></div>`;
+ el.onclick=()=>{el.remove();sigGo(key,tf)};$("sigS").prepend(el);setTimeout(()=>el.remove(),15e3);while($("sigS").children.length>4)$("sigS").lastChild.remove();
+ try{if(window.Notification&&Notification.permission=="granted"&&document.hidden){const n=new Notification("DayOS · "+label(key).split(" · ")[0]+" "+tf,{body:title+(det?" – "+det:"")});n.onclick=()=>{window.focus();sigGo(key,tf)}}}catch(e){}}
+function sigGo(key,tf){S.tf=tf;openKey(key)}
+/** Zusammenstellung: aktueller Chart (alle Quellen) + überwachte Charts im Hintergrund (Plan-Quellen). Erster Durchlauf je Chart = nur merken, kein Ton. */
+function sigScan(key,tf,K_,aio,px){const id0=key+"|"+tf+"|",prim=!PRIMED.has(id0),fire=(id,ti,de)=>{if(SEEN.has(id))return;seenAdd(id);if(!prim)sigFire(key,tf,ti,de)},src=SG().src,n=K_.length;if(n<40)return;
+ if(aio&&src.aio)for(const g of aio.sg||[])if(g.idx>=n-4)fire(id0+"aio"+K_[g.idx].t+(g.top?"t":"b"),`AIO ${g.top?"Hoch ▼":"Tief ▲"} (${g.score}/5)`,(g.why||[]).slice(0,3).join(" · "));
+ if(aio&&src.div)for(let i=Math.max(0,n-9);i<n;i++){if(aio.dBe&&aio.dBe[i])fire(id0+"dbe"+K_[i].t,"Bärische Divergenz","AIO-Welle");if(aio.dBu&&aio.dBu[i])fire(id0+"dbu"+K_[i].t,"Bullische Divergenz","AIO-Welle")}
+ if(src.plan||src.touch){const P=planSeries(K_.slice(0,-1),planOpt(tf)).pop();if(P){if(src.plan)fire(id0+"plan"+P.pk,`Neuer Plan ${P.long?"Long":"Short"} ${stars(P.sc)}`,`Einstieg ${fmt(P.e)} · SL ${fmt(P.sl)} · Ziel ${fmt(P.tp)}`);
+   const p=px||K_[n-1].c;if(src.touch&&(P.long?p<=P.e:p>=P.e))fire(id0+"touch"+P.pk,`Kurs am Plan-Einstieg ${stars(P.sc)}`,`Order-Block + Zusammentreffen (${P.sc}/4) · ${fmt(P.e)}`)}}
+ PRIMED.add(id0)}
+let sigBusy=false;
+async function sigTick(){if(W||sigBusy||!SG().on)return;sigBusy=true;try{if(K.length>40)sigScan(S.key,S.tf,K,S.ind.aio?H.aio:null,price(S.key));
+ for(const w of SG().keys){if(w.key==S.key&&w.tf==S.tf)continue;const[ex,c]=split(w.key);try{const k=await kl(ex,c,w.tf,400);if(k&&k.length)sigScan(w.key,w.tf,k,null,last[w.key]||k[k.length-1].c)}catch(e){}}}finally{sigBusy=false}}
+if(!W)setInterval(sigTick,15e3);
+function sigUi(){const b=$("sigB");b.classList.toggle("on",SG().on);b.firstChild.textContent=SG().on?"🔔":"🔕"}
+$("sigB").onclick=()=>{const s=SG();s.on=!s.on;save();sigUi();$("sigB").querySelector("b").style.display="none";if(s.on){tone(s.tone);try{window.Notification&&Notification.permission=="default"&&Notification.requestPermission()}catch(e){}toast("🔔 Signalton an: "+[s.src.aio&&"AIO",s.src.plan&&"Plan",s.src.touch&&"Plan-Zone",s.src.div&&"Divergenz"].filter(Boolean).join(", ")+" · Einstellungen ⚙");setTimeout(sigTick,300)}else toast("🔕 Signalton aus")};
+$("sigB").addEventListener("contextmenu",e=>{e.preventDefault();const r=$("sigB").getBoundingClientRect();$("sigB").querySelector("b").style.display="none";
+ menu(r.left,r.bottom+4,[["Letzte Signale"],...SIGLOG.slice(0,12).map(x=>[`${new Date(x.t).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})} · ${esc(label(x.key).split(" · ")[0])} ${x.tf} · ${esc(x.title)}`,()=>sigGo(x.key,x.tf)]),...(SIGLOG.length?[]:[["Noch keine Signale"]]),["⚙ Signalton einstellen",()=>setOUi(true)]])});
+setTimeout(sigUi,0);
+function sigSet(){const s=SG();return`<h4>🔔 Signalton</h4><label>Ton <span><select data-sg="tone">${Object.entries(TONES).map(([k,v])=>`<option value="${k}" ${s.tone==k?"selected":""}>${v}</option>`).join("")}</select> <button data-sgt>▶</button></span></label>
+ <label>Lautstärke <input type="range" min="0" max="1" step="0.05" data-sg="vol" value="${s.vol}"></label>${s.tone=="eigen"?`<label>Eigene Datei (mp3/wav, max. 400 KB) <input type="file" accept="audio/*" data-sgf></label>`:""}
+ <label>AIO-Signale (Hoch/Tief, aktueller Chart mit AIO) <input type="checkbox" data-sgs="aio" ${s.src.aio?"checked":""}></label><label>AIO-Divergenzen <input type="checkbox" data-sgs="div" ${s.src.div?"checked":""}></label>
+ <label>Neuer Plan (Order-Block mit ★★☆ und besser) <input type="checkbox" data-sgs="plan" ${s.src.plan?"checked":""}></label><label>Kurs erreicht Plan-Einstieg <input type="checkbox" data-sgs="touch" ${s.src.touch?"checked":""}></label>
+ <div class="m">Überwacht immer den offenen Chart. Zusätzlich im Hintergrund (Plan-Signale):</div>${s.keys.map((w,i)=>`<div style="display:flex;justify-content:space-between"><span>● ${esc(label(w.key).split(" · ")[0])} ${w.tf}</span><span data-sgd="${i}" style="cursor:pointer">✕</span></div>`).join("")}
+ <button data-sga style="width:100%;margin-top:4px">＋ ${esc(label(S.key).split(" · ")[0])} ${S.tf} überwachen</button>`}
+$("setO").addEventListener("click",e=>{const d=e.target.dataset,s=SG();if(d.sgt!=null)tone(s.tone);else if(d.sga!=null){if(!s.keys.some(w=>w.key==S.key&&w.tf==S.tf))s.keys.push({key:S.key,tf:S.tf});save();setOUi()}else if(d.sgd!=null){s.keys.splice(+d.sgd,1);save();setOUi()}});
+$("setO").addEventListener("change",async e=>{const t=e.target,d=t.dataset,s=SG();if(d.sg){s[d.sg]=d.sg=="vol"?+t.value:t.value;save();if(d.sg=="tone"){setOUi();tone(s.tone)}}else if(d.sgs){s.src[d.sgs]=t.checked;save()}
+ else if(d.sgf!=null){const f=t.files[0];if(!f)return;if(f.size>400e3){toast("✗ Datei zu groß (max. 400 KB)");return}const r=new FileReader();r.onload=()=>{localStorage.dayosTone=r.result;tone("eigen");toast("✓ Eigener Ton gespeichert")};r.readAsDataURL(f)}});
+// ---------- Offline-/Verzögerungs-Hinweis ----------
+setInterval(()=>{const b=$("offB");let m="";if(!navigator.onLine)m="⚠ Keine Internetverbindung – Kurse sind nicht aktuell";else if($("trade").classList.contains("act")&&K.length&&LIVE.t){const a=(Date.now()-LIVE.t)/1e3,lim=split(S.key)[0]=="CME"?120:30;if(a>lim)m=`⚠ Keine Live-Kurse seit ${Math.round(a)} s – Börse hängt oder Verbindung langsam`}
+ b.textContent=m;b.style.display=m?"block":"none"},2e3);
+// ---------- Positionsrechner ----------
+function calcUi(){const d=$("calcD"),v=x=>$("tE")&&+$(x).value||"",px=price(S.key)||"",o=CALC;d.style.display="flex";
+ d.innerHTML=`<div class="odw"><div class="odh"><b>🧮 Positionsrechner · ${esc(label(S.key))}</b><span data-cx style="cursor:pointer">✕</span></div><div class="odb">
+ <div class="seg"><button data-cl="1" class="L ${o.long?"on":""}">Long</button><button data-cl="0" class="S ${o.long?"":"on"}">Short</button></div>
+ <label>Konto $<input id="cA" type="number" value="${o.acc??+A.bal.toFixed(2)}"></label><label>Risiko %<input id="cR" type="number" step="0.1" value="${o.r??1}"></label>
+ <label>Einstieg<input id="cE" type="number" step="any" value="${o.e??(v("tE")||px)}"></label><label><span class="d">Stop-Loss</span><input id="cS" type="number" step="any" value="${o.s??v("tSl")}"></label><label><span class="u">Ziel (optional)</span><input id="cT" type="number" step="any" value="${o.t??v("tTp")}"></label>
+ <label>Hebel<input id="cL" type="number" min="1" max="125" value="${o.l??10}"></label><label>Gebühr % je Seite<input id="cF" type="number" step="0.01" value="${o.f??A.taker}"></label><div id="cOut" class="m" style="margin-top:8px"></div></div></div>`;dlgFix(d);calcRun()}
+const CALC={long:true};
+function calcRun(){const g=id=>+$(id).value,acc=g("cA"),r=g("cR"),e=g("cE"),sl=g("cS"),tp=g("cT"),lev=Math.max(1,g("cL")),f=g("cF")/100,L=CALC.long,o=$("cOut");Object.assign(CALC,{acc,r,e,s:sl,t:tp||"",l:lev,f:g("cF")});
+ if(!(acc>0&&r>0&&e>0&&sl>0)){o.textContent="Konto, Risiko, Einstieg und Stop eintragen.";return}if(L?sl>=e:sl<=e){o.innerHTML=`<span class="d">Stop muss beim ${L?"Long unter":"Short über"} dem Einstieg liegen.</span>`;return}
+ const R=Math.abs(e-sl),risk=acc*r/100,qty=risk/(R+(e+sl)*f),not=qty*e,mar=not/lev,liq=DE.liq(e,lev,L),liqBad=L?liq>=sl:liq<=sl,win=tp>0?qty*Math.abs(tp-e)-qty*(e+tp)*f:null;
+ o.innerHTML=`<div class="row"><span>Positionsgröße</span><b>${n2(qty,qty<1?6:3)} · ${n2(not)} $</b></div><div class="row"><span>Margin</span><b>${n2(mar)} $ · ${n2(mar/acc*100,1)} % vom Konto</b></div>
+ <div class="row"><span>Verlust bei SL (inkl. Gebühren)</span><b class="d">−${n2(risk)} $</b></div>${win!=null?`<div class="row"><span>Gewinn bei Ziel (nach Gebühren)</span><b class="u">+${n2(win)} $ · CRV ${n2(Math.abs(tp-e)/R,2)}</b></div>`:""}
+ <div class="row"><span>Stop-Abstand</span><b>${n2(R/e*100,2)} %</b></div><div class="row"><span>Liquidation ca.</span><b class="${liqBad?"d":""}">${fmt(liq)}</b></div>${liqBad?`<div class="lim d">⚠ Liquidation liegt vor dem Stop – kleineren Hebel wählen</div>`:""}${mar>acc?`<div class="lim d">⚠ Margin größer als das Konto</div>`:""}`}
+$("calcD").addEventListener("input",calcRun);$("calcD").addEventListener("click",e=>{const t=e.target;if(t.id=="calcD"||t.dataset.cx!=null){$("calcD").style.display="none";return}if(t.dataset.cl!=null){CALC.long=t.dataset.cl=="1";calcUi()}});
+// ---------- Tastenkürzel-Übersicht (?) ----------
+const KEYS=[["?","Diese Übersicht"],["/","Indikatoren suchen (Trading)"],["Alt + R","Chart neu ausrichten"],["Strg + Z / Strg + Y","Zeichnung rückgängig / wiederholen"],["Entf","Gewählte Zeichnung löschen"],["Esc","Werkzeug/Fenster schließen"],["Strg + T","Neuer Chart-Tab"],["Strg + W","Chart-Tab schließen"],["Strg + Tab","Nächster Chart-Tab"],["Strg + N","Neues Fenster"],["K","Positionsrechner"],["Strg (halten)","Starker Magnet beim Zeichnen"],["Alt (halten)","Schwacher Magnet"],["Doppelklick","Zeichnung/Trade-Einstellungen"],["Rechtsklick Chart","Demo-Trade, Linie, Alarm, Nachtragen"],["F11 (PC)","Vollbild"],["F5 (PC)","Neu laden"]];
+function keysUi(){const d=$("keysD");d.style.display="flex";d.innerHTML=`<div class="odw" style="width:460px"><div class="odh"><b>⌨ Tastenkürzel</b><span data-kx style="cursor:pointer">✕</span></div><div class="odb"><table>${KEYS.map(([k,t])=>`<tr><td><kbd>${k}</kbd></td><td>${t}</td></tr>`).join("")}</table></div></div>`;dlgFix(d)}
+$("keysD").addEventListener("click",e=>{if(e.target.id=="keysD"||e.target.dataset.kx!=null)$("keysD").style.display="none"});
+document.addEventListener("keydown",e=>{if(e.key=="Escape"){const o=["calcD","keysD","shotD"].filter(i=>$(i).style.display=="flex");if(o.length){o.forEach(i=>$(i).style.display="none");document.activeElement&&document.activeElement.blur&&document.activeElement.blur();return}}
+ if(e.target.closest&&e.target.closest("input,textarea,select")||e.ctrlKey||e.altKey||e.metaKey)return;
+ if(e.key=="?"){keysUi();e.preventDefault()}else if(e.key.toLowerCase()=="k"&&$("trade").classList.contains("act")){calcUi();e.preventDefault()}});
+// ---------- Screenshot ins Journal (IndexedDB, nur dieses Gerät) ----------
+let SHOTN={};const IDB=()=>new Promise((ok,no)=>{const r=indexedDB.open("dayosShots",1);r.onupgradeneeded=()=>r.result.createObjectStore("s");r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function shotGet(id){const db=await IDB();return new Promise(ok=>{const q=db.transaction("s").objectStore("s").get(String(id));q.onsuccess=()=>ok(q.result||[]);q.onerror=()=>ok([])})}
+async function shotPut(id,a){const db=await IDB();return new Promise(ok=>{const tx=db.transaction("s","readwrite");tx.objectStore("s").put(a,String(id));tx.oncomplete=()=>ok()})}
+async function shotCount(){try{const db=await IDB();const q=db.transaction("s").objectStore("s").openCursor(),o={};q.onsuccess=()=>{const c=q.result;if(c){o[c.key]=c.value.length;c.continue()}else{SHOTN=o;if($("jour").classList.contains("act"))journal()}}}catch(e){}}
+$("shotB").onclick=async()=>{if(!ch)return;const op=A.pos.find(p=>p.key==S.key),cl=A.closed.filter(d=>d.key==S.key).slice(-1)[0],tr=op||cl;if(!tr){toast("Kein Trade zu "+label(S.key)+" – erst einen Demo-Trade öffnen");return}
+ const cv=ch.takeScreenshot(),url=cv.toDataURL("image/jpeg",.82),a=await shotGet(tr.id);a.push({t:Date.now(),url,key:S.key,tf:S.tf});await shotPut(tr.id,a.slice(-6));SHOTN[tr.id]=Math.min(6,a.length);toast(`📷 Screenshot gespeichert (${op?"offener":"letzter"} Trade ${label(S.key).split(" · ")[0]})`)};
+document.addEventListener("click",async e=>{const s=e.target.closest&&e.target.closest("[data-shot]");if(!s)return;const a=await shotGet(s.dataset.shot),d=$("shotD");if(!a.length)return;let i=a.length-1;
+ const r=()=>{d.innerHTML=`<div style="text-align:center"><img src="${a[i].url}"><div class="m" style="margin-top:6px">${new Date(a[i].t).toLocaleString("de-DE")} · ${esc(label(a[i].key))} ${a[i].tf} · ${i+1}/${a.length} ${a.length>1?'· <button data-sp>◀</button> <button data-sn>▶</button>':""} <button data-sdel>🗑</button></div></div>`};
+ d.style.display="flex";r();d.onclick=async ev=>{const t=ev.target;if(t.dataset.sp!=null){i=(i+a.length-1)%a.length;r()}else if(t.dataset.sn!=null){i=(i+1)%a.length;r()}else if(t.dataset.sdel!=null){a.splice(i,1);await shotPut(s.dataset.shot,a);SHOTN[s.dataset.shot]=a.length;if(!a.length){d.style.display="none";journal();return}i=Math.min(i,a.length-1);r()}else if(t.id=="shotD")d.style.display="none"}});
+setTimeout(shotCount,1500);
+// ---------- Journal-Statistik (eigener Bereich, nicht im Chart) ----------
+const jFilt=C=>{const f=S.jf||"all";return f=="auto"?C.filter(d=>(d.tags||[]).includes("Plan-Auto")):f=="retro"?C.filter(d=>(d.tags||[]).some(t=>/nachgetragen/i.test(t))):f=="man"?C.filter(d=>!(d.tags||[]).some(t=>t=="Plan-Auto"||/nachgetragen/i.test(t))):C};
+function jStats(){const C=jFilt(A.closed),f=S.jf||"all";$("jflt").innerHTML=`<span class="m">Zeigen:</span>`+[["all","Alle"],["man","Manuell"],["auto","🤖 Plan-Auto"],["retro","📜 Nachgetragen"]].map(([k,l])=>`<button data-jf="${k}" class="${f==k?"on":""}">${l}</button>`).join("")+`<span class="m">${C.length} Trades</span>`;
+ const c=$("jeq"),dpr=devicePixelRatio||1,Wd=c.clientWidth||600,H=c.clientHeight||220;c.width=Wd*dpr;c.height=H*dpr;const x=c.getContext("2d");x.scale(dpr,dpr);x.clearRect(0,0,Wd,H);
+ if(C.length){const eq=[0];C.forEach(d=>eq.push(eq[eq.length-1]+d.r));const mn=Math.min(0,...eq),mx=Math.max(0,...eq),X=i=>10+i/(eq.length-1||1)*(Wd-50),Y=v=>H-16-(v-mn)/((mx-mn)||1)*(H-30);
+  x.strokeStyle="#2a3644";x.setLineDash([3,3]);x.beginPath();x.moveTo(10,Y(0));x.lineTo(Wd-40,Y(0));x.stroke();x.setLineDash([]);
+  const gr=x.createLinearGradient(0,0,0,H);gr.addColorStop(0,"rgba(0,230,118,.25)");gr.addColorStop(1,"rgba(0,230,118,0)");x.beginPath();x.moveTo(X(0),Y(0));eq.forEach((v,i)=>x.lineTo(X(i),Y(v)));x.lineTo(X(eq.length-1),Y(0));x.closePath();x.fillStyle=gr;x.fill();
+  x.strokeStyle=eq[eq.length-1]>=0?"#00E676":"#FF1744";x.lineWidth=2;x.beginPath();eq.forEach((v,i)=>i?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v)));x.stroke();
+  x.fillStyle="#7F8C9B";x.font="11px Roboto,sans-serif";x.fillText(rr(mx),Wd-38,Y(mx)+10);x.fillText(rr(mn),Wd-38,Y(mn));}else{x.fillStyle="#7F8C9B";x.font="13px Roboto,sans-serif";x.fillText("Noch keine Trades in dieser Auswahl.",14,30)}
+ const grp=(fn)=>{const m={};C.forEach(d=>{[].concat(fn(d)).forEach(k=>{(m[k]=m[k]||[]).push(d)})});return Object.entries(m).map(([k,a])=>({k,n:a.length,w:a.filter(d=>d.r>.05).length,sum:a.reduce((s,d)=>s+d.r,0)})).sort((a,b)=>b.n-a.n)};
+ const tab=(h,rows)=>`<div class="pnl"><h3>${h}</h3>${rows.length?`<table><tr><th></th><th>Trades</th><th>Treffer</th><th>Summe</th><th>Ø</th></tr>${rows.map(r=>`<tr><td>${esc(r.k)}</td><td>${r.n}</td><td>${Math.round(r.w/r.n*100)} %</td><td class="${cls(r.sum)}">${rr(r.sum)}</td><td class="${cls(r.sum)}">${rr(r.sum/r.n)}</td></tr>`).join("")}</table>`:'<div class="m">–</div>'}</div>`;
+ const WD=["So","Mo","Di","Mi","Do","Fr","Sa"],wins=C.filter(d=>d.r>.05),loss=C.filter(d=>d.r<-.05);let st=0,bw=0,bl=0;C.forEach(d=>{st=d.r>.05?Math.max(1,st+1):d.r<-.05?Math.min(-1,st-1):0;bw=Math.max(bw,st);bl=Math.min(bl,st)});
+ const kv=(k,v,c="")=>`<div class="row"><span>${k}</span><b class="${c}">${v}</b></div>`;
+ $("jbr").innerHTML=`<div class="pnl"><h3>Kennzahlen</h3>${kv("Ø Gewinner",wins.length?rr(wins.reduce((s,d)=>s+d.r,0)/wins.length):"–","u")}${kv("Ø Verlierer",loss.length?rr(loss.reduce((s,d)=>s+d.r,0)/loss.length):"–","d")}${kv("Erwartung je Trade",C.length?rr(C.reduce((s,d)=>s+d.r,0)/C.length):"–")}${kv("Längste Gewinnserie",bw)}${kv("Längste Verlustserie",-bl)}${kv("Bester / schlechtester",C.length?rr(Math.max(...C.map(d=>d.r)))+" / "+rr(Math.min(...C.map(d=>d.r))):"–")}</div>`
+  +tab("Nach Setup / Tag",grp(d=>(d.tags&&d.tags.length?d.tags:["ohne Tag"])))+tab("Nach Coin",grp(d=>label(d.key).split(" · ")[0]))+tab("Long / Short",grp(d=>d.long?"Long":"Short"))+tab("Nach Wochentag",grp(d=>WD[new Date(d.t0||d.t).getDay()]))+tab("Nach Uhrzeit (Einstieg)",grp(d=>String(new Date(d.t0||d.t).getHours()).padStart(2,"0")+" Uhr"))}
+$("jflt").addEventListener("click",e=>{const f=e.target.dataset.jf;if(f){S.jf=f;save();journal()}});
+// ---------- Start-Kacheln: Demo heute, Funding & OI, Top/Flop, Alarme, Korrelation ----------
+async function homeX(){if(!$("home").classList.contains("act"))return;const lm=limState(),d0=new Date();d0.setHours(0,0,0,0);const td=A.closed.filter(d=>d.t>=d0.getTime()),op=A.pos.filter(p=>p.open),un=op.reduce((s,p)=>s+DE.pnl(p,price(p.key)??p.last),0);
+ $("hPnl").innerHTML=`<div class="big ${cls(lm.pnl)}" style="font-size:26px">${usd(lm.pnl)}</div><div>${td.length} Trades heute · ${td.length?Math.round(td.filter(d=>d.pnl>0).length/td.length*100)+" % Treffer":"–"}</div><div class="m">${op.length} offen · unrealisiert <span class="${cls(un)}">${usd(un)}</span></div>${lm.lock?'<div class="lim d">⛔ Verlustlimit erreicht</div>':lm.goal?'<div class="lim u">🎯 Tagesziel erreicht</div>':""}`;
+ const mv=S.fav.filter(k=>wlD[k]&&isFinite(wlD[k].c)).map(k=>[k,wlD[k].c]).sort((a,b)=>b[1]-a[1]),row=([k,c])=>`<div class="row" data-go="${k}" style="cursor:pointer"><span>${esc(label(k).split(" · ")[0])}</span><b class="${cls(c)}">${pct(c)}</b></div>`;
+ $("hMov").innerHTML=mv.length?mv.slice(0,3).map(row).join("")+(mv.length>3?'<div style="border-top:1px solid var(--line);margin:4px 0"></div>'+mv.slice(-3).reverse().filter(x=>!mv.slice(0,3).includes(x)).map(row).join(""):"")+'<div class="m">seit Tagesbeginn (UTC)</div>':"Watchlist lädt …";
+ const al=[];for(const[k,a]of Object.entries(S.dr||{}))for(const d of a)if(d.type=="alarm"&&!d.off&&!d.fired){const p=price(k)||last[k],v=d.pts[0][1];al.push({k,v,dist:p?(v-p)/p*100:null})}
+ al.sort((a,b)=>Math.abs(a.dist??1e9)-Math.abs(b.dist??1e9));$("hAlm").innerHTML=al.length?al.slice(0,8).map(a=>`<div class="row" data-go="${a.k}" style="cursor:pointer"><span>⏰ ${esc(label(a.k).split(" · ")[0])} ${fmt(a.v)}</span><b class="${a.dist==null?"m":a.dist>=0?"u":"d"}">${a.dist==null?"–":(a.dist>=0?"▲ ":"▼ ")+n2(Math.abs(a.dist),2)+" %"}</b></div>`).join(""):"Keine aktiven Alarme. Rechtsklick im Chart → ⏰ Alarm.";
+ if(Date.now()-(homeX.f||0)>6e4){homeX.f=Date.now();try{const F="https://fapi.binance.com",out=[];for(const c of["BTC","ETH"]){const[pi,oi,hi]=await Promise.all([J(`${F}/fapi/v1/premiumIndex?symbol=${c}USDT`),J(`${F}/fapi/v1/openInterest?symbol=${c}USDT`),J(`${F}/futures/data/openInterestHist?symbol=${c}USDT&period=1h&limit=25`).catch(()=>[])]);
+   const fr=+pi.lastFundingRate*100,m=+pi.markPrice,o=+oi.openInterest*m,o0=hi.length?+hi[0].sumOpenInterestValue:null;out.push(`<div class="row"><span><b>${c}</b> Funding</span><b class="${fr>=0?"u":"d"}">${fr>=0?"+":""}${fr.toFixed(4)} %</b></div><div class="row m"><span>Open Interest</span><span>${n2(o/1e9,2)} Mrd $${o0?` <span class="${cls(o-o0)}">${pct((o-o0)/o0*100)} 24h</span>`:""}</span></div>`)}
+  $("hFund").innerHTML=out.join("")+`<div class="m">Binance Futures · nächste Zahlung alle 8 h</div>`}catch(e){$("hFund").textContent="Binance Futures nicht erreichbar"}}
+ if(Date.now()-(homeX.c||0)>36e5){homeX.c=Date.now();try{const ret=a=>a.slice(1).map((k,i)=>Math.log(k.c/a[i].c)),b=ret(await kl("Binance","BTC","1d",31)),r=[];
+   for(const k of S.fav.filter(k=>k!="Binance:BTC").slice(0,12)){const[ex,c]=split(k);try{const a=ret(await kl(ex,c,"1d",31)),n=Math.min(a.length,b.length);if(n<10)continue;const x=a.slice(-n),y=b.slice(-n),mx=x.reduce((s,v)=>s+v,0)/n,my=y.reduce((s,v)=>s+v,0)/n;let sxy=0,sx=0,sy=0;for(let i=0;i<n;i++){sxy+=(x[i]-mx)*(y[i]-my);sx+=(x[i]-mx)**2;sy+=(y[i]-my)**2}r.push([k,sxy/Math.sqrt(sx*sy||1)])}catch(e){}}
+   r.sort((a,b)=>b[1]-a[1]);$("hCor").innerHTML=r.length?r.map(([k,v])=>`<div class="row" data-go="${k}" style="cursor:pointer"><span>${esc(label(k).split(" · ")[0])}</span><span style="display:flex;align-items:center;gap:6px"><span style="display:inline-block;width:70px;height:6px;background:#1A222D;border-radius:3px;overflow:hidden"><span style="display:block;height:100%;width:${Math.abs(v)*100}%;background:${v>=0?"#00E676":"#FF1744"}"></span></span><b>${v.toFixed(2)}</b></span></div>`).join("")+'<div class="m">1 = läuft wie BTC · 0 = unabhängig · tägliche Renditen, rückblickend</div>':"Keine weiteren Coins in der Watchlist."}catch(e){homeX.c=0;$("hCor").textContent="Kurse nicht erreichbar"}}}
+setInterval(homeX,5e3);setTimeout(homeX,2500);
 // ---------- Startseite: Stimmung, Nachrichten, Termine, Makro (über den Hub; F&G auch direkt) ----------
 async function extrasLoad(){const g=async(p,direct)=>HUB.ok?hubGet(p):direct?direct():null;
  try{const f=await g("/api/feargreed",async()=>(await J("https://api.alternative.me/fng/?limit=30")).data.map(d=>({v:+d.value,txt:d.value_classification,t:+d.timestamp*1e3})));
@@ -1858,10 +1997,10 @@ setTimeout(extrasLoad,1500);setInterval(extrasLoad,3e5);
 hubConnect();setTimeout(()=>{if(!HUB.ok)cloudPoll()},2500);
 
 // ---------- ✎ Bearbeiten-Modus: alles direkt anfassen (ziehen = verschieben, Ecke = Größe, ✕ = ausblenden) ----------
-const TILES={chart:"Chart",clock:"Uhr",set:"Einstellungen",btc:"Bitcoin",cry:"Krypto",tf:"Rohstoffe & Indizes",demo:"Demo-Konto",dev:"Geräte",fng:"Fear & Greed",news:"Nachrichten",cal:"Termine",macro:"Makro USA"};
+const TILES={chart:"Chart",clock:"Uhr",set:"Einstellungen",btc:"Bitcoin",cry:"Krypto",tf:"Rohstoffe & Indizes",demo:"Demo-Konto",dev:"Geräte",fng:"Fear & Greed",news:"Nachrichten",cal:"Termine",macro:"Makro USA",pnl:"Demo heute",fund:"Funding & OI",mov:"Top & Flop",alm:"Alarme",cor:"Korrelation"};
 const HM=()=>S.ui.home||(S.ui.home={order:[],hide:{},w:{},h:{}});
 /** Freies Raster (PC/breite Fenster): 12 Spalten × Zeilen à 34 px; jede Kachel [x, y, Breite, Höhe] – auch untereinander, Lücken erlaubt. */
-const G0={chart:[0,0,5,8],clock:[5,0,3,8],set:[8,0,2,8],btc:[10,0,2,3],cry:[10,3,2,9],tf:[0,8,3,6],demo:[3,8,2,6],dev:[5,8,3,6],fng:[8,8,2,4],macro:[8,12,4,3],news:[0,14,4,7],cal:[4,14,4,7]};
+const G0={chart:[0,0,5,8],clock:[5,0,3,8],set:[8,0,2,8],btc:[10,0,2,3],cry:[10,3,2,9],tf:[0,8,3,6],demo:[3,8,2,6],dev:[5,8,3,6],fng:[8,8,2,4],macro:[8,12,4,3],news:[0,14,4,7],cal:[4,14,4,7],pnl:[8,14,2,4],fund:[10,14,2,5],mov:[8,18,2,6],alm:[10,19,2,5],cor:[0,21,4,6]};
 const hGrid=()=>innerWidth>=900,GR=k=>{const g=HM().g||(HM().g={});return g[k]||(g[k]=(G0[k]||[0,30,3,6]).slice())};
 const gHit=(a,b)=>a[0]<b[0]+b[2]&&b[0]<a[0]+a[2]&&a[1]<b[1]+b[3]&&b[1]<a[1]+a[3];
 /** Nach Verschieben/Größe: überlappende Kacheln nach unten schieben (die bewegte bleibt, wo sie ist). */
@@ -1977,7 +2116,7 @@ $("rtd").addEventListener("click",e=>{const t=e.target,d=t.dataset;if(d.rtx!=nul
    mg:S.mgOn?S.mg.filter(m=>m.on).map(m=>({...m,done:false})):[],realized:0,tags:["nachgetragen"]};
   DE.fill(A,p,false);if(RT.exP>0){A.pos.push(p);const r=DE.close(A,p,RT.exP,false,"Nachgetragen",RT.exT);toast(`✓ Nachgetragen: ${rr(r.r)} · ${usd(r.pnl)}`)}
   else{A.pos.push(p);toast("✓ Nachgetragen – wird ab Einstieg nachgerechnet");setTimeout(demoTick,50)}saveA();side();$("rtd").style.display="none"}});
-$("tBt").onclick=()=>btOpen();$("tRetro").onclick=()=>rtOpen({long:T.long,sl:+$("tSl").value||"",tp:+$("tTp").value||""});
+$("tBt").onclick=()=>btOpen();$("tCalc").onclick=()=>calcUi();$("tRetro").onclick=()=>rtOpen({long:T.long,sl:+$("tSl").value||"",tp:+$("tTp").value||""});
 document.addEventListener("keydown",e=>{if($("rtd").style.display=="flex"&&e.key=="Escape"){$("rtd").style.display="none";e.stopPropagation()}},true);
 
 // ---------- Doppelklick = Einstellungen des Objekts (wie TradingView): Stil, Koordinaten, Text, Stufen bzw. Trade-Werte ----------

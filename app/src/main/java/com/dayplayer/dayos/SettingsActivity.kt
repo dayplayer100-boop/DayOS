@@ -63,7 +63,8 @@ class SettingsActivity : Activity() {
         "trading" to "📈  Trading",
         "alarms" to "⏰  Alarme",
         "guard" to "🔋  Akku-Schutz",
-        "backup" to "💾  Sicherung",
+        "voice" to "🎙  Trades per Sprache",
+        "backup" to "💾  Sicherung & Sync",
         "system" to "⚙  System & Updates",
         "about" to "ℹ  Über DayOS"
     )
@@ -82,7 +83,7 @@ class SettingsActivity : Activity() {
             orientation = if (narrow) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             setPadding(dp(10), dp(if (narrow) 6 else 10), dp(6), dp(if (narrow) 6 else 10))
         }
-        if (narrow) body.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(nav) })
+        if (narrow) body.addView(nav, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         else {
             body.addView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(nav) },
                 LinearLayout.LayoutParams(dp(210), ViewGroup.LayoutParams.MATCH_PARENT))
@@ -118,8 +119,45 @@ class SettingsActivity : Activity() {
 
     // ---------- Navigation ----------
 
+    /** Handy: alle Bereiche auf einen Blick, zwei Spalten. */
+    private fun menu() {
+        Sheet.open(this, "Einstellungen", side = false, widthDp = 440, solid = true) { p, d ->
+            for (pair in sections.chunked(2)) {
+                val l = LinearLayout(this)
+                for (i in 0..1) {
+                    val s = pair.getOrNull(i)
+                    val sel = s?.first == current
+                    val v: View = if (s == null) View(this) else TextView(this).apply {
+                        text = s.second; textSize = 14.5f; maxLines = 2; gravity = Gravity.CENTER_VERTICAL; minHeight = dp(50)
+                        setTextColor(if (sel) Ui.BG else Ui.INK); typeface = if (sel) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                        background = Ui.bg(if (sel) Ui.ACC else 0x33000000, dpf(12f), if (sel) Ui.ACC else Ui.LINE)
+                        setPadding(dp(12), dp(6), dp(8), dp(6))
+                        setOnClickListener { d.dismiss(); show(s.first) }
+                    }
+                    l.addView(v, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { if (i > 0) leftMargin = dp(6) })
+                }
+                p.addView(l, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+            }
+        }
+    }
+
     private fun buildNav() {
         nav.removeAllViews()
+        if (narrow) {
+            nav.gravity = Gravity.CENTER_VERTICAL
+            nav.addView(TextView(this).apply {
+                text = "⌂  Zurück"; textSize = 15f; setTextColor(Ui.MUT)
+                setPadding(dp(8), dp(12), dp(14), dp(12)); setOnClickListener { finish() }
+            })
+            nav.addView(LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; background = Ui.bg(Ui.CARD, dpf(12f), Ui.ACC, 2); setPadding(dp(14), dp(12), dp(14), dp(12))
+                addView(TextView(context).apply { text = sections.first { it.first == current }.second; textSize = 16f; setTextColor(Ui.INK); typeface = Typeface.DEFAULT_BOLD; maxLines = 1 },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(TextView(context).apply { text = "☰ Alle ▾"; textSize = 14f; setTextColor(Ui.ACC); typeface = Typeface.DEFAULT_BOLD })
+                setOnClickListener { menu() }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            return
+        }
         nav.addView(TextView(this).apply {
             text = "⌂  Zurück"; textSize = 15f; setTextColor(Ui.MUT)
             setPadding(dp(12), dp(10), dp(12), dp(14))
@@ -134,12 +172,12 @@ class SettingsActivity : Activity() {
                 background = Ui.bg(if (sel) Ui.ACC else 0, dpf(10f))
                 setPadding(dp(14), dp(12), dp(10), dp(12))
                 setOnClickListener { show(id) }
-            }, if (narrow) LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(4) }
-               else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
         }
     }
 
     private fun show(id: String) {
+        if (id != current) (page.parent as? ScrollView)?.scrollTo(0, 0)
         current = id
         buildNav()
         ticker.clear()
@@ -156,6 +194,7 @@ class SettingsActivity : Activity() {
             "trading" -> trading()
             "alarms" -> alarms()
             "guard" -> guard()
+            "voice" -> voice()
             "backup" -> backup()
             "system" -> system()
             "about" -> about()
@@ -457,39 +496,8 @@ class SettingsActivity : Activity() {
     private fun system() {
         title("System & Updates", "Updates kommen direkt von GitHub – kein PC nötig")
         val u = card("Update")
-        val st = row(u, "Installiert: " + Updater.currentName(this), "Prüfe …", null)
-        val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100; progressTintList = ColorStateList.valueOf(Ui.ACC); visibility = View.GONE
-        }
-        u.addView(bar)
-        val btn = button(u, "Nach Updates suchen", true) {}
-        fun check() {
-            st.text = "Prüfe …"; st.setTextColor(Ui.MUT)
-            io.execute {
-                val latest = Updater.latestCode(); val cur = Updater.currentCode(this)
-                main.post {
-                    when {
-                        latest == null -> { st.text = "✗ Server nicht erreichbar"; st.setTextColor(Ui.DN); btn.text = "Erneut prüfen" }
-                        latest > cur -> { st.text = "⬆ Neue Version 1.${latest - 1000} verfügbar"; st.setTextColor(Ui.UP); btn.text = "Jetzt installieren" }
-                        else -> { st.text = "✓ DayOS ist aktuell"; st.setTextColor(Ui.UP); btn.text = "Erneut prüfen" }
-                    }
-                }
-            }
-        }
-        btn.setOnClickListener {
-            if (btn.text.startsWith("Jetzt")) {
-                bar.visibility = View.VISIBLE; btn.isEnabled = false; st.text = "Lade …"
-                io.execute {
-                    try {
-                        val f = Updater.download(this) { pc -> main.post { bar.progress = pc; st.text = "Lade … $pc %" } }
-                        main.post { st.text = "Installiere …"; Updater.install(this, f) }
-                    } catch (e: Exception) {
-                        main.post { st.text = "✗ " + e.message; st.setTextColor(Ui.DN); btn.isEnabled = true; bar.visibility = View.GONE }
-                    }
-                }
-            } else check()
-        }
-        check()
+        row(u, "Installiert: " + Updater.currentName(this), "Neue Version suchen, installieren und nachlesen, was neu ist", null)
+        button(u, "⬆ Updates öffnen", true) { Updates.open(this) }
         toggle(u, "Automatisch suchen", "Beim Öffnen und stündlich – neue Version wird direkt angeboten", "autoUpd", true)
         toggle(u, "Im Hintergrund offen halten", "Dezente Benachrichtigung „DayOS läuft“ – Android beendet die App beim Verlassen nicht", "keepAlive", true) { on ->
             if (on) KeepAlive.start(this) else stopService(android.content.Intent(this, KeepAlive::class.java))
@@ -813,6 +821,35 @@ class SettingsActivity : Activity() {
     // ---------- Sicherung ----------
 
     private val stores = listOf("home", "trading", "split", "demo")
+
+    private fun voice() {
+        title("Trades per Sprache", "Claude trägt deine angesagten Trades ins Demo-Konto ein")
+        val vo = card("Google-Drive-Ordner")
+        Sheet.note(vo, "Du sagst Claude einen Trade, DayOS holt ihn aus deinem Google-Drive-Ordner und trägt ihn ins Demo-Konto ein (ca. 1 Min). " +
+            "Der Ordner muss auf „Jeder mit dem Link · Betrachter“ stehen. Der Link gilt für alle Geräte in deiner Sync-Gruppe.")
+        val vf = Demo.voiceFolder(this)
+        val st = row(vo, "Status", "", null)
+        ticker.add {       // aktualisiert sich alle 3 s von selbst
+            val t = Demo.voiceStatus(this)
+            st.text = when { vf.isEmpty() -> "aus"; t.isEmpty() -> "prüfe …"; else -> t } +
+                (if (vf.isNotEmpty() && Demo.voiceLast > 0) "\nZuletzt geprüft: " + java.text.SimpleDateFormat("HH:mm:ss", Locale.GERMANY).format(java.util.Date(Demo.voiceLast)) else "")
+            st.setTextColor(when { vf.isEmpty() || t.isEmpty() -> Ui.MUT; "✗" in t -> Ui.DN; else -> Ui.UP })
+        }
+        if (vf.isNotEmpty()) button(vo, "⟳ Jetzt prüfen", true) { Demo.voiceNow(this) { m -> Toast.makeText(this, "🎙 $m", Toast.LENGTH_LONG).show() } }
+        button(vo, if (vf.isEmpty()) "🔗 Ordner-Link einfügen …" else "🔗 Ordner-Link ändern …", vf.isEmpty()) {
+            val inp = android.widget.EditText(this).apply {
+                hint = "https://drive.google.com/drive/folders/…"; setText(vf); setTextColor(Ui.INK); setHintTextColor(Ui.MUT)
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            }
+            android.app.AlertDialog.Builder(this, R.style.DayDialog).setTitle("Google-Drive-Ordner").setView(inp)
+                .setPositiveButton("Speichern") { _, _ ->
+                    val id = VoiceTrade.folderId(inp.text.toString())
+                    if (id == null) Toast.makeText(this, "✗ Das ist kein Ordner-Link", Toast.LENGTH_LONG).show() else { Demo.setVoiceFolder(this, id); show("voice") }
+                }
+                .setNegativeButton("Abbrechen", null).show()
+        }
+        if (vf.isNotEmpty()) button(vo, "Ausschalten") { Demo.setVoiceFolder(this, ""); show("voice") }
+    }
 
     private fun backup() {
         title("Sicherung", "Alle Einstellungen, Kacheln, Favoriten und Zeichnungen in einer Datei")

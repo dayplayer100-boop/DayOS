@@ -48,7 +48,6 @@ class HomeActivity : Activity() {
     private var marketTile: TextView? = null
     private var marketText = ""
     private var wakeUntil = 0L
-    private var lastUpdCheck = 0L
     private lateinit var lockView: View
     private lateinit var lockBtc: TextView
     private lateinit var lockChart: ChartView
@@ -92,7 +91,7 @@ class HomeActivity : Activity() {
             checkAlarms()
             heatGuard(); burnIn()
             try { updDash() } catch (e: Exception) { }
-            if (prefs.getBoolean("autoUpd", true) && System.currentTimeMillis() - lastUpdCheck > 600_000L) checkUpdate(false)
+            Updater.autoCheck(this@HomeActivity)
             main.postDelayed(this, 15_000)
         }
     }
@@ -116,7 +115,10 @@ class HomeActivity : Activity() {
         }
         // Leiste oben: Uhrzeit, Akku, Temperaturen + Helligkeit, Abendmodus, Einstellungen
         topBar = TopBar(this)
-        topBar.addRight(TextView(this).apply { text = "☀"; textSize = 18f; setTextColor(Ui.MUT) })
+        // Handy hochkant: Helligkeit, Abend und Drehen in eine zweite Zeile, sonst rutschen Update und ⚙ aus dem Bild
+        val bar2 = if (resources.configuration.screenWidthDp < 600) LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(4), dp(2)) } else null
+        fun tool(v: View) { if (bar2 == null) topBar.addRight(v) else bar2.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) }) }
+        tool(TextView(this).apply { text = "☀"; textSize = 18f; setTextColor(Ui.MUT) })
         bright = android.widget.SeekBar(this).apply {
             max = 255
             progress = Sys.brightness(this@HomeActivity)
@@ -130,7 +132,7 @@ class HomeActivity : Activity() {
                 override fun onStopTrackingTouch(sb: android.widget.SeekBar) {}
             })
         }
-        topBar.addRight(bright, dp(170))
+        if (bar2 == null) topBar.addRight(bright, dp(170)) else bar2.addView(bright, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         eveChip = TextView(this).apply {
             text = "🌆 Abend"; textSize = 14f; gravity = Gravity.CENTER
             setPadding(dp(12), dp(6), dp(12), dp(6))
@@ -139,14 +141,12 @@ class HomeActivity : Activity() {
                 updateEvening()
             }
         }
-        topBar.addRight(eveChip)
+        tool(eveChip)
         updChip = TextView(this).apply {
-            text = "⬆ Update"; textSize = 14f; gravity = Gravity.CENTER
-            setTextColor(Ui.BG); typeface = Typeface.DEFAULT_BOLD
+            textSize = 14f; gravity = Gravity.CENTER; maxLines = 1; typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(12), dp(6), dp(12), dp(6))
-            background = Ui.bg(Ui.UP, dpf(8f))
-            visibility = View.GONE
-            setOnClickListener { runUpdate() }
+            contentDescription = "Updates"
+            setOnClickListener { Updates.open(this@HomeActivity) }
         }
         topBar.addRight(updChip!!)
         rotChip = TextView(this).apply {
@@ -162,7 +162,7 @@ class HomeActivity : Activity() {
                 }, Toast.LENGTH_SHORT).show()
             }
         }
-        topBar.addRight(rotChip!!)
+        tool(rotChip!!)
         markRot()
         topBar.addRight(TextView(this).apply {
             text = "⚙"; textSize = 22f; setTextColor(Ui.MUT)
@@ -170,6 +170,7 @@ class HomeActivity : Activity() {
             setOnClickListener { settings() }
         })
         root.addView(topBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        if (bar2 != null) root.addView(bar2, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         clock = TextClock(this).apply {
             format24Hour = "HH:mm"; format12Hour = "HH:mm"
@@ -270,6 +271,13 @@ class HomeActivity : Activity() {
         showCrash()
         maybeAskSync()
         syncFromIntent(intent)
+        if (b == null) updatesFromIntent(intent)
+    }
+
+    /** Aus der Update-Meldung geöffnet → Update-Fenster zeigen (einmal, nicht nochmal nach Drehen). */
+    private fun updatesFromIntent(i: Intent?) {
+        if (i?.getBooleanExtra("updates", false) != true) return
+        i.removeExtra("updates"); main.post { if (!isFinishing) Updates.open(this) }
     }
 
     /** Sync-Kachel: Gruppe erstellen / beitreten / Code zeigen. */
@@ -346,6 +354,7 @@ class HomeActivity : Activity() {
 
     override fun onNewIntent(i: Intent) {
         super.onNewIntent(i)
+        updatesFromIntent(i)
         syncFromIntent(i)
     }
 
@@ -926,49 +935,14 @@ class HomeActivity : Activity() {
 
     // ---------- Updates ----------
 
-    private fun checkUpdate(manual: Boolean) {
-        lastUpdCheck = System.currentTimeMillis()
-        io.execute {
-            val latest = Updater.latestCode()
-            val cur = Updater.currentCode(this)
-            main.post {
-                val newer = latest != null && latest > cur
-                updChip?.visibility = if (newer) View.VISIBLE else View.GONE
-                // neue Version: einmal direkt fragen (Tablet und Handy bekommen jede Version gleichzeitig)
-                if (!manual && newer && prefs.getLong("askedVer", 0L) != latest) {
-                    prefs.edit().putLong("askedVer", latest!!).apply()
-                    Updater.notify(this, "⬆ DayOS 1.${latest - 1000}", "Neue Version wird installiert …")
-                    runUpdate()
-                }
-                if (manual) {
-                    when {
-                        latest == null -> Toast.makeText(this, "Update-Server nicht erreichbar", Toast.LENGTH_LONG).show()
-                        newer -> runUpdate()
-                        else -> Toast.makeText(this, "DayOS ist aktuell (${Updater.currentName(this)})", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
-        }
-    }
-
-    private fun runUpdate() {
-        val tv = TextView(this).apply { textSize = 16f; setTextColor(Ui.INK); setPadding(dp(20), dp(16), dp(20), dp(8)); text = "Lade Update … 0 %" }
-        val dlg = AlertDialog.Builder(this, R.style.DayDialog)
-            .setTitle("DayOS Update").setView(tv).setCancelable(false).create()
-        dlg.show()
-        io.execute {
-            try {
-                val f = Updater.download(this) { pc -> main.post { tv.text = "Lade Update … $pc %" } }
-                main.post {
-                    tv.text = "Installiere …"
-                    try { Updater.install(this, f) } catch (e: Exception) {
-                        Toast.makeText(this, "Installation fehlgeschlagen: ${e.message}", Toast.LENGTH_LONG).show()
-                    }
-                    dlg.dismiss()
-                }
-            } catch (e: Exception) {
-                main.post { dlg.dismiss(); Toast.makeText(this, "Download fehlgeschlagen: ${e.message}", Toast.LENGTH_LONG).show() }
-            }
+    /** ⬆-Symbol oben: grün = aktuell, rot = neue Version, orange = läuft gerade, grau = noch nicht geprüft. */
+    private val updWatch: () -> Unit = {
+        val new = Updater.isNew(this); val st = Updater.state
+        updChip?.apply {
+            text = when { st == Updater.S.LOAD -> "⬆ ${Updater.pct} %"; st == Updater.S.INSTALL -> "⬆ …"; new -> "⬆ Update"; Updater.latest > 0 -> "✓"; else -> "⬆" }
+            val col = when { st == Updater.S.LOAD || st == Updater.S.INSTALL -> Ui.ACC; new -> Ui.DN; Updater.latest > 0 -> Ui.UP; else -> null }
+            setTextColor(if (col != null) Ui.BG else Ui.MUT)
+            background = Ui.bg(col ?: Ui.BG, dpf(8f), col ?: Ui.LINE)
         }
     }
 
@@ -1110,12 +1084,13 @@ class HomeActivity : Activity() {
         Ui.immersive(this)
         buildTiles()
         applyHomePrefs()
-        if (prefs.getBoolean("autoUpd", true) && System.currentTimeMillis() - lastUpdCheck > 10 * 60_000L) checkUpdate(false)
+        Updater.watchers.add(updWatch); updWatch(); Updater.autoCheck(this)
         main.removeCallbacks(poll); main.post(poll)
     }
 
     override fun onPause() {
         super.onPause()
+        Updater.watchers.remove(updWatch)
         main.removeCallbacks(poll)
     }
 

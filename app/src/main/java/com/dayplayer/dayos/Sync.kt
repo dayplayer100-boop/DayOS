@@ -188,7 +188,7 @@ object Sync {
             when (v) { is Boolean -> ed.putBoolean(k, v); is Int -> ed.putInt(k, v); is Long -> ed.putLong(k, v); is Float -> ed.putFloat(k, v); is String -> ed.putString(k, v) }
             ownWrites[sk] = v; setStamp(c, sk, rs); return true
         }
-        d.optJSONObject("settings")?.let { s -> for (sk in s.keys()) if (sk !in APPEAR && put(sk, s.getJSONObject(sk))) n++ }
+        d.optJSONObject("settings")?.let { s -> for (sk in s.keys()) if (sk !in APPEAR && put(sk, s.getJSONObject(sk))) { n++; if (sk == "home:pushMsg") pushNote(c, s.getJSONObject(sk).optString("v")) } }
         d.optJSONObject("profiles")?.optJSONObject(kind(c))?.let { s -> for (sk in s.keys()) if (sk in APPEAR && put(sk, s.getJSONObject(sk))) n++ }
         for (ed in editors.values) ed.commit()
         d.optJSONObject("journal")?.let { n += applyJournal(c, it) }
@@ -201,6 +201,21 @@ object Sync {
         }
         if (n > 0) { saveStamps(c); Ui.ACC = c.getSharedPreferences("home", Context.MODE_PRIVATE).getInt("accent", Ui.ACC) }
         return n
+    }
+
+    /** Meldungen vom PC (Alarme, Bot-Trades): nur neue und höchstens 15 Minuten alte als System-Meldung zeigen. */
+    private fun pushNote(c: Context, v: String) {
+        try {
+            val arr = org.json.JSONArray(v); val p = c.getSharedPreferences("sync", Context.MODE_PRIVATE)
+            var seen = p.getLong("pushSeen", 0L); val now = System.currentTimeMillis()
+            for (i in 0 until arr.length()) {
+                val m = arr.getJSONObject(i); val t = m.optLong("t")
+                if (t <= seen) continue
+                seen = t
+                if (now - t < 900_000L) Updater.notify(c, m.optString("title", "DayOS"), m.optString("body"), false, 44 + (t % 1000).toInt())
+            }
+            p.edit().putLong("pushSeen", seen).apply()
+        } catch (e: Exception) { }
     }
 
     private fun applyJournal(c: Context, j: JSONObject): Int {

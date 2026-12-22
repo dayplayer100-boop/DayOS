@@ -47,6 +47,7 @@ jobs:
           tag_name: v1.${{ github.run_number }}
           name: DayOS 1.${{ github.run_number }}
           make_latest: true
+          body: ${{ github.event.head_commit.message }}   # steht in DayOS unter ⬆ Updates als „Neu in …“
           files: |
             DayOS.apk
             DayOS-Handy.apk

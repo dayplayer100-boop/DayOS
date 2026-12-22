@@ -457,39 +457,8 @@ class SettingsActivity : Activity() {
     private fun system() {
         title("System & Updates", "Updates kommen direkt von GitHub – kein PC nötig")
         val u = card("Update")
-        val st = row(u, "Installiert: " + Updater.currentName(this), "Prüfe …", null)
-        val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100; progressTintList = ColorStateList.valueOf(Ui.ACC); visibility = View.GONE
-        }
-        u.addView(bar)
-        val btn = button(u, "Nach Updates suchen", true) {}
-        fun check() {
-            st.text = "Prüfe …"; st.setTextColor(Ui.MUT)
-            io.execute {
-                val latest = Updater.latestCode(); val cur = Updater.currentCode(this)
-                main.post {
-                    when {
-                        latest == null -> { st.text = "✗ Server nicht erreichbar"; st.setTextColor(Ui.DN); btn.text = "Erneut prüfen" }
-                        latest > cur -> { st.text = "⬆ Neue Version 1.${latest - 1000} verfügbar"; st.setTextColor(Ui.UP); btn.text = "Jetzt installieren" }
-                        else -> { st.text = "✓ DayOS ist aktuell"; st.setTextColor(Ui.UP); btn.text = "Erneut prüfen" }
-                    }
-                }
-            }
-        }
-        btn.setOnClickListener {
-            if (btn.text.startsWith("Jetzt")) {
-                bar.visibility = View.VISIBLE; btn.isEnabled = false; st.text = "Lade …"
-                io.execute {
-                    try {
-                        val f = Updater.download(this) { pc -> main.post { bar.progress = pc; st.text = "Lade … $pc %" } }
-                        main.post { st.text = "Installiere …"; Updater.install(this, f) }
-                    } catch (e: Exception) {
-                        main.post { st.text = "✗ " + e.message; st.setTextColor(Ui.DN); btn.isEnabled = true; bar.visibility = View.GONE }
-                    }
-                }
-            } else check()
-        }
-        check()
+        row(u, "Installiert: " + Updater.currentName(this), "Neue Version suchen, installieren und nachlesen, was neu ist", null)
+        button(u, "⬆ Updates öffnen", true) { Updates.open(this) }
         toggle(u, "Automatisch suchen", "Beim Öffnen und stündlich – neue Version wird direkt angeboten", "autoUpd", true)
         toggle(u, "Im Hintergrund offen halten", "Dezente Benachrichtigung „DayOS läuft“ – Android beendet die App beim Verlassen nicht", "keepAlive", true) { on ->
             if (on) KeepAlive.start(this) else stopService(android.content.Intent(this, KeepAlive::class.java))

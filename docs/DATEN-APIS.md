@@ -8,7 +8,7 @@ Ohne PC läuft alles wie bisher: Handy und Browser holen Kurse direkt, Abgleich 
 ```
 Börsen/Anbieter ──► Hub (PC, Node) ──WS/REST──► PC-Fenster (web/index.html)
                          │  ▲
-                 WS (WLAN)│  │ Firebase-Spiegel (Internet, 15 s)
+                 WS (WLAN)│  │ Firebase-Spiegel (Internet, Sofort-Meldung, ca. 2–5 s)
                          ▼  │
                   Handy / Tablet (Android)
 ```

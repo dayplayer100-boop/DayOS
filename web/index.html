@@ -13,8 +13,8 @@ header{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1p
 button,select,input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 9px;cursor:pointer}
 button:hover{border-color:#2a3644}button.on{background:var(--acc);color:#000;border-color:var(--acc);font-weight:700}input{cursor:text}
 button.L{background:#0b3d24;border-color:#11643a}button.S{background:#4a0d18;border-color:#7a1426}button.L.on{background:var(--up);color:#000}button.S.on{background:var(--dn);color:#fff}
-.view{display:none;height:calc(100% - 51px)}.view.act{display:flex}
-body.edit #home>[data-hk]{outline:1px dashed var(--acc);cursor:grab}.edx.edb{position:absolute;top:6px;right:6px;display:flex;gap:4px;z-index:30}.edb button{padding:2px 7px;font-size:12px}.edx.rz{position:absolute;right:3px;bottom:3px;width:16px;height:16px;cursor:nwse-resize;z-index:30;border-right:3px solid var(--acc);border-bottom:3px solid var(--acc);border-radius:0 0 6px 0}.rzE{position:absolute;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:30;background:rgba(247,147,26,.3)}.rzE.l{left:0}.rzE.r{right:0}body.edit #wl,body.edit #side,body.edit #obk,body.edit #tools,body.edit #tabs,body.edit #indbar{outline:1px dashed rgba(247,147,26,.6);outline-offset:-1px}#edBar{position:fixed;top:51px;left:0;right:0;height:40px;z-index:60;display:none;gap:8px;align-items:center;background:#0F141B;border-bottom:1px solid var(--acc);padding:0 12px;white-space:nowrap;font-size:12px}#edBar .chips{flex:1;overflow-x:auto;min-width:0}body.edit .view{margin-top:40px;height:calc(100% - 91px)}#edBar .chips button{font-size:11px;padding:2px 7px;margin:1px;opacity:.45}#edBar .chips button.on{opacity:1}#ipk{display:none;position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.5);align-items:center;justify-content:center}.ipw{background:#0F141B;border:1px solid #2a3644;border-radius:12px;width:min(880px,94vw);height:min(600px,88vh);display:flex;flex-direction:column;box-shadow:0 16px 50px #000}.ipb{display:flex;flex:1;min-height:0}.ipc{width:170px;border-right:1px solid var(--line);padding:6px;overflow:auto}.ipc div{padding:7px 10px;border-radius:8px;cursor:pointer;color:var(--mut)}.ipc div.on{background:rgba(247,147,26,.15);color:var(--ink)}.ipl{flex:1;display:flex;flex-direction:column;min-width:0;padding:8px}.ipl>input{margin-bottom:6px}.ipls{overflow:auto;flex:1}.ipr{display:flex;gap:8px;align-items:flex-start;padding:7px 6px;border-bottom:1px solid var(--line)}.ipr.on .nm b{color:var(--acc)}.ipr .nm{flex:1;min-width:0}.ipr .ac{display:flex;gap:4px;flex:none}.ipr .ac button{padding:2px 8px;font-size:12px}.ipr .st{cursor:pointer;color:#3a4654;font-size:15px}.ipr .st.f{color:#FFD54F}.tag{font-size:10px;border:1px solid var(--line);border-radius:5px;padding:0 4px;color:var(--mut)}.ipi{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.ipi input{width:70px}.ipt{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}#wlh{display:flex;gap:3px;padding:0 6px 6px;border-bottom:1px solid var(--line);margin-bottom:4px}#wlh select{flex:1;min-width:0;font-size:12px}#wlh button{padding:2px 6px;font-size:11px}#wl .sx{color:#3a4654;cursor:pointer;font-size:12px}#wl .sx.on{color:#FFD54F}.clk{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:1px}.clkw{display:flex;gap:14px;align-items:center;margin-bottom:6px}.aclk{width:118px;height:118px;flex:none}#odlg,#rtd{display:none;position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.45);align-items:center;justify-content:center}.odw{background:#0F141B;border:1px solid #2a3644;border-radius:12px;width:380px;max-height:86vh;display:flex;flex-direction:column;box-shadow:0 16px 50px #000}.odh{display:flex;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line)}.odt{margin:8px 14px 0}.odb{padding:10px 14px;overflow:auto;flex:1;min-height:0}.odh{cursor:move;touch-action:none;user-select:none}.dlgRz{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 50%,#5b6b7c 50%,#5b6b7c 60%,transparent 60%,transparent 70%,#5b6b7c 70%,#5b6b7c 80%,transparent 80%);z-index:2}.odb label{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0}.odb input:not([type=checkbox]):not([type=color]),.odb select{width:170px}.odb i{display:inline-block;width:18px;height:18px;border-radius:4px;margin:0 2px;cursor:pointer;vertical-align:middle;border:2px solid transparent}.odb i.on{border-color:#fff}.lvg{display:grid;grid-template-columns:repeat(4,1fr)}.lvg label{justify-content:flex-start;gap:4px}.odf{display:flex;gap:6px;padding:10px 14px;border-top:1px solid var(--line)}.sets{display:flex;flex-direction:column;gap:6px}.sets button{text-align:left}#hSet.flash{box-shadow:0 0 0 2px var(--acc)}#home{flex-wrap:wrap;align-content:flex-start;gap:12px;padding:14px;overflow:auto}#home.hg.act{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:34px;align-content:start}#home.hg>.tile{min-width:0!important;width:auto!important;height:auto!important;overflow:auto}#home.hg.mv>.tile{transition:none}.gph{border:2px dashed var(--acc);border-radius:16px;background:rgba(247,147,26,.08);pointer-events:none}
+body{display:flex;flex-direction:column}header{order:-3;flex:none}#tabs{order:-2;flex:none}.view{display:none}.view.act{display:flex;flex:1;min-height:0}
+body.edit #home>[data-hk]{outline:1px dashed var(--acc);cursor:grab}.edx.edb{position:absolute;top:6px;right:6px;display:flex;gap:4px;z-index:30}.edb button{padding:2px 7px;font-size:12px}.edx.rz{position:absolute;right:3px;bottom:3px;width:16px;height:16px;cursor:nwse-resize;z-index:30;border-right:3px solid var(--acc);border-bottom:3px solid var(--acc);border-radius:0 0 6px 0}.rzE{position:absolute;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:30;background:rgba(247,147,26,.3)}.rzE.l{left:0}.rzE.r{right:0}body.edit #wl,body.edit #side,body.edit #obk,body.edit #tools,body.edit #tabs,body.edit #indbar{outline:1px dashed rgba(247,147,26,.6);outline-offset:-1px}#edBar{order:-1;flex:none;position:relative;height:40px;z-index:60;display:none;gap:8px;align-items:center;background:#0F141B;border-bottom:1px solid var(--acc);padding:0 12px;white-space:nowrap;font-size:12px}#edBar .chips{flex:1;overflow-x:auto;min-width:0}#edBar .chips button{font-size:11px;padding:2px 7px;margin:1px;opacity:.45}#edBar .chips button.on{opacity:1}#ipk{display:none;position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.5);align-items:center;justify-content:center}.ipw{background:#0F141B;border:1px solid #2a3644;border-radius:12px;width:min(880px,94vw);height:min(600px,88vh);display:flex;flex-direction:column;box-shadow:0 16px 50px #000}.ipb{display:flex;flex:1;min-height:0}.ipc{width:170px;border-right:1px solid var(--line);padding:6px;overflow:auto}.ipc div{padding:7px 10px;border-radius:8px;cursor:pointer;color:var(--mut)}.ipc div.on{background:rgba(247,147,26,.15);color:var(--ink)}.ipl{flex:1;display:flex;flex-direction:column;min-width:0;padding:8px}.ipl>input{margin-bottom:6px}.ipls{overflow:auto;flex:1}.ipr{display:flex;gap:8px;align-items:flex-start;padding:7px 6px;border-bottom:1px solid var(--line)}.ipr.on .nm b{color:var(--acc)}.ipr .nm{flex:1;min-width:0}.ipr .ac{display:flex;gap:4px;flex:none}.ipr .ac button{padding:2px 8px;font-size:12px}.ipr .st{cursor:pointer;color:#3a4654;font-size:15px}.ipr .st.f{color:#FFD54F}.tag{font-size:10px;border:1px solid var(--line);border-radius:5px;padding:0 4px;color:var(--mut)}.ipi{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.ipi input{width:70px}.ipt{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}#wlh{display:flex;gap:3px;padding:0 6px 6px;border-bottom:1px solid var(--line);margin-bottom:4px}#wlh select{flex:1;min-width:0;font-size:12px}#wlh button{padding:2px 6px;font-size:11px}#wl .sx{color:#3a4654;cursor:pointer;font-size:12px}#wl .sx.on{color:#FFD54F}.clk{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:1px}.clkw{display:flex;gap:14px;align-items:center;margin-bottom:6px}.aclk{width:118px;height:118px;flex:none}#odlg,#rtd{display:none;position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.45);align-items:center;justify-content:center}.odw{background:#0F141B;border:1px solid #2a3644;border-radius:12px;width:380px;max-height:86vh;display:flex;flex-direction:column;box-shadow:0 16px 50px #000}.odh{display:flex;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line)}.odt{margin:8px 14px 0}.odb{padding:10px 14px;overflow:auto;flex:1;min-height:0}.odh{cursor:move;touch-action:none;user-select:none}.dlgRz{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 50%,#5b6b7c 50%,#5b6b7c 60%,transparent 60%,transparent 70%,#5b6b7c 70%,#5b6b7c 80%,transparent 80%);z-index:2}.odb label{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0}.odb input:not([type=checkbox]):not([type=color]),.odb select{width:170px}.odb i{display:inline-block;width:18px;height:18px;border-radius:4px;margin:0 2px;cursor:pointer;vertical-align:middle;border:2px solid transparent}.odb i.on{border-color:#fff}.lvg{display:grid;grid-template-columns:repeat(4,1fr)}.lvg label{justify-content:flex-start;gap:4px}.odf{display:flex;gap:6px;padding:10px 14px;border-top:1px solid var(--line)}.sets{display:flex;flex-direction:column;gap:6px}.sets button{text-align:left}#hSet.flash{box-shadow:0 0 0 2px var(--acc)}#home{flex-wrap:wrap;align-content:flex-start;gap:12px;padding:14px;overflow:auto}#home.hg.act{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:34px;align-content:start}#home.hg>.tile{min-width:0!important;width:auto!important;height:auto!important;overflow:auto}#home.hg.mv>.tile{transition:none}.gph{border:2px dashed var(--acc);border-radius:16px;background:rgba(247,147,26,.08);pointer-events:none}
 .tile{background:linear-gradient(180deg,#141b24,var(--card));border:1px solid var(--line);border-radius:16px;padding:14px;min-width:230px;flex:1;cursor:pointer}
 .tile h3,.pnl h3{margin:0 0 8px;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
 .big{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums}.row{display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-variant-numeric:tabular-nums}
@@ -34,7 +34,10 @@ body.edit #home>[data-hk]{outline:1px dashed var(--acc);cursor:grab}.edx.edb{pos
 #iset{display:none;position:absolute;top:8px;right:70px;z-index:13;width:330px;max-height:calc(100% - 16px);overflow-y:auto;background:#0b1016;border:1px solid #2a3644;border-radius:12px;padding:10px;font-size:13px}#iset.open,#otr.open{display:block}#otr{display:none;position:absolute;top:8px;right:70px;z-index:13;width:360px;max-height:calc(100% - 16px);overflow-y:auto;background:#0b1016;border:1px solid #2a3644;border-radius:12px;padding:10px;font-size:13px}.otr{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}.otr.off{opacity:.45}.otr.sel{background:rgba(247,147,26,.1)}.otr i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}.otr button{padding:1px 5px;font-size:11px}.tfc{width:100%;display:flex;gap:3px;margin-top:3px}.tfc b{font-weight:500;font-size:10px;padding:1px 5px;border-radius:5px;border:1px solid var(--line);cursor:pointer;color:var(--mut)}.tfc b.on{background:rgba(247,147,26,.2);color:var(--ink);border-color:var(--acc)}
 #iset label{display:flex;justify-content:space-between;align-items:center;margin:4px 0}#iset .seg{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 8px}
 #ask{display:none;position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55);align-items:center;justify-content:center}#ask .pnl{width:380px}#ask textarea{width:100%;margin:8px 0;background:#000;color:#E8EEF4;border:1px solid #2a3644;border-radius:8px;padding:6px;font:inherit}
-#tabs{display:flex;gap:2px;align-items:flex-end;padding:4px 8px 0;border-bottom:1px solid var(--line);background:#05080c;overflow-x:auto}
+#tabs{display:flex;flex-wrap:wrap;gap:2px;align-items:flex-end;padding:4px 8px 0;border-bottom:1px solid var(--line);background:#05080c}
+#tmenu{display:none;position:fixed;z-index:65;width:min(620px,calc(100vw - 16px));max-height:80vh;overflow:auto;background:#0b1016;border:1px solid var(--acc);border-radius:14px;padding:14px;box-shadow:0 16px 50px #000}#tmenu.open{display:block}
+.tmg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 14px}.tmg button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px;text-align:left}.tmg span{font-size:24px}.tmg small{color:var(--mut)}.tmf{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+body.demoTab #wl,body.demoTab #obk{display:none!important}body.demoTab #side,body.demoTab #side>[data-p]{display:block!important}body.demoTab #side{width:380px!important}
 .tab{display:flex;gap:6px;align-items:center;padding:5px 12px;border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0;cursor:pointer;white-space:nowrap;font-size:13px;color:var(--mut);background:var(--bg)}
 .tab.on{color:var(--ink);background:var(--card);box-shadow:inset 0 2px var(--acc)}.tab small{color:var(--mut)}.tab i{font-style:normal;opacity:.5;font-size:11px}.tab i:hover{opacity:1;color:var(--dn)}#tabs button{padding:2px 9px;margin:0 0 3px 4px}
 #uied{display:none;position:fixed;top:56px;right:12px;bottom:12px;width:360px;z-index:35;overflow-y:auto;background:#0b1016;border:1px solid var(--acc);border-radius:12px;padding:12px;font-size:13px}#uied.open{display:block}
@@ -73,10 +76,11 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
 </head>
 <body>
 <header>
- <span class="logo">◆ DayOS</span><button data-v="home" class="on">Start</button><button data-v="trade">Trading</button><button data-v="multi">Multi-Chart</button><button data-v="jour">Journal</button><button data-v="dev" title="Sync-Zentrale: Geräte, Aussehen je Gerät, alle Einstellungen, Journal, API-Schlüssel">📱 Geräte</button>
+ <span class="logo" title="Zur Übersicht" style="cursor:pointer">◆ DayOS</span>
  <span class="grow"></span><button id="setB" title="Alle Einstellungen an einem Ort">⚙ Einstellungen</button><button id="edB" title="Bearbeiten-Modus: Kacheln und Bereiche direkt verschieben, Größe ziehen, ausblenden (Esc = fertig)">✎ Bearbeiten</button><button id="uiB" style="display:none" title="Oberfläche anpassen: ein/aus, verschieben, Farben, Größe, Import vom Handy">🎛 Oberfläche</button><span id="hubSt" class="m"></span><span class="m" id="st">offline</span>
  <input id="code" placeholder="Sync-Code" style="width:110px"><button id="conn">Verbinden</button><span class="clock" id="clk"></span>
 </header>
+<div id="tabs"></div><div id="tmenu"></div>
 
 <div class="view act" id="home">
  <div class="tile" data-hk="chart" style="min-width:420px;flex:2"><h3><span id="hChartT">BTC/USDT</span> <span id="hChartTf" style="float:right"><button data-htf="5m" class="" style="padding:1px 6px;font-size:11px">5m</button><button data-htf="15m" class="on" style="padding:1px 6px;font-size:11px">15m</button><button data-htf="1h" class="" style="padding:1px 6px;font-size:11px">1h</button><button data-htf="4h" class="" style="padding:1px 6px;font-size:11px">4h</button><button data-htf="1d" class="" style="padding:1px 6px;font-size:11px">1d</button></span></h3><div id="hChart" style="height:230px;cursor:pointer" title="Im Trading öffnen"></div></div>
@@ -103,7 +107,6 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
 <div class="view" id="trade">
  <div id="wl"><div id="wlh"></div><div id="wlL"></div></div>
  <div id="mid">
-  <div id="tabs"></div>
   <div class="bar">
    <div id="srch"><input id="q" placeholder="🔍 Coin suchen (z. B. CYSUSDT, ES, Gold)" autocomplete="off"><div id="res"></div></div>
    <button id="fav" title="Zur Watchlist">☆</button><b id="nm"></b><span id="px">–</span><span id="chg"></span>
@@ -188,8 +191,7 @@ const label=k=>{const[e,c]=split(k);return e=="CME"?c+" · "+CME[c]:e=="Binance 
 const exLabel=k=>{const[e,c]=split(k);return e=="Binance Futures"&&TF[c]?"TradFi 24/7":SHORT[e]+(e=="CME"?" · ~10 Min verzögert":"")};
 const toast=t=>{const e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",3500)};
 setInterval(()=>$("clk").textContent=new Date().toLocaleTimeString("de-DE"),500);
-document.querySelectorAll("header [data-v]").forEach(b=>b.onclick=()=>show(b.dataset.v));
-function show(v){if(typeof edBar=="function")setTimeout(edBar,0);if(v=="dev")setTimeout(()=>studio(),0);document.querySelectorAll(".view").forEach(e=>e.classList.toggle("act",e.id==v));document.querySelectorAll("header [data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
+function showView(v){if(typeof edBar=="function")setTimeout(edBar,0);if(v=="dev")setTimeout(()=>studio(),0);document.querySelectorAll(".view").forEach(e=>e.classList.toggle("act",e.id==v));
  if(v=="multi")multi();else stopMulti();if(v=="home"){setTimeout(()=>{homeChart();clockTick()},0)}else if(typeof homeStop=="function")homeStop();if(v=="jour")journal();if(v=="trade")requestAnimationFrame(fit)}
 
 // ---------- Daten: alle Börsen (im PC-Programm ohne CORS-Sperre) ----------
@@ -1199,7 +1201,7 @@ $("fitB").onclick=reCenter;setInterval(fitPos,1e3);
 document.addEventListener("keydown",e=>{if(e.altKey&&e.key.toLowerCase()=="r"&&$("trade").classList.contains("act")){reCenter();e.preventDefault()}});
 /** Standard-Ausschnitt: letzte 160 Kerzen + Platz rechts für die Demo-Boxen (erst wenn der Chart sichtbar ist). */
 function fit(){if(!needFit||!ch||!K.length||!$("cv").clientWidth)return;needFit=false;ch.timeScale().setVisibleLogicalRange({from:Math.max(0,K.length-160),to:K.length+30})}
-function openKey(k){S.key=k;save();show("trade");load();wl()}
+function openKey(k){show("trade");S.key=k;save();load();wl()}
 function load(){const g=++gen;if(S.tabs)tabsUi();if(typeof startLive=="function")setTimeout(startLive,0);if(stopF)stopF();K=[];H={};LO={};sel=null;pnd=[];UNDO=[];REDO=[];dtbUi();$("nm").textContent=label(S.key);$("wm").textContent=label(S.key)+" · "+S.tf;$("px").textContent="…";$("chg").textContent="";
  if(!ch)build();else{cs.setData([]);SER.forEach(x=>x.s.setData([]));heavySeries()}$("tSl").value=$("tTp").value="";tUi();
  stopF=feed(S.key,S.tf,a=>{if(g!=gen)return;if(!a||!a.length){$("px").textContent="Keine Daten";toast(`✗ ${label(S.key)}: keine Kurse von ${exLabel(S.key)}`);return}K=a;last[S.key]=a[a.length-1].c;setAll();needFit=true;fit();tUi();extra()},
@@ -1307,31 +1309,52 @@ window.addEventListener("resize",()=>obDraw());
 const IS_PC=/Electron/.test(navigator.userAgent);if(IS_PC)document.querySelector(".logo").textContent="◆ DayOS Master";
 if(!S.tabs||!S.tabs.length){S.tabs=[{key:S.key,tf:S.tf,ind:{...S.ind}}];S.tabI=0}
 // Tabs: jeder Tab = eigener Markt, Zeitrahmen und Indikator-Satz
-function tabSync(){const t=S.tabs[S.tabI];if(t){t.key=S.key;t.tf=S.tf;t.ind={...S.ind}}}
-function tabsUi(){tabSync();$("tabs").innerHTML=S.tabs.map((t,i)=>`<span class="tab${i==S.tabI?" on":""}" data-t="${i}" draggable="true" title="Klick = öffnen · Mitte/✕ = schließen · ziehen = verschieben">${label(t.key).split(" · ")[0]} <small>${t.tf}</small>${S.tabs.length>1?`<i data-x="${i}">✕</i>`:""}</span>`).join("")+
- `<button id="tabAdd" title="Neuer Tab (Strg+T)">+</button><button id="winNew" title="Neues Fenster (Strg+N)">🗗</button>`;save()}
-function tabGo(i){if(i<0||i>=S.tabs.length)return;tabSync();S.tabI=i;const t=S.tabs[i];S.key=t.key;S.tf=t.tf;if(t.ind)S.ind={...t.ind};save();mark();tabsUi();if(ch){ch.remove();ch=null}load();wl()}
-function tabAdd(){tabSync();S.tabs.push({key:S.key,tf:S.tf,ind:{...S.ind}});tabGo(S.tabs.length-1)}
-function tabDel(i){if(S.tabs.length<2)return;S.tabs.splice(i,1);S.tabI=Math.min(S.tabI>i?S.tabI-1:S.tabI==i?Math.max(0,i-1):S.tabI,S.tabs.length-1);const t=S.tabs[S.tabI];S.key=t.key;S.tf=t.tf;if(t.ind)S.ind={...t.ind};save();mark();tabsUi();if(ch){ch.remove();ch=null}load();wl()}
+const VW={home:["🏠","Übersicht","Dein Dashboard mit allen Kacheln"],trade:["📈","Chart","Ein Markt groß, mit Orderbuch und Order"],demo:["🎮","Demo-Trading","Chart mit Konto, Order und Positionen"],multi:["▦","Multi-Chart","Mehrere Charts nebeneinander"],jour:["📒","Journal","Trades, Ergebnis und Konto"],dev:["📱","Geräte","Tablet und Handy steuern, Sync"]};
+// Tabs wie im Browser: jeder Tab = ein Bereich; Chart-Tabs merken sich Markt, Zeitrahmen und Indikatoren
+if(!S.tabV){S.tabs=[{v:"home"},...S.tabs.map(t=>({v:"trade",...t})),{v:"trade",demo:1,key:S.key,tf:S.tf,ind:{...S.ind}},{v:"jour"},{v:"dev"}];S.tabI=0;S.tabV=1}
+S.tabs=S.tabs.filter(t=>t&&VW[t.v]);if(!S.tabs.length)S.tabs=[{v:"home"}];S.tabI=Math.min(Math.max(S.tabI|0,0),S.tabs.length-1);
+function tabSync(){const t=S.tabs[S.tabI];if(t&&t.v=="trade"){t.key=S.key;t.tf=S.tf;t.ind={...S.ind}}}
+const tabName=t=>t.v!="trade"?VW[t.v][0]+" "+VW[t.v][1]:(t.demo?"🎮 Demo · ":"")+label(t.key).split(" · ")[0]+` <small>${t.tf}</small>`;
+function tabsUi(){tabSync();$("tabs").innerHTML=S.tabs.map((t,i)=>`<span class="tab${i==S.tabI?" on":""}" data-t="${i}" draggable="true" title="Klick = öffnen · Mitte/✕ = schließen · ziehen = verschieben">${tabName(t)}${S.tabs.length>1?`<i data-x="${i}">✕</i>`:""}</span>`).join("")+
+ `<button id="tabAdd" title="Neuer Tab (Strg+T)">+</button><button id="winNew" title="Neues Fenster (Strg+N), z. B. für den zweiten Monitor">🗗</button>`;save()}
+/** Tab anzeigen; der Chart wird nur neu geladen, wenn sich Markt, Zeitrahmen oder Indikatoren unterscheiden. */
+function tabSet(i){S.tabI=i;const t=S.tabs[i];t.at=Date.now();let same=true;
+ if(t.v=="trade"){same=!!ch&&S.key==t.key&&S.tf==t.tf&&JSON.stringify(S.ind)==JSON.stringify(t.ind||S.ind);S.key=t.key||S.key;S.tf=t.tf||S.tf;if(t.ind)S.ind={...t.ind}}
+ document.body.classList.toggle("demoTab",!!t.demo);save();mark();tabsUi();showView(t.v);if(!same){if(ch){ch.remove();ch=null}load();wl()}}
+function tabGo(i){if(i<0||i>=S.tabs.length||i==S.tabI)return;tabSync();tabSet(i)}
+/** Bereich öffnen: aktueller Tab, sonst der zuletzt benutzte passende, sonst ein neuer. */
+function show(v){const c=S.tabs[S.tabI];if(c.v==v)return showView(v);let b=-1;S.tabs.forEach((t,i)=>{if(t.v==v&&(b<0||(t.at||0)>(S.tabs[b].at||0)))b=i});if(b<0)tabNew(v);else tabGo(b)}
+function tabNew(v,key){tabSync();const one=v!="trade"&&v!="demo"?S.tabs.findIndex(t=>t.v==v):-1;if(one>=0)return tabGo(one);
+ S.tabs.push(v=="trade"||v=="demo"?{v:"trade",demo:v=="demo"?1:0,key:key||S.key,tf:S.tf,ind:{...S.ind}}:{v});tabSet(S.tabs.length-1)}
+function tabDel(i){if(S.tabs.length<2)return;tabSync();const cur=S.tabI;S.tabs.splice(i,1);if(i==cur)tabSet(Math.min(i,S.tabs.length-1));else{if(i<cur)S.tabI--;tabsUi()}}
+/** Menü am +: alle Bereiche auf einen Blick, darunter die Watchlist als Direktstart. */
+function tabMenu(){const m=$("tmenu");if(m.classList.contains("open"))return tabMenuX();
+ m.innerHTML=`<b>Neuer Tab</b><div class="tmg">${Object.entries(VW).map(([k,[ic,n,d]])=>`<button data-tn="${k}"><span>${ic}</span><b>${n}</b><small>${d}</small></button>`).join("")}</div><b>Chart direkt öffnen</b><div class="tmf">${S.fav.map(k=>`<button data-tk="${k}">${label(k).split(" · ")[0]}</button>`).join("")||'<span class="m">Watchlist ist leer.</span>'}</div>`;
+ m.classList.add("open");const r=$("tabAdd").getBoundingClientRect();m.style.top=r.bottom+6+"px";m.style.left=Math.max(8,Math.min(r.left,innerWidth-m.offsetWidth-8))+"px"}
+const tabMenuX=()=>$("tmenu").classList.remove("open");
+$("tmenu").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;tabMenuX();if(b.dataset.tn)tabNew(b.dataset.tn);else if(b.dataset.tk)tabNew("trade",b.dataset.tk)});
+document.addEventListener("mousedown",e=>{if(!e.target.closest("#tmenu,#tabAdd"))tabMenuX()});
+document.addEventListener("keydown",e=>{if(e.key=="Escape")tabMenuX()});
+document.querySelector(".logo").onclick=()=>show("home");
 const winNew=()=>{const n=(+localStorage.dayosWinN||1)%8+1;localStorage.dayosWinN=n;window.open(location.pathname+"?w="+n,"_blank")};
 let tDrag=-1;
 $("tabs").addEventListener("click",e=>{const x=e.target.closest("[data-x]");if(x){tabDel(+x.dataset.x);return}const t=e.target.closest("[data-t]");if(t)tabGo(+t.dataset.t);
- if(e.target.id=="tabAdd")tabAdd();if(e.target.id=="winNew")winNew()});
+ if(e.target.id=="tabAdd")tabMenu();if(e.target.id=="winNew")winNew()});
 $("tabs").addEventListener("auxclick",e=>{const t=e.target.closest("[data-t]");if(e.button==1&&t)tabDel(+t.dataset.t)});
 $("tabs").addEventListener("dragstart",e=>{const t=e.target.closest("[data-t]");tDrag=t?+t.dataset.t:-1});
 $("tabs").addEventListener("dragover",e=>e.preventDefault());
 $("tabs").addEventListener("drop",e=>{const t=e.target.closest("[data-t]");if(!t||tDrag<0)return;tabSync();const j=+t.dataset.t,cur=S.tabs[S.tabI],[m]=S.tabs.splice(tDrag,1);S.tabs.splice(j,0,m);S.tabI=S.tabs.indexOf(cur);tDrag=-1;tabsUi()});
 document.addEventListener("keydown",e=>{if(!e.ctrlKey||e.target.closest&&e.target.closest("input,textarea,select"))return;const k=e.key.toLowerCase();
- if(k=="t"){show("trade");tabAdd();e.preventDefault()}else if(k=="w"&&$("trade").classList.contains("act")&&S.tabs.length>1){tabDel(S.tabI);e.preventDefault()}
- else if(k=="n"){winNew();e.preventDefault()}else if(e.key=="Tab"&&$("trade").classList.contains("act")){tabGo((S.tabI+(e.shiftKey?S.tabs.length-1:1))%S.tabs.length);e.preventDefault()}});
+ if(k=="t"){tabMenu();e.preventDefault()}else if(k=="w"&&S.tabs.length>1){tabDel(S.tabI);e.preventDefault()}
+ else if(k=="n"){winNew();e.preventDefault()}else if(e.key=="Tab"){tabGo((S.tabI+(e.shiftKey?S.tabs.length-1:1))%S.tabs.length);e.preventDefault()}});
 // Zweite Fenster teilen sich das Demo-Konto: nur das Hauptfenster rechnet, die anderen übernehmen den Stand
 window.addEventListener("storage",e=>{if(e.key=="dayosDemo"&&e.newValue){A=JSON.parse(e.newValue);side();BOX.req&&BOX.req()}});
 
 // Oberfläche: Bereiche ein/aus, Seiten, Breiten, Reihenfolge, Farben, Größe
 const UI0={hide:{},wlR:false,sideL:false,toolsR:false,wlW:210,sideW:310,order:["acc","ord","pos"],col:{},ic:{},zoom:100};
 S.ui=Object.assign(JSON.parse(JSON.stringify(UI0)),S.ui||{});
-const PARTS=[["tabs","Tabs"],["obk","Orderbuch-Spalte (live)"],["wl","Watchlist"],["side","Seitenleiste (Konto/Order)"],["acc","↳ Demo-Konto"],["ord","↳ Order"],["pos","↳ Positionen"],["tools","Zeichen-Werkzeuge"],["tfs","Zeitrahmen"],["inds","Indikator-Leiste"],["ls","Long/Short-Knöpfe"],["sess","Sitzungs-Anzeige"],["cd","Kerzen-Countdown"],["clk","Uhr"],["pen","✎ Chart-Knopf"]];
-const PEL={tabs:"#tabs",obk:"#obk",wl:"#wl",side:"#side",acc:'[data-p="acc"]',ord:'[data-p="ord"]',pos:'[data-p="pos"]',tools:"#tools",tfs:"#tfs",inds:"#indbar",ls:"#bL,#bS",sess:"#sess",cd:"#cd",clk:"#clk",pen:"#pen"};
+const PARTS=[["obk","Orderbuch-Spalte (live)"],["wl","Watchlist"],["side","Seitenleiste (Konto/Order)"],["acc","↳ Demo-Konto"],["ord","↳ Order"],["pos","↳ Positionen"],["tools","Zeichen-Werkzeuge"],["tfs","Zeitrahmen"],["inds","Indikator-Leiste"],["ls","Long/Short-Knöpfe"],["sess","Sitzungs-Anzeige"],["cd","Kerzen-Countdown"],["clk","Uhr"],["pen","✎ Chart-Knopf"]];
+const PEL={obk:"#obk",wl:"#wl",side:"#side",acc:'[data-p="acc"]',ord:'[data-p="ord"]',pos:'[data-p="pos"]',tools:"#tools",tfs:"#tfs",inds:"#indbar",ls:"#bL,#bS",sess:"#sess",cd:"#cd",clk:"#clk",pen:"#pen"};
 const UCOL=[["acc","Akzent","#F7931A"],["bg","Hintergrund","#000000"],["card","Kacheln","#0F141B"],["line","Linien/Rahmen","#1A222D"],["ink","Schrift","#E8EEF4"],["mut","Schrift gedämpft","#7F8C9B"],["up","Plus/Long","#00E676"],["dn","Minus/Short","#FF1744"]];
 const CCOL=[["cu","Kerze steigend",""],["cd","Kerze fallend",""],["cbg","Chart-Hintergrund",""],["grid","Gitter",""]];
 const IC0={e20:["EMA 20","#FFD54F"],e50:["EMA 50","#B388FF"],s50:["SMA 50","#4FC3F7"],s200:["SMA 200","#FF8A65"],bb:["Bollinger","#90CAF9"],rsi:["RSI","#B388FF"],stK:["Stoch %K","#4FC3F7"],stD:["Stoch %D","#FF8A65"],macd:["MACD","#2E9BFF"],sig:["MACD Signal","#FF9800"]};
@@ -1499,7 +1522,8 @@ function syncTick(force){if(W||!(HUB.ok?HUB.doc:code&&SYNC.doc))return;const o=m
  for(const[k,e]of Object.entries(o)){const j=JSON.stringify(e.v);if(!force&&SYNC.sent[k]===j)continue;const E={t:e.t,v:e.v,u:t,d:PCDEV};
   if(k.startsWith("@desktop:"))p.profiles.desktop[k.slice(9)]=E;else p.settings[k]=E;n++}
  const ac=accOut(),core=j=>(j||"").replace(/"(checked|last)":[^,}]*,?/g,"");
- if(ac!==localStorage.dayosDemoS&&(HUB.ok||force||core(ac)!==core(localStorage.dayosDemoS)||t-(SYNC.dT||0)>15e3)){p.demo={v:ac,u:t,d:PCDEV};n++}
+ if(force||core(ac)!==core(localStorage.dayosDemoS))   /* nur echte Änderungen, nicht jeder Kurs-Tick */
+ {p.demo={v:ac,u:t,d:PCDEV};n++}
  const items=jDoc(),js={};for(const c of A.closed){const id=String(c.id),v=jOut(c,items[id]&&items[id].v),j=JSON.stringify(v);js[id]=j;if(SYNC.sent["j:"+id]!==j){p.journal.items[id]={v,u:t,d:PCDEV};n++}}
  for(const k of Object.keys(SYNC.sent))if(k.startsWith("j:")&&!js[k.slice(2)]){p.journal.del[k.slice(2)]=t;n++}
  if(!n)return;if(!SYNC.auto&&!force){SYNC.pend=n;hubUi();return}
@@ -1520,6 +1544,8 @@ function docMerge(d,p){const nw=(a,b)=>!a||b.u>a.u||(b.u==a.u&&String(b.d||"")>S
 // Ohne Hub (Browser): Firebase alle 20 s
 async function cloudPoll(){if(HUB.ok||!code)return;try{const u=await fb("v2/updatedAt");if(SYNC.doc&&u<=SYNC.doc.updatedAt)return;SYNC.doc=normDoc(await fb("v2"));fromDoc(SYNC.doc,true);studio()}catch(e){}}
 setInterval(cloudPoll,20000);
+// Firebase meldet jede Änderung sofort (Server-Sent Events); das 20-s-Abfragen bleibt als Reserve
+let ES=null,esKey="";setInterval(()=>{const k=HUB.ok||!code?"":code;if(k==esKey)return;esKey=k;if(ES)ES.close();ES=null;if(k){ES=new EventSource(`${DB}/dayos/${k}/v2/updatedAt.json`);let t;ES.addEventListener("put",()=>{clearTimeout(t);t=setTimeout(cloudPoll,300)})}},1000);
 
 function hubUi(){const el=$("hubSt");if(!el)return;const on=HUB.ok,nd=HUB.devs.filter(d=>d.online&&d.kind!="desktop").length;
  el.innerHTML=on?`<span class="u">● Hub</span> <span class="m">${nd} Gerät${nd==1?"":"e"} live${HUB.rtt!=null?" · "+HUB.rtt+" ms":""}</span>`:code?`<span class="y">● Cloud</span>`:`<span class="m">● offline</span>`;
@@ -1644,7 +1670,7 @@ function edOn(){return document.body.classList.contains("edit")}
 function edToggle(on){on=on??!edOn();document.body.classList.toggle("edit",on);$("edB").classList.toggle("on",on);$("pen").classList.toggle("on",on);
  document.querySelectorAll(".edx").forEach(e=>e.remove());
  if(on){document.querySelectorAll("#home>[data-hk]").forEach(el=>{el.draggable=!hGrid();edDeco(el,"tile:"+el.dataset.hk,true)});
-  [["wl","Watchlist",1],["side","Seitenleiste",1],["obk","Orderbuch",0],["tools","Werkzeuge",1],["tabs","Tabs",0],["indbar","Indikator-Leiste",0]].forEach(([id,n,sw])=>{const el=$(id);if(el)edDeco(el,"part:"+(id=="indbar"?"inds":id),false,sw)});
+  [["wl","Watchlist",1],["side","Seitenleiste",1],["obk","Orderbuch",0],["tools","Werkzeuge",1],["indbar","Indikator-Leiste",0]].forEach(([id,n,sw])=>{const el=$(id);if(el)edDeco(el,"part:"+(id=="indbar"?"inds":id),false,sw)});
   EDP.forEach(([id])=>{const el=$(id);if(el){const g=document.createElement("div"),L=id=="obk"||(id=="side"&&!S.ui.sideL)||(id=="wl"&&S.ui.wlR);g.className="edx rzE "+(L?"l":"r");g.title="Ziehen = Breite";el.appendChild(g)}})}
  else document.querySelectorAll("#home>[data-hk]").forEach(el=>el.draggable=false);
  edBar();save()}
@@ -1872,7 +1898,7 @@ const CLK={m:0,h:""};
 setInterval(clockTick,1e3);
 
 $("hChart").addEventListener("click",()=>openKey(S.homeKey||"Binance:BTC"));
-applyUi();tabsUi();side();mgUi();load();if(!W)demoTick();wl();if($("home").classList.contains("act"))setTimeout(()=>{homeChart();clockTick()},300);
+applyUi();document.body.classList.toggle("demoTab",!!S.tabs[S.tabI].demo);tabsUi();showView(S.tabs[S.tabI].v);side();mgUi();load();if(!W)demoTick();wl();if($("home").classList.contains("act"))setTimeout(()=>{homeChart();clockTick()},300);
 </script>
 </body>
 </html>

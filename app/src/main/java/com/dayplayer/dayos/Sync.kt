@@ -101,11 +101,20 @@ object Sync {
         }
     }
 
+    /** Demo-Konto ohne die Felder, die sich mit jedem Kurs ändern: nur echte Änderungen gehen an andere Geräte. */
+    private var demoCore: String? = null
+    private fun core(s: String?) = (s ?: "").replace(Regex("\"(checked|last)\":[^,}]*,?"), "")
+
     private fun localChange(sk: String) {
+        if (sk == "demo:acc") {
+            val k = core(app.getSharedPreferences("demo", Context.MODE_PRIVATE).getString("acc", null))
+            if (k == demoCore) return
+            demoCore = k
+        }
         val c = app; val t = SyncMerge.Stamp(now, dev(c))
         if (sk == "trading:journal") journalLocal(c, t) else setStamp(c, if (sk == "demo:acc") "demo" else sk, t)
         saveStamps(c); dirty = true
-        main.removeCallbacks(sendLater); main.postDelayed(sendLater, if (lan.open) 300L else 4000L)
+        main.removeCallbacks(sendLater); main.postDelayed(sendLater, if (lan.open) 300L else 1000L)
     }
 
     @Volatile private var dirty = false
@@ -114,7 +123,7 @@ object Sync {
         override fun run() {
             if (!dirty) return
             if (lan.open) { io.execute { lan.sendPatch() }; return }
-            val wait = 15_000 - (now - lastCloudPush)      // übers Internet höchstens alle 15 s
+            val wait = 3_000 - (now - lastCloudPush)      // übers Internet höchstens alle 3 s
             if (wait > 0) { main.removeCallbacks(this); main.postDelayed(this, wait); return }
             io.execute { cloudPush(app, false) }
         }
@@ -335,8 +344,10 @@ object Sync {
         try {
             if (p.length() > 0) {
                 val cur = http("GET", fb(c, "v2/updatedAt"), null).trim().toLongOrNull() ?: 0L
-                p.put("updatedAt", maxOf(cur, mx)).put("schemaVersion", SyncMerge.SCHEMA)
+                val at = maxOf(cur + 1, mx)      // immer höher, auch bei nachgehender Uhr – sonst merken es die anderen nicht
+                p.put("updatedAt", at).put("schemaVersion", SyncMerge.SCHEMA)
                 http("PATCH", fb(c, "v2"), p.toString())
+                if (cur <= sp(c).getLong("cloudAt", 0L)) sp(c).edit().putLong("cloudAt", at).apply()      // eigene Änderung nicht zurückladen
             }
             lastCloudPush = t; dirty = false; sp(c).edit().putLong("cloudSent", t).apply(); ok(c)
         } catch (e: Exception) { fail(c, e) }
@@ -360,6 +371,33 @@ object Sync {
         }
     }
 
+    // ---------- Sofort-Meldung von Firebase (Server-Sent Events), solange DayOS offen ist ----------
+    private val sseHttp by lazy { OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(75, TimeUnit.SECONDS).build() }
+    @Volatile private var sse: okhttp3.Call? = null
+    @Volatile private var sseNext = 0L
+    private fun listen(c: Context) {
+        val want = App.resumed != null && !lan.open
+        if (!want) { sse?.cancel(); sse = null; return }
+        if (sse != null || now < sseNext) return
+        val id = code(c)
+        val call = sseHttp.newCall(Request.Builder().url("$DB/dayos/$id/v2/updatedAt.json").header("Accept", "text/event-stream").build())
+        sse = call
+        Thread {
+            try {
+                call.execute().use { r ->
+                    val src = r.body?.source() ?: return@use
+                    while (r.isSuccessful && code(c) == id) {
+                        val l = src.readUtf8Line() ?: break
+                        if (!l.startsWith("data: {")) continue
+                        val u = try { JSONObject(l.substring(6)).optLong("data") } catch (e: Exception) { 0L }
+                        if (u > sp(c).getLong("cloudAt", 0L)) io.execute { try { changed(cloudPull(c)); ok(c) } catch (e: Exception) { fail(c, e) } }
+                    }
+                }
+            } catch (e: Exception) { }
+            sseNext = now + 5_000; if (sse === call) sse = null
+        }.start()
+    }
+
     @Volatile private var lastPull = 0L
     @Volatile private var lastBeat = 0L
 
@@ -367,6 +405,7 @@ object Sync {
     fun tick(c: Context, changed: () -> Unit) {
         if (code(c).isEmpty()) return
         onChanged = changed
+        listen(c)
         if (now - lastBeat > 60_000L) { lastBeat = now; heartbeat(c) }
         io.execute {
             if (lan.open) lan.ping()
@@ -378,7 +417,7 @@ object Sync {
             if (now - lastPull >= if (lan.open) 60_000L else 15_000L) {
                 lastPull = now
                 try { changed(cloudPull(c)); ok(c) } catch (e: Exception) { fail(c, e) }
-                if (dirty && !lan.open && now - lastCloudPush > 15_000L) cloudPush(c, false)
+                if (dirty && !lan.open && now - lastCloudPush > 3_000L) cloudPush(c, false)
             }
         }
     }

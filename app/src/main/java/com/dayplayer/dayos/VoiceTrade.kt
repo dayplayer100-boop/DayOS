@@ -26,7 +26,12 @@ object VoiceTrade {
 
     class Bad(msg: String) : Exception(msg)
 
+    /** Befehl zu offenen Trades: close = schließen (Limit: löschen), sonst ändern. coin null = alle, near = Einstieg zum Unterscheiden, be = Stop auf Einstieg. */
+    class Cmd(val id: Long, val t: Long, val close: Boolean, val coin: String?, val long: Boolean?, val near: Double?, val part: Int?,
+              val sl: Double?, val be: Boolean, val tp: Double?, val limit: Double?)
+
     const val PREFIX = "TRADE "
+    const val CMD = "BEFEHL "
     private val EX = listOf("Binance", "Binance Futures", "TradFi", "OKX", "Bybit", "BingX", "Kraken", "Kraken Futures", "CME")
     private val KEYS = setOf("E", "LIMIT", "SL", "TP", "M", "RISIKO", "H", "TF", "EX", "REGEL", "X", "XT")
     private val LINK = Regex("<a\\s[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", RegexOption.DOT_MATCHES_ALL)
@@ -49,6 +54,51 @@ object VoiceTrade {
     }
 
     private fun time(s: String): Long = try { OffsetDateTime.parse(s).toInstant().toEpochMilli() } catch (e: Exception) { throw Bad("Zeit nicht lesbar: $s") }
+
+    private fun id(fileId: String, t: Long) = t / 60_000 * 60_000 + Math.floorMod(fileId.hashCode(), 60_000)
+    private fun number(k: String, s: String) = s.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: throw Bad("$k ist keine gültige Zahl: $s")
+
+    /** „BEFEHL <Zeit> <ZU|AENDERN> <COIN|ALLE> [LONG|SHORT] [E=] [TEIL=50%] [SL=Preis|BE] [TP=] [LIMIT=]“ */
+    fun parseCmd(fileId: String, name: String, now: Long): Cmd {
+        val w = name.removePrefix(CMD).removeSuffix(".txt").trim().split(Regex("\\s+"))
+        if (w.size < 3) throw Bad("Befehl unvollständig")
+        val t = time(w[0]); if (t > now + 120_000) throw Bad("Zeit liegt in der Zukunft")
+        val close = when (w[1].uppercase()) { "ZU" -> true; "AENDERN", "ÄNDERN" -> false; else -> throw Bad("Unbekannter Befehl: ${w[1]}") }
+        val coin = w[2].uppercase(); if (!coin.matches(Regex("[A-Z0-9]{1,15}"))) throw Bad("Coin nicht lesbar: $coin")
+        var long: Boolean? = null; val kv = HashMap<String, String>()
+        for (x in w.drop(3)) when (x.uppercase()) {
+            "LONG" -> long = true
+            "SHORT" -> long = false
+            else -> {
+                val i = x.indexOf('='); val k = if (i > 0) x.substring(0, i).uppercase() else ""
+                if (k !in (if (close) setOf("E", "TEIL") else setOf("E", "SL", "TP", "LIMIT"))) throw Bad("Unbekannte Angabe: $x")
+                kv[k] = x.substring(i + 1)
+            }
+        }
+        val part = kv["TEIL"]?.let { number("TEIL", it.removeSuffix("%")).toInt().takeIf { p -> p in 1..99 } ?: throw Bad("TEIL nur 1 bis 99 %") }
+        val be = kv["SL"].equals("BE", true)
+        if (!close && coin == "ALLE") throw Bad("Ändern geht nur für einen Coin")
+        if (!close && kv.keys.none { it != "E" }) throw Bad("Neuer Stop, Ziel oder Limit fehlt")
+        return Cmd(id(fileId, t), t, close, coin.takeIf { it != "ALLE" }, long, kv["E"]?.let { number("E", it) }, part,
+            if (be) null else kv["SL"]?.let { number("SL", it) }, be, kv["TP"]?.let { number("TP", it) }, kv["LIMIT"]?.let { number("LIMIT", it) })
+    }
+
+    /** Gemeinte Positionen; wirft [Bad], wenn keine passt oder nicht klar ist, welche. */
+    fun pick(c: Cmd, l: List<DemoEngine.Pos>): List<DemoEngine.Pos> {
+        val m = l.filter { (c.coin == null || it.coin == c.coin) && (c.long == null || it.long == c.long) }
+        if (m.isEmpty()) throw Bad("Kein offener Demo-Trade" + (c.coin?.let { " für $it" } ?: ""))
+        if (c.coin == null || m.size == 1) return m
+        if (c.near != null) return listOf(m.minBy { Math.abs(it.entry - c.near) })
+        throw Bad("${m.size} Trades für ${c.coin} offen – Richtung oder Einstieg dazusagen")
+    }
+
+    /** Bricht die Änderung die 3:1-Regel? Nur wenn Ziel näher oder Stop weiter weg rückt; Stop nachziehen ist immer in Ordnung. */
+    fun breaks(p: DemoEngine.Pos, e: Double, sl: Double, tp: Double): Boolean {
+        val worse = DemoEngine.worseSl(p.long, p.sl, sl)
+        val risk = if (!p.open || worse) Math.abs(e - sl) else p.rDist
+        val now = Math.abs(tp - e) / risk; val before = Math.abs(p.tp - p.entry) / p.rDist
+        return now < 2.95 && now < before - 1e-6
+    }
 
     /** Dateiname → Auftrag; wirft [Bad] mit dem Grund. Gleiche Datei ergibt auf jedem Gerät dieselbe id. */
     fun parse(fileId: String, name: String, now: Long): Order {
@@ -76,7 +126,7 @@ object VoiceTrade {
         if (exit != null && limit != null) throw Bad("Bei Ausstieg E statt LIMIT angeben")
         val ex = kv["EX"]?.replace('_', ' ')?.let { n -> EX.firstOrNull { it.equals(n, true) } ?: throw Bad("Börse unbekannt: $n") } ?: "Binance"
         val rules = when (kv["REGEL"]?.lowercase()) { null -> null; "ja" -> true; "nein" -> false; else -> throw Bad("REGEL nur ja oder nein") }
-        return Order(t / 60_000 * 60_000 + Math.floorMod(fileId.hashCode(), 60_000), t, long, coin, ex, kv["TF"] ?: "", entry, limit,
+        return Order(id(fileId, t), t, long, coin, ex, kv["TF"] ?: "", entry, limit,
             num("SL") ?: throw Bad("Stop-Loss (SL) fehlt"), num("TP"), if (risk != null) num("RISIKO", risk.removeSuffix("%")) else num("M", m?.removeSuffix("%")),
             if (risk != null) 2 else if (m?.endsWith("%") == true) 1 else 0, lev, rules, exit, tx)
     }

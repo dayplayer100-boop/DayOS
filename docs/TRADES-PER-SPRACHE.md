@@ -20,6 +20,21 @@ Der ganze Auftrag steht im **Dateinamen** (Inhalt egal, `text/plain`, nicht in e
 | REGEL | `ja` / `nein`: Setup passt zu den Regeln | keine Angabe |
 | X, XT | Ausstiegspreis und -zeit (Trade ist schon zu) | Trade läuft weiter |
 
+## Offene Trades steuern
+
+    BEFEHL <Zeit> ZU <COIN|ALLE> [LONG|SHORT] [E=<Einstieg>] [TEIL=50%]
+    BEFEHL <Zeit> AENDERN <COIN> [LONG|SHORT] [E=<Einstieg>] [SL=<Preis>|SL=BE] [TP=<Preis>] [LIMIT=<Preis>]
+
+- `ZU` schließt zum Kurs der angesagten Zeit, eine wartende Limit-Order wird gelöscht. `SL=BE` = Stop auf Einstieg.
+- Sind mehrere Trades im selben Coin offen, Richtung oder ungefähren Einstieg (`E=`) angeben, sonst passiert nichts.
+- Rückt eine Änderung den Trade unter 3:1 (Ziel näher, Stop weiter weg), fragt DayOS erst nach.
+
+## Regeln für Claude
+- Bei jeder Ansage sofort selbst rechnen: |Ziel − Einstieg| ÷ |Einstieg − Stop|. Unter 3 → vor dem Ablegen sagen „passt nicht ins System“, das passende Ziel nennen und fragen.
+- Bei Market-Orders ohne genannten Kurs geht das nur grob oder gar nicht → das sagen; DayOS prüft dann mit dem echten Kurs.
+- Claude sieht nicht, was in DayOS offen ist. Ergebnis steht im Journal und unter ⚙ → 🎙 Trades per Sprache.
+
+## Sonst
 - Unter 3:1 fragt DayOS erst nach („Nicht eintragen“ / „Trotzdem eintragen“). Ist die App im Hintergrund, kommt eine Meldung.
-- Eine Datei = ein Trade. Ändern geht nur in DayOS. Dateien älter als 7 Tage werden ignoriert.
+- Eine Datei = ein Trade. Dateien älter als 7 Tage werden ignoriert.
 - Einrichten: Ordner auf „Jeder mit dem Link · Betrachter“, Link in DayOS unter ⚙ → 🎙 Trades per Sprache einfügen (einmal; der Geräte-Sync verteilt ihn).

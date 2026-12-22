@@ -69,3 +69,24 @@ test('LAN-Zugriff ohne Code wird abgelehnt (nur 127.0.0.1 ist frei)', async t =>
   assert.strictEqual((await fetch(`http://${ip.address}:${port}/sync`)).status, 401)
   assert.strictEqual((await fetch(`http://${ip.address}:${port}/health`)).status, 200)
 })
+
+test('Internet: Änderung aus Firebase kommt per Sofort-Meldung an (ohne 15-s-Abfrage)', async () => {
+  const cp = require('child_process'), code = `
+    const http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), WebSocket = require('ws')
+    let doc = { updatedAt: 1, schemaVersion: 2 }, es = null
+    const s = http.createServer((q, r) => { if (/event-stream/.test(q.headers.accept || '')) { es = r; r.writeHead(200, { 'Content-Type': 'text/event-stream' }); return r.write('event: put\\ndata: {"path":"/","data":1}\\n\\n') }
+      r.setHeader('Content-Type', 'application/json'); r.end(JSON.stringify(q.method !== 'GET' ? {} : q.url.includes('updatedAt') ? doc.updatedAt : q.url.includes('/v2') ? doc : null)) })
+    s.listen(0, '127.0.0.1', async () => {
+      process.env.DAYOS_FB = 'http://127.0.0.1:' + s.address().port
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dayoshub-')); fs.writeFileSync(path.join(dir, 'hub.json'), '{"code":"abc"}')
+      const hub = await require('./hub/server').createHub({ dir, port: 0, host: '127.0.0.1' })
+      const ws = new WebSocket('ws://127.0.0.1:' + hub.port + '/ws'); let t0
+      ws.on('open', () => ws.send(JSON.stringify({ type: 'hello', dev: 'pc', kind: 'desktop' })))
+      ws.on('message', m => { const o = JSON.parse(m); if (o.doc && o.doc.settings && o.doc.settings['trading:crv']) { console.log('MS', Date.now() - t0); process.exit(0) } })
+      setTimeout(() => { doc = { updatedAt: 5000, schemaVersion: 2, settings: { 'trading:crv': { t: 'f', v: 3, u: 5000, d: 'phone' } } }; t0 = Date.now(); es.write('event: put\\ndata: {"path":"/","data":5000}\\n\\n') }, 700)
+      setTimeout(() => process.exit(1), 6000)
+    })`
+  const out = await new Promise(r => cp.execFile(process.execPath, ['-e', code], { cwd: path.join(__dirname, '..') }, (e, o, er) => r(o + er)))
+  const ms = +(out.match(/MS (\d+)/) || [])[1]
+  assert.ok(ms < 2000, 'zu langsam oder nichts angekommen: ' + out)
+})

@@ -36,6 +36,33 @@ class VoiceTradeTest {
         val l = VoiceTrade.plan(p("TRADE 2026-12-22T08:30Z LONG BTC LIMIT=94500 SL=94000 TP=96000"), 95000.0, 3.0)
         assertTrue(l.wait); assertEquals(94500.0, l.entry, 1e-9); assertTrue(l.ok)
     }
+    private fun c(s: String) = VoiceTrade.parseCmd(id, s, now)
+    private fun badC(s: String, part: String) { try { c(s) } catch (e: VoiceTrade.Bad) { assertTrue(e.message, part in e.message!!); return }; fail("angenommen: $s") }
+    private fun pos(n: Long, coin: String, long: Boolean, e: Double, sl: Double, tp: Double, open: Boolean = true) = DemoEngine.Pos(n, "Binance", coin, long, 10.0, 10.0, e, sl, tp, 1.0, open, 0)
+
+    @Test fun befehle() {
+        val z = c("BEFEHL 2026-12-22T08:30Z ZU BTC SHORT TEIL=50%"); assertTrue(z.close); assertEquals(false, z.long); assertEquals(50, z.part)
+        assertNull(c("BEFEHL 2026-12-22T08:30Z ZU ALLE").coin)
+        val a = c("BEFEHL 2026-12-22T08:30Z AENDERN btc SL=BE TP=44000"); assertTrue(a.be); assertNull(a.sl); assertEquals(44000.0, a.tp!!, 1e-9)
+        badC("BEFEHL 2026-12-22T08:30Z AENDERN BTC", "fehlt"); badC("BEFEHL 2026-12-22T08:30Z ZU BTC SL=5", "Unbekannte"); badC("BEFEHL 2026-12-22T08:30Z LOESCHE BTC", "Unbekannter")
+        badC("BEFEHL 2026-12-22T08:30Z AENDERN ALLE SL=5", "einen Coin"); badC("BEFEHL 2026-12-22T08:30Z ZU BTC TEIL=100%", "TEIL")
+    }
+    @Test fun welcherTrade() {
+        val l = listOf(pos(1, "BTC", false, 45350.0, 45650.0, 44450.0), pos(2, "BTC", true, 45000.0, 44900.0, 45300.0), pos(3, "ETH", true, 3000.0, 2900.0, 3300.0))
+        fun ids(s: String) = VoiceTrade.pick(c("BEFEHL 2026-12-22T08:30Z $s"), l).map { it.id }
+        assertEquals(listOf(3L), ids("ZU ETH")); assertEquals(listOf(1L), ids("ZU BTC SHORT")); assertEquals(listOf(2L), ids("ZU BTC E=45010")); assertEquals(3, ids("ZU ALLE").size)
+        try { ids("ZU BTC"); fail() } catch (e: VoiceTrade.Bad) { assertTrue("Richtung" in e.message!!) }
+        try { ids("ZU SOL"); fail() } catch (e: VoiceTrade.Bad) { assertTrue("Kein" in e.message!!) }
+    }
+    @Test fun aenderungGegenRegel() {
+        val p = pos(1, "BTC", false, 45000.0, 45100.0, 44700.0)
+        assertTrue(VoiceTrade.breaks(p, 45000.0, 45100.0, 44900.0))      // Ziel näher
+        assertTrue(VoiceTrade.breaks(p, 45000.0, 45200.0, 44700.0))      // Stop weiter weg
+        assertTrue(!VoiceTrade.breaks(p, 45000.0, 45000.0, 44700.0))     // Breakeven
+        assertTrue(!VoiceTrade.breaks(p, 45000.0, 45050.0, 44700.0))     // Stop nachgezogen
+        assertTrue(!VoiceTrade.breaks(p, 45000.0, 45100.0, 44500.0))     // Ziel weiter weg
+        assertTrue(VoiceTrade.breaks(pos(2, "BTC", true, 45000.0, 44900.0, 45300.0, false), 45200.0, 44900.0, 45300.0))   // Limit verschoben
+    }
     @Test fun ordnerAnsicht() {
         val h = """<div class="flip-entry" id="entry-$id"><a href="https://drive.google.com/file/d/$id/view?usp=drive_web" target="_blank"><div><img src="x"/></div><div class="flip-entry-title">TRADE 2026-12-22T08:30Z LONG BTC SL=94000</div></a></div>
             <a href="https://drive.google.com/drive/folders/1ZZZZZZZZZZZZ"><div>Ordner</div></a>"""

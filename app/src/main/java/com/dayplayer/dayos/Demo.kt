@@ -279,11 +279,18 @@ object Demo {
         io.execute {
             var err: String? = null
             val res = ArrayList<Triple<String, VoiceTrade.Order?, Any?>>()      // Datei, Auftrag, Kurs bzw. Fehlertext
+            val cmds = ArrayList<Pair<String, VoiceTrade.Cmd>>()
             try {
                 val html = Net.get("https://drive.google.com/embeddedfolderview?id=$folder")
                 if (!html.contains("<title", true) || html.contains("accounts.google.com/v3/signin")) throw RuntimeException("Ordner nicht freigegeben")
                 for ((id, name) in VoiceTrade.files(html)) {
-                    if (!name.startsWith(VoiceTrade.PREFIX) || id in seen) continue
+                    if (id in seen) continue
+                    if (name.startsWith(VoiceTrade.CMD)) {
+                        try { VoiceTrade.parseCmd(id, name, now).let { if (now - it.t > 7 * 86_400_000L) res.add(Triple(id, null, null)) else cmds.add(id to it) } }
+                        catch (e: VoiceTrade.Bad) { res.add(Triple(id, null, e.message)) }
+                        continue
+                    }
+                    if (!name.startsWith(VoiceTrade.PREFIX)) continue
                     val o = try { VoiceTrade.parse(id, name, now) } catch (e: VoiceTrade.Bad) { res.add(Triple(id, null, e.message)); continue }
                     if (now - o.t > 7 * 86_400_000L) { res.add(Triple(id, null, null)); continue }      // alte Dateien nicht nachholen
                     res.add(Triple(id, o, o.entry ?: try { priceAt(o.ex, o.coin, o.t) } catch (e: Exception) { null }))
@@ -293,7 +300,7 @@ object Demo {
                 voiceBusy = false; voiceLast = System.currentTimeMillis()
                 val done = ArrayList<String>(); val msg = ArrayList<String>(); voiceOpen = false
                 for ((id, o, x) in res.sortedBy { it.second?.t ?: 0L }) {
-                    if (o == null) { done.add(id); if (x != null) msg.add("✗ Sprach-Trade: $x"); continue }
+                    if (o == null) { done.add(id); if (x != null) msg.add("✗ Sprachbefehl: $x"); continue }
                     if (voiceKnown(c, o.id)) { done.add(id); continue }
                     // Konto oder Kurs fehlt → Datei bleibt offen, nächste Minute neuer Versuch
                     if (acc(c) == null) { err = "Erst ein Demo-Konto anlegen"; continue }
@@ -302,7 +309,7 @@ object Demo {
                     // Unter 3:1 → erst fragen, dann eintragen (schon beendete Trades werden nur markiert)
                     val pl = VoiceTrade.plan(o, x as Double, mgFull(c) ?: 3.0)
                     if (o.exit == null && !pl.ok && DemoEngine.check(o.long, pl.entry, o.lev ?: 1.0, pl.entry, o.sl, pl.tp) == null) {
-                        voiceOpen = true; err = "Antwort offen: ${o.coin} unter 3:1"; voiceAsk(c, id, o, x, pl, say); continue
+                        voiceOpen = true; err = "Antwort offen: ${o.coin} unter 3:1"; voiceAskTrade(c, id, o, x, pl, say); continue
                     }
                     val e = voicePlace(c, o, x)
                     done.add(id)
@@ -315,6 +322,8 @@ object Demo {
                 if (st != null) ed.putString("voiceMsg", "$time · $st") else if (voiceStatus(c).let { it.isEmpty() || "✗ Drive" in it || "✗ Kein Kurs" in it || "✗ Erst" in it || "✗ Antwort" in it }) ed.putString("voiceMsg", "$time · ✓ verbunden")
                 ed.apply()
                 msg.forEach(say)
+                // Befehle erst, wenn keine Rückfrage zu einem neuen Trade offen ist (er könnte gemeint sein)
+                if (cmds.isNotEmpty() && acc(c) != null && !voiceOpen) { voiceBusy = true; voiceCmds(c, cmds.sortedBy { it.second.t }, say) }
                 if (msg.any { it.startsWith("✓") }) { onChange?.invoke(); sync(c) { l -> l.forEach(say) } }
             }
         }
@@ -326,34 +335,121 @@ object Demo {
     /** Abgelehnte Trades; liegt bei den Trading-Einstellungen, damit andere Geräte nicht nochmal fragen. */
     private fun voiceNo(c: Context) = (ts(c).getString("voiceNo", "") ?: "").split(',').filter { it.isNotEmpty() }
 
-    private fun voiceAsk(c: Context, file: String, o: VoiceTrade.Order, px: Double, pl: VoiceTrade.Plan, say: (String) -> Unit) {
-        voiceDlg?.let { (a, d) -> if (d.isShowing && !a.isDestroyed) return }
+    private fun voiceStamp(c: Context, file: String?, text: String) {
+        val ed = sp(c).edit().putString("voiceMsg", java.text.SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY).format(java.util.Date()) + " · " + text)
+        if (file != null) ed.putString("voiceSeen", ((sp(c).getString("voiceSeen", "") ?: "").split(',').filter { it.isNotEmpty() } + file).takeLast(500).joinToString(","))
+        ed.apply()
+    }
+    /** Auf allen Geräten als erledigt merken (Trade abgelehnt oder Befehl ausgeführt). */
+    private fun voiceSettled(c: Context, id: Long) { ts(c).edit().putString("voiceNo", (voiceNo(c) + id.toString()).takeLast(100).joinToString(",")).apply() }
+
+    private fun voiceAskTrade(c: Context, file: String, o: VoiceTrade.Order, px: Double, pl: VoiceTrade.Plan, say: (String) -> Unit) {
         val crv = String.format(Locale.GERMANY, "1:%.1f", pl.crv); val dir = if (o.long) "Long" else "Short"
+        voiceAsk(c, file, o.id, "${o.coin}-$dir unter 3:1 ($crv)", "Demo-$dir ${o.coin}\nEinstieg ${Ui.price(pl.entry)} · Stop ${Ui.price(o.sl)} · Ziel ${Ui.price(pl.tp)}\n\nCRV nur $crv. " +
+            "Für 3:1 müsste das Ziel bei ${Ui.price(pl.tp3)} liegen.\n\nDer Trade ist noch nicht eingetragen.", "Nicht eintragen", "Trotzdem eintragen", "${o.coin} nicht eingetragen (unter 3:1)", say) {
+            val e = if (voiceKnown(c, o.id)) null else voicePlace(c, o, px)
+            if (e == null) "✓ Demo-$dir ${o.coin} eingetragen" else "✗ ${o.coin}: $e"
+        }
+    }
+
+    /** Rückfrage bei Regelbruch; ist DayOS nicht offen, kommt eine Meldung und die Frage beim nächsten Öffnen. */
+    private fun voiceAsk(c: Context, file: String, id: Long, head: String, text: String, no: String, yes: String, noMsg: String, say: (String) -> Unit, act: () -> String) {
+        voiceDlg?.let { (a, d) -> if (d.isShowing && !a.isDestroyed) return }
         val a = App.resumed
         if (a == null || a is ScreensaverActivity) {
-            if (voiceNoted.add(o.id)) Updater.notify(c, "⚠ ${o.coin}-$dir unter 3:1 ($crv)", "Noch nicht eingetragen – tippen zum Entscheiden", false, 43)
+            if (voiceNoted.add(id)) Updater.notify(c, "⚠ $head", "Tippen zum Entscheiden", false, 43)
             return
         }
-        fun finish(text: String) {
-            val seen = (sp(c).getString("voiceSeen", "") ?: "").split(',').filter { it.isNotEmpty() }
-            sp(c).edit().putString("voiceSeen", (seen + file).takeLast(500).joinToString(","))
-                .putString("voiceMsg", java.text.SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY).format(java.util.Date()) + " · " + text).apply()
-            voiceAt = 0L; say(text)
-        }
-        val d = AlertDialog.Builder(a, R.style.DayDialog).setTitle("⚠ Unter deiner 3:1-Regel").setCancelable(false)
-            .setMessage("Demo-$dir ${o.coin}\nEinstieg ${Ui.price(pl.entry)} · Stop ${Ui.price(o.sl)} · Ziel ${Ui.price(pl.tp)}\n\nCRV nur $crv. " +
-                "Für 3:1 müsste das Ziel bei ${Ui.price(pl.tp3)} liegen.\n\nDer Trade ist noch nicht eingetragen.")
-            .setPositiveButton("Nicht eintragen") { _, _ ->
-                ts(c).edit().putString("voiceNo", (voiceNo(c) + o.id.toString()).takeLast(50).joinToString(",")).apply()
-                finish("${o.coin} nicht eingetragen (unter 3:1)")
-            }
-            .setNegativeButton("Trotzdem eintragen") { _, _ ->
-                val e = if (voiceKnown(c, o.id)) null else voicePlace(c, o, px)
-                finish(if (e == null) "✓ Demo-$dir ${o.coin} eingetragen" else "✗ ${o.coin}: $e")
-                onChange?.invoke(); sync(c) { l -> l.forEach(say) }
-            }.create()
+        fun finish(t: String) { voiceStamp(c, file, t); voiceAt = 0L; say(t) }
+        val d = AlertDialog.Builder(a, R.style.DayDialog).setTitle("⚠ Unter deiner 3:1-Regel").setCancelable(false).setMessage(text)
+            .setPositiveButton(no) { _, _ -> voiceSettled(c, id); finish(noMsg) }
+            .setNegativeButton(yes) { _, _ -> finish(act()); onChange?.invoke(); sync(c) { l -> l.forEach(say) } }.create()
         voiceDlg = a to d
         d.show()
+    }
+
+    // ---------- Befehle: schließen, Stop/Ziel/Limit ändern ----------
+
+    private fun voiceCmds(c: Context, l: List<Pair<String, VoiceTrade.Cmd>>, say: (String) -> Unit) {
+        val head = l.firstOrNull()
+        if (head == null) { voiceBusy = false; onChange?.invoke(); sync(c) { m -> m.forEach(say) }; return }
+        val (file, k) = head
+        fun next() = voiceCmds(c, l.drop(1), say)
+        fun end(t: String) { voiceStamp(c, file, t); say(t); next() }
+        if (k.id.toString() in voiceNo(c)) { sp(c).edit().putString("voiceSeen", (sp(c).getString("voiceSeen", "") ?: "") + ",$file").apply(); next(); return }
+        val a = acc(c) ?: run { voiceBusy = false; return }
+        val ps = try { VoiceTrade.pick(k, a.pos) } catch (e: VoiceTrade.Bad) { end("✗ ${e.message}"); return }
+        val jobs = ps.map { listOf(it.id, it.ex, it.coin, max(it.since, it.checked)) }
+        io.execute {
+            // Erst bis zur Ansage nachrechnen (Stop oder Ziel könnten vorher erreicht sein), dann zum Kurs von da ausführen
+            val res = jobs.map { j -> val ex = j[1] as String; val coin = j[2] as String; val from = j[3] as Long
+                Triple(j[0] as Long, try { priceAt(ex, coin, k.t) } catch (e: Exception) { null },
+                    if (from >= k.t) emptyList() else try { bars(ex, coin, from).filter { it.c.t + it.dur <= k.t } } catch (e: Exception) { null }) }
+            main.post {
+                val b = acc(c)
+                if (b == null || res.any { it.second == null || it.third == null }) {
+                    voiceStamp(c, null, "✗ Kein Kurs für ${k.coin ?: "alle Coins"} – neuer Versuch"); voiceBusy = false; return@post
+                }
+                val out = ArrayList<String>()
+                for ((id, px, br) in res) {
+                    val p = b.pos.firstOrNull { it.id == id } ?: continue
+                    val was = p.open
+                    val d = DemoEngine.run(b, p, br!!)
+                    if (!was && p.open) Journal.update(c, id) { it.t = p.filledAt; it.filled = true }
+                    if (d != null) { save(c, b); book(c, d); out.add("${p.coin} war schon raus: ${text(d)}"); continue }
+                    if (!k.close) {
+                        val E = k.limit ?: p.entry; val S = if (k.be) p.entry else k.sl ?: p.sl; val T = k.tp ?: p.tp
+                        if (voiceCheck(p, k, E, S, T, px!!) == null && VoiceTrade.breaks(p, E, S, T)) {
+                            save(c, b); voiceOpen = true; voiceBusy = false
+                            voiceStamp(c, null, "✗ Antwort offen: ${p.coin} unter 3:1")
+                            val risk = if (!p.open || DemoEngine.worseSl(p.long, p.sl, S)) abs(E - S) else p.rDist
+                            val crv = String.format(Locale.GERMANY, "1:%.1f", abs(T - E) / risk)
+                            voiceAsk(c, file, k.id, "${p.coin}: Änderung unter 3:1 ($crv)", "${p.coin} ${if (p.long) "Long" else "Short"}\nEinstieg ${Ui.price(E)}\nStop ${Ui.price(p.sl)} → ${Ui.price(S)}\nZiel ${Ui.price(p.tp)} → ${Ui.price(T)}\n\n" +
+                                "CRV dann nur $crv. Noch ist nichts geändert.", "Nicht ändern", "Trotzdem ändern", "${p.coin} nicht geändert (unter 3:1)", say) {
+                                voiceSettled(c, k.id); voiceApply(c, id, k, px)
+                            }
+                            return@post
+                        }
+                    }
+                    save(c, b); out.add(voiceApply(c, id, k, px!!))
+                }
+                voiceSettled(c, k.id)
+                end(out.joinToString("\n").ifEmpty { "✗ Trade nicht mehr offen" })
+            }
+        }
+    }
+
+    private fun voiceCheck(p: DemoEngine.Pos, k: VoiceTrade.Cmd, E: Double, S: Double, T: Double, px: Double): String? = when {
+        k.limit != null && p.open -> "Einstieg ist schon ausgeführt"
+        k.be && !p.open -> "Limit wartet noch, Breakeven geht erst nach dem Einstieg"
+        k.limit != null && (if (p.long) E >= px else E <= px) -> "Limit muss " + (if (p.long) "unter" else "über") + " dem Kurs liegen"
+        else -> DemoEngine.check(p.long, E, p.lev, if (p.open) px else E, S, T)
+    }
+
+    /** Befehl auf eine Position anwenden; liefert die Meldung. */
+    private fun voiceApply(c: Context, id: Long, k: VoiceTrade.Cmd, px: Double): String {
+        val a = acc(c) ?: return "✗ Kein Demo-Konto"
+        val p = a.pos.firstOrNull { it.id == id } ?: return "✗ Trade nicht mehr offen"
+        if (k.close) {
+            if (!p.open) {
+                if (k.part != null) return "✗ ${p.coin}: Limit wartet noch, Teil schließen geht nicht"
+                a.pos.remove(p); save(c, a); Journal.update(c, id) { it.status = 3; it.tEnd = k.t; it.reason = "Limit gelöscht" }
+                return "✓ ${p.coin}: Limit gelöscht"
+            }
+            if (k.part != null) { DemoEngine.partial(a, p, px, k.part); save(c, a); return "✓ ${p.coin}: ${k.part} % geschlossen bei ${Ui.price(px)}" }
+            val d = DemoEngine.close(a, p, px, false, "Von Hand", max(k.t, p.filledAt)); save(c, a); book(c, d)
+            return "✓ ${text(d)}"
+        }
+        val E = k.limit ?: p.entry; val S = if (k.be) p.entry else k.sl ?: p.sl; val T = k.tp ?: p.tp
+        voiceCheck(p, k, E, S, T, px)?.let { return "✗ ${p.coin}: $it" }
+        val worse = p.open && DemoEngine.worseSl(p.long, p.sl, S); val bad = VoiceTrade.breaks(p, E, S, T)
+        p.entry = E; p.sl = S; p.tp = T
+        if (!p.open) { p.rDist = abs(E - S); p.risk = p.rDist / E * p.margin * p.lev; p.last = E }
+        if (p.ex != "CME") { p.since = max(k.t, p.since); p.fillT = -1L }      // neue Marken gelten ab der Ansage
+        save(c, a)
+        Journal.update(c, id) { it.entry = E; it.sl = S; it.tp = T; if (!p.open) it.risk = p.risk
+            if (worse) it.tags.add("SL verschoben"); if (bad) { it.tags.add("Regel gebrochen"); it.rulesOk = false } }
+        return "✓ ${p.coin}: " + listOfNotNull(k.limit?.let { "Limit ${Ui.price(it)}" }, if (k.be) "Stop auf Einstieg" else k.sl?.let { "Stop ${Ui.price(it)}" }, k.tp?.let { "Ziel ${Ui.price(it)}" }).joinToString(" · ")
     }
 
     /** Schon eingetragen (auch von einem anderen Gerät) oder im Journal gelöscht? */

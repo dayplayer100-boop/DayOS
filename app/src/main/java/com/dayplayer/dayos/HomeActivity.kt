@@ -935,14 +935,14 @@ class HomeActivity : Activity() {
 
     // ---------- Updates ----------
 
-    /** ⬆-Symbol oben: grau = aktuell, grün = neue Version, sonst Fortschritt. */
+    /** ⬆-Symbol oben: grün = aktuell, rot = neue Version, orange = läuft gerade, grau = noch nicht geprüft. */
     private val updWatch: () -> Unit = {
         val new = Updater.isNew(this); val st = Updater.state
         updChip?.apply {
-            text = when { st == Updater.S.LOAD -> "⬆ ${Updater.pct} %"; st == Updater.S.INSTALL -> "⬆ …"; new -> "⬆ Update"; else -> "⬆" }
-            val on = new || st == Updater.S.LOAD || st == Updater.S.INSTALL
-            setTextColor(if (on) Ui.BG else Ui.MUT)
-            background = Ui.bg(if (on) Ui.UP else Ui.BG, dpf(8f), if (on) Ui.UP else Ui.LINE)
+            text = when { st == Updater.S.LOAD -> "⬆ ${Updater.pct} %"; st == Updater.S.INSTALL -> "⬆ …"; new -> "⬆ Update"; Updater.latest > 0 -> "✓"; else -> "⬆" }
+            val col = when { st == Updater.S.LOAD || st == Updater.S.INSTALL -> Ui.ACC; new -> Ui.DN; Updater.latest > 0 -> Ui.UP; else -> null }
+            setTextColor(if (col != null) Ui.BG else Ui.MUT)
+            background = Ui.bg(col ?: Ui.BG, dpf(8f), col ?: Ui.LINE)
         }
     }
 

@@ -4,7 +4,7 @@ Eigener Startbildschirm für das K07-Tablet: Einzel-Chart, Demo-Trading (Spielge
 
 ## Updates
 - Jeder Push auf `main` baut die App bei GitHub (Actions) und veröffentlicht `DayOS.apk` + `version.txt` als Release.
-- In DayOS: ⬆ oben auf dem Startbildschirm (grün = neue Version). Der Text dort ist die Commit-Nachricht → verständlich und mit Stichpunkten schreiben.
+- In DayOS: ⬆ oben auf dem Startbildschirm (rot = neue Version, grün = aktuell). Der Text dort ist die Commit-Nachricht → verständlich und mit Stichpunkten schreiben.
 
 ## Einmalig nötig: zwei Secrets
 Repo → Settings → Secrets and variables → Actions → New repository secret

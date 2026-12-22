@@ -92,11 +92,18 @@ body:not(.noanim) #toast{animation:tIn .25s cubic-bezier(.2,1.4,.4,1)}@keyframes
 .rip{position:absolute;border-radius:50%;background:rgba(255,255,255,.35);transform:scale(0);animation:rip .5s ease-out;pointer-events:none}@keyframes rip{to{transform:scale(3.2);opacity:0}}
 body:not(.noanim) .w{transition:background .6s}
 @media (prefers-reduced-motion:reduce){body .view.act,body .odw,body .tile,body button{animation:none!important;transition:none!important}}
+
+/* ---- Paket B: App-Tabs, Fenster, Layouts, Web-/Fear&Greed-Ansicht ---- */
+#atabs{display:flex;gap:4px;align-items:center;flex:none;max-width:52vw;overflow-x:auto;scrollbar-width:none}#atabs::-webkit-scrollbar{display:none}
+#atabs .atab{position:relative;white-space:nowrap;padding-right:9px}#atabs .atab i{font-style:normal;display:none;margin-left:6px;opacity:.7;padding:0 2px;border-radius:4px}#atabs .atab:hover i{display:inline}#atabs .atab i:hover{opacity:1;background:rgba(0,0,0,.25)}
+#atabs .atab.dragO{outline:2px dashed var(--acc)}
+.wv{flex-direction:column}.wv .bar{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line)}.wv .bar input{flex:1}.wv iframe{flex:1;border:0;width:100%;background:#fff}
+#fngv{flex-direction:column;padding:16px;gap:14px;overflow:auto}#fngv .fg{display:flex;gap:16px;flex-wrap:wrap}#fngv .tile{cursor:default}#fngC{width:100%;height:320px;display:block}
 </style>
 </head>
 <body>
 <header>
- <span class="logo">◆ DayOS</span><button data-v="home" class="on">Start</button><button data-v="trade">Trading</button><button data-v="multi">Multi-Chart</button><button data-v="jour">Journal</button><button data-v="dev" title="Sync-Zentrale: Geräte, Aussehen je Gerät, alle Einstellungen, Journal, API-Schlüssel">📱 Geräte</button>
+ <span class="logo">◆ DayOS</span><span id="atabs"></span>
  <div id="tick" class="grow" title="Watchlist-Kurse · Klick = Chart · Rechtsklick = ausblenden"></div><button id="setB" title="Alle Einstellungen an einem Ort">⚙ Einstellungen</button><button id="edB" title="Bearbeiten-Modus: Kacheln und Bereiche direkt verschieben, Größe ziehen, ausblenden (Esc = fertig)">✎ Bearbeiten</button><button id="uiB" style="display:none" title="Oberfläche anpassen: ein/aus, verschieben, Farben, Größe, Import vom Handy">🎛 Oberfläche</button><span id="hubSt" class="m"></span><span class="m" id="st">offline</span>
  <input id="code" placeholder="Sync-Code" style="width:110px"><button id="conn">Verbinden</button><span class="clock" id="clk"></span>
 </header>
@@ -213,8 +220,8 @@ const label=k=>{const[e,c]=split(k);return e=="CME"?c+" · "+CME[c]:e=="Binance 
 const exLabel=k=>{const[e,c]=split(k);return e=="Binance Futures"&&TF[c]?"TradFi 24/7":SHORT[e]+(e=="CME"?" · ~10 Min verzögert":"")};
 const toast=t=>{const e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",3500)};
 setInterval(()=>$("clk").textContent=new Date().toLocaleTimeString("de-DE"),500);
-document.querySelectorAll("header [data-v]").forEach(b=>b.onclick=()=>show(b.dataset.v));
-function show(v){if(typeof edBar=="function")setTimeout(edBar,0);if(v=="dev")setTimeout(()=>studio(),0);document.querySelectorAll(".view").forEach(e=>e.classList.toggle("act",e.id==v));document.querySelectorAll("header [data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
+
+function show(v){if(!$(v)){const t=(S.atabs||[]).find(t=>t.v==v);if(t)atView(t);if(!$(v))v="home"}if(S.av!=v){S.av=v;save()}if(v=="fngv")fngView();const wv=$(v);if(wv&&wv.classList.contains("wv")){const f=wv.querySelector("iframe");if(f&&!f.src)f.src=f.dataset.src}if(typeof edBar=="function")setTimeout(edBar,0);if(v=="dev")setTimeout(()=>studio(),0);document.querySelectorAll(".view").forEach(e=>e.classList.toggle("act",e.id==v));document.querySelectorAll("header [data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
  if(v=="multi")multi();else stopMulti();if(v=="home"){setTimeout(()=>{homeChart();clockTick()},0)}else if(typeof homeStop=="function")homeStop();if(v=="jour")journal();if(v=="trade")requestAnimationFrame(fit)}
 
 // ---------- Daten: alle Börsen (im PC-Programm ohne CORS-Sperre) ----------
@@ -287,6 +294,67 @@ function setGo(a){if(a=="ui"){$("uied").classList.add("open");uiEd()}else if(a==
 $("hSet").addEventListener("click",e=>{const b=e.target.closest("[data-set]");if(b)setGo(b.dataset.set)});
 $("setB").onclick=()=>setOUi(true);
 document.querySelector(".logo").onclick=()=>show("home");
+// ---------- DayOS-Tabs: jede Ansicht als Tab, ↗ = eigenes Fenster (anderer Monitor), 💾 Layouts mit allen Fenstern ----------
+const AVN={home:"🏠 Start",trade:"📈 Trading",multi:"▦ Multi-Chart",jour:"📓 Journal",dev:"📱 Geräte",fngv:"😨 Fear & Greed"};
+const AT0=()=>["home","trade","multi","jour","dev"].map(v=>({id:v,v})),HEATURL="https://www.coinglass.com/pro/futures/LiquidationHeatMap";
+const atName=t=>t.n||AVN[t.v]||t.v;
+{const q=new URLSearchParams(location.search),hand=W&&localStorage["dayosHand"+W];
+ if(hand){try{const h=JSON.parse(hand);if(Array.isArray(h.tabs)&&h.tabs.length){S.atabs=h.tabs;S.av=h.av||h.tabs[0].v}}catch(e){}localStorage.removeItem("dayosHand"+W)}
+ if(!Array.isArray(S.atabs)||!S.atabs.length)S.atabs=AT0()}
+function atView(t){if($(t.v))return;const d=document.createElement("div");d.className="view";d.id=t.v;
+ if(t.v=="fngv")d.innerHTML=`<div class="fg"><div class="tile" style="flex:none;min-width:300px;text-align:center"><h3>Fear &amp; Greed (Krypto)</h3><svg id="fngG" viewBox="0 0 220 130" width="280"></svg><div id="fngT" class="big"></div><div id="fngS"></div></div>
+  <div class="tile" style="flex:1;min-width:260px"><h3>Verlauf</h3><div id="fngH"></div></div></div><div class="tile" style="cursor:default"><h3>Letzte 365 Tage <span class="m" style="float:right">Quelle: alternative.me</span></h3><canvas id="fngC"></canvas></div>`;
+ else if(t.url){d.classList.add("wv");d.innerHTML=`<div class="bar"><b>${esc(atName(t))}</b><input value="${esc(t.url)}" data-wurl="${t.id}"><button data-wrl title="Neu laden">⟳</button><a href="${esc(t.url)}" target="_blank" rel="noopener"><button title="Im Browser öffnen (falls die Seite das Einbetten verbietet)">↗ Extern</button></a></div>
+  <iframe data-src="${esc(t.url)}" sandbox="allow-scripts allow-same-origin allow-popups allow-forms allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>`}
+ else return;document.body.insertBefore(d,$("edBar"))}
+function atUi(){const cur=S.av;S.atabs.forEach(atView);
+ $("atabs").innerHTML=S.atabs.map((t,i)=>`<button class="atab${t.v==cur?" on":""}" data-v="${t.v}" data-at="${i}" draggable="true" title="Klick = öffnen · ziehen = verschieben · ↗ = eigenes Fenster · × = schließen">${esc(atName(t))}<i data-atw="${i}" title="In eigenem Fenster öffnen (z. B. anderer Monitor)">↗</i>${S.atabs.length>1?`<i data-atx="${i}" title="Tab schließen">×</i>`:""}</button>`).join("")+
+ `<button id="atAdd" title="Tab hinzufügen: Chart, Heatmap, Fear & Greed, Webseite …">＋</button>`+(W?"":`<button id="atLay" title="Layouts: Tabs und Fenster (auch auf mehreren Monitoren) speichern und laden">💾</button>`)}
+function atAdd(v,url,n){let t;if(v=="heat")t={id:"h"+Date.now(),v:"wv_h"+Date.now(),n:"🔥 Liq-Heatmap",url:HEATURL};else if(v=="web")t={id:"w"+Date.now(),v:"wv_w"+Date.now(),n:n||"🌐 "+url.replace(/^https?:\/\/(www\.)?/,"").split("/")[0],url};
+ else{const ex=S.atabs.find(x=>x.v==v);if(ex){show(v);return}t={id:v,v}}S.atabs.push(t);save();atUi();show(t.v)}
+function winOpen(tabs,av,geo){const n=(+localStorage.dayosWinN||1)%8+1;localStorage.dayosWinN=n;localStorage["dayosHand"+n]=JSON.stringify({tabs,av});
+ const f=geo?`left=${Math.round(geo.x)},top=${Math.round(geo.y)},width=${Math.round(geo.w)},height=${Math.round(geo.h)}`:"width=1400,height=880";return window.open(location.pathname+"?w="+n,"dayosw"+n,f)}
+let atDown=null;$("atabs").addEventListener("mousedown",e=>{atDown=e.target;if(e.target.dataset.atx!=null||e.target.dataset.atw!=null)e.preventDefault()});
+$("atabs").addEventListener("click",e=>{const t=atDown&&atDown.isConnected&&(atDown.dataset.atx!=null||atDown.dataset.atw!=null)&&atDown.closest(".atab")==e.target.closest(".atab")?atDown:e.target;atDown=null;if(t.id=="atAdd"){const r=t.getBoundingClientRect();menu(r.left,r.bottom+4,[["Tab hinzufügen"],["🏠 Start",()=>atAdd("home")],["📈 Trading",()=>atAdd("trade")],["▦ Multi-Chart",()=>atAdd("multi")],["📓 Journal & Statistik",()=>atAdd("jour")],["📱 Geräte",()=>atAdd("dev")],["😨 Fear & Greed",()=>atAdd("fngv")],["🔥 Liq-Heatmap (CoinGlass)",()=>atAdd("heat")],
+  ["🌐 Webseite …",()=>ask("Adresse der Webseite (https://…)","https://",v=>{v=v.trim();if(!/^https:\/\/[^\s]+\.[^\s]+/.test(v)){toast("✗ Bitte eine https-Adresse");return}atAdd("web",v)})]]);return}
+ if(t.id=="atLay"){layMenu(t);return}
+ if(t.dataset.atx!=null){const i=+t.dataset.atx,[x]=S.atabs.splice(i,1);save();const el=$(x.v);if(el&&!S.atabs.some(o=>o.v==x.v)&&el.classList.contains("wv"))el.remove();atUi();if(S.av==x.v)show(S.atabs[Math.max(0,i-1)].v);e.stopPropagation();return}
+ if(t.dataset.atw!=null){const tb=S.atabs[+t.dataset.atw];winOpen([tb],tb.v);e.stopPropagation();return}
+ const b=t.closest("[data-v]");if(b)show(b.dataset.v)});
+let atDrag=-1;$("atabs").addEventListener("dragstart",e=>{const b=e.target.closest("[data-at]");atDrag=b?+b.dataset.at:-1});$("atabs").addEventListener("dragover",e=>{e.preventDefault()});
+$("atabs").addEventListener("drop",e=>{const b=e.target.closest("[data-at]");if(!b||atDrag<0)return;const j=+b.dataset.at,[m]=S.atabs.splice(atDrag,1);S.atabs.splice(j,0,m);atDrag=-1;save();atUi()});
+document.addEventListener("change",e=>{const id=e.target.dataset&&e.target.dataset.wurl;if(!id)return;const v=e.target.value.trim();if(!/^https:\/\//.test(v)){toast("✗ Bitte eine https-Adresse");return}const t=S.atabs.find(x=>x.id==id);if(!t)return;t.url=v;save();const f=$(t.v).querySelector("iframe");f.dataset.src=v;f.src=v});
+document.addEventListener("click",e=>{if(e.target.dataset&&e.target.dataset.wrl!=null){const f=e.target.closest(".wv").querySelector("iframe");f.src=f.dataset.src}});
+// Fenster melden ihre Lage (für Layouts); Hauptfenster sammelt
+if(W){const g=()=>{try{localStorage["dayosWinG"+W]=JSON.stringify({x:screenX,y:screenY,w:outerWidth,h:outerHeight,ts:Date.now()})}catch(e){}};g();setInterval(g,2e3);addEventListener("beforeunload",()=>localStorage.removeItem("dayosWinG"+W))}
+const ALAYS=()=>JSON.parse(localStorage.dayosLays2||"{}");
+function layCap(){const now=Date.now(),wins=[];for(let n=1;n<=8;n++){let g=null;try{g=JSON.parse(localStorage["dayosWinG"+n]||"null")}catch(e){}if(!g||now-g.ts>7e3)continue;
+  let o={};try{o=JSON.parse(localStorage["dayosWeb_w"+n]||"{}")}catch(e){}if(o.atabs&&o.atabs.length)wins.push({x:g.x,y:g.y,w:g.w,h:g.h,tabs:o.atabs,av:o.av})}
+ return{tabs:S.atabs,av:S.av,wins,t:Date.now()}}
+function layLoad(n){const L=ALAYS()[n];if(!L)return;S.atabs=L.tabs.map(t=>({...t}));save();atUi();show(L.av||S.atabs[0].v);(L.wins||[]).forEach((w,i)=>setTimeout(()=>{if(!winOpen(w.tabs,w.av,w))toast("✗ Fenster blockiert – Pop-ups für DayOS erlauben")},i*250));toast(`✓ Layout „${n}“ geladen`+(L.wins.length?` · ${L.wins.length} Fenster`:""))}
+function layMenu(btn){const L=ALAYS(),ks=Object.keys(L),r=btn.getBoundingClientRect();
+ menu(r.left,r.bottom+4,[["Layouts (Tabs + offene Fenster)"],...ks.map(k=>[`▶ ${esc(k)} <small class="m">${L[k].tabs.length} Tabs · ${(L[k].wins||[]).length} Fenster</small>`,()=>layLoad(k)]),
+  ["💾 Aktuelles Layout speichern …",()=>ask("Name des Layouts (z. B. 3 Monitore)","",v=>{v=v.trim().slice(0,40);if(!v)return;const o=ALAYS(),c=layCap();o[v]=c;localStorage.dayosLays2=JSON.stringify(o);S.layAuto=v;save();toast(`✓ „${v}“ gespeichert: ${c.tabs.length} Tabs, ${c.wins.length} weitere Fenster`)})],
+  ...(ks.length?[["🗑 Layout löschen …",()=>ask("Welches Layout löschen? ("+ks.join(", ")+")","",v=>{const o=ALAYS();if(!o[v.trim()]){toast("✗ Nicht gefunden");return}delete o[v.trim()];localStorage.dayosLays2=JSON.stringify(o);toast("✓ Gelöscht")})]]:[]),
+  [`${S.layStart?"☑":"☐"} Beim Start das zuletzt gespeicherte Layout öffnen`,()=>{S.layStart=!S.layStart;save();toast(S.layStart?"✓ Startet mit „"+(S.layAuto||"–")+"“":"Start ohne Layout")}]])}
+/** Fear & Greed: Tacho, Verlauf und ein Jahr als Kurve (alternative.me). */
+let FNG=null,FNGt=0;
+async function fngView(){if(!$("fngG"))return;if(!FNG||Date.now()-FNGt>6e5){try{FNG=(await J("https://api.alternative.me/fng/?limit=365")).data.map(d=>({v:+d.value,txt:d.value_classification,t:+d.timestamp*1e3}));FNGt=Date.now()}catch(e){$("fngT").textContent="–";$("fngS").textContent="Daten nicht erreichbar";return}}
+ const f=FNG,v=f[0].v,col=x=>x<25?"#EF4444":x<45?"#F7931A":x<56?"#FFD54F":x<75?"#8BC34A":"#22C55E",DE_={"Extreme Fear":"Extreme Angst","Fear":"Angst","Neutral":"Neutral","Greed":"Gier","Extreme Greed":"Extreme Gier"};
+ const arc=(a0,a1,c)=>{const P=a=>[110+90*Math.cos(Math.PI*(1-a/100)),115-90*Math.sin(Math.PI*(1-a/100))],[x0,y0]=P(a0),[x1,y1]=P(a1);return`<path d="M${x0} ${y0} A90 90 0 0 1 ${x1} ${y1}" stroke="${c}" stroke-width="16" fill="none"/>`};
+ $("fngG").innerHTML=arc(0,25,"#EF4444")+arc(25,45,"#F7931A")+arc(45,56,"#FFD54F")+arc(56,75,"#8BC34A")+arc(75,100,"#22C55E")+`<g id="fngN" style="transform-origin:110px 115px;transform:rotate(-90deg);transition:transform 1.2s cubic-bezier(.2,1.3,.4,1)"><line x1="110" y1="115" x2="110" y2="38" stroke="#E8EEF4" stroke-width="4" stroke-linecap="round"/></g><circle cx="110" cy="115" r="7" fill="#E8EEF4"/>`;
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{const n=$("fngN");if(n)n.style.transform=`rotate(${-90+v*1.8}deg)`}));
+ $("fngT").innerHTML=`<span style="color:${col(v)}">${v}</span>`;$("fngS").textContent=DE_[f[0].txt]||f[0].txt;
+ const row=(l,i)=>f[i]?`<div class="row"><span>${l}</span><b style="color:${col(f[i].v)}">${f[i].v} · ${DE_[f[i].txt]||f[i].txt}</b></div>`:"";
+ const avg=n=>Math.round(f.slice(0,n).reduce((a,b)=>a+b.v,0)/Math.min(n,f.length));
+ $("fngH").innerHTML=row("Gestern",1)+row("Vor 1 Woche",7)+row("Vor 1 Monat",30)+row("Vor 3 Monaten",90)+`<div class="row"><span>Ø 30 Tage / 365 Tage</span><b>${avg(30)} / ${avg(365)}</b></div><div class="row"><span>Hoch / Tief (1 Jahr)</span><b>${Math.max(...f.map(x=>x.v))} / ${Math.min(...f.map(x=>x.v))}</b></div>`;
+ const c=$("fngC"),dpr=devicePixelRatio||1,Wd=c.clientWidth,H=c.clientHeight;c.width=Wd*dpr;c.height=H*dpr;const x=c.getContext("2d");x.scale(dpr,dpr);const a=f.slice().reverse(),n=a.length,X=i=>8+i/(n-1)*(Wd-40),Y=v_=>H-18-(v_/100)*(H-30);
+ [[0,25,"#EF4444"],[25,45,"#F7931A"],[45,56,"#FFD54F"],[56,75,"#8BC34A"],[75,100,"#22C55E"]].forEach(([a0,a1,cc])=>{x.fillStyle=cc+"14";x.fillRect(8,Y(a1),Wd-40,Y(a0)-Y(a1))});
+ x.font="11px Roboto,sans-serif";x.fillStyle="#7F8C9B";[25,50,75].forEach(l=>x.fillText(l,Wd-28,Y(l)+4));
+ for(let i=1;i<n;i++){x.strokeStyle=col(a[i].v);x.lineWidth=2;x.beginPath();x.moveTo(X(i-1),Y(a[i-1].v));x.lineTo(X(i),Y(a[i].v));x.stroke()}
+ [0,Math.floor(n/2),n-1].forEach(i=>{x.fillStyle="#7F8C9B";x.fillText(new Date(a[i].t).toLocaleDateString("de-DE",{month:"short",year:"2-digit"}),Math.min(X(i),Wd-80),H-3)})}
+setTimeout(()=>{atUi();if(!W&&S.layStart&&S.layAuto&&ALAYS()[S.layAuto]&&!sessionStorage.dayosLayDone){sessionStorage.dayosLayDone=1;layLoad(S.layAuto)}else show(S.av&&S.atabs.some(t=>t.v==S.av)?S.av:S.atabs[0].v)},60);
+
 /** Einstellungen als Fenster über der aktuellen Ansicht (kein Sprung zur Startseite). */
 function setOUi(open){const o=$("setO");if(open)o.classList.add("open");if(!o.classList.contains("open"))return;S.tickHide=S.tickHide||[];
  o.innerHTML=`<div class="sw"><div style="display:flex;justify-content:space-between;align-items:center"><b>⚙ Einstellungen</b><span data-sox style="cursor:pointer">✕</span></div>
@@ -1489,7 +1557,7 @@ function tabsUi(){tabSync();$("tabs").innerHTML=S.tabs.map((t,i)=>`<span class="
 function tabGo(i){if(i<0||i>=S.tabs.length)return;tabSync();S.tabI=i;const t=S.tabs[i];S.key=t.key;S.tf=t.tf;if(t.ind)S.ind={...t.ind};save();mark();tabsUi();if(ch){ch.remove();ch=null}load();wl()}
 function tabAdd(){tabSync();S.tabs.push({key:S.key,tf:S.tf,ind:{...S.ind}});tabGo(S.tabs.length-1)}
 function tabDel(i){if(S.tabs.length<2)return;S.tabs.splice(i,1);S.tabI=Math.min(S.tabI>i?S.tabI-1:S.tabI==i?Math.max(0,i-1):S.tabI,S.tabs.length-1);const t=S.tabs[S.tabI];S.key=t.key;S.tf=t.tf;if(t.ind)S.ind={...t.ind};save();mark();tabsUi();if(ch){ch.remove();ch=null}load();wl()}
-const winNew=()=>{const n=(+localStorage.dayosWinN||1)%8+1;localStorage.dayosWinN=n;window.open(location.pathname+"?w="+n,"_blank")};
+const winNew=()=>winOpen([{id:"trade",v:"trade"}],"trade");
 let tDrag=-1;
 $("tabs").addEventListener("click",e=>{const x=e.target.closest("[data-x]");if(x){tabDel(+x.dataset.x);return}const t=e.target.closest("[data-t]");if(t)tabGo(+t.dataset.t);
  if(e.target.id=="tabAdd")tabAdd();if(e.target.id=="winNew")winNew()});

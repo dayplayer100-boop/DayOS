@@ -109,9 +109,14 @@ function create() {
 
 // Für jedes Fenster (Hauptfenster + weitere DayOS-Fenster): Links extern öffnen, F11 Vollbild, F5 neu laden
 app.on('web-contents-created', (_, wc) => {
-  wc.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('file:')) return { action: 'allow', overrideBrowserWindowOptions: { width: 1440, height: 900, backgroundColor: '#000000', autoHideMenuBar: true, title: 'DayOS',
-      webPreferences: { contextIsolation: true, sandbox: true } } }
+  wc.setWindowOpenHandler(({ url, features }) => {
+    if (url.startsWith('file:')) {
+      // Lage aus dem Layout (left/top/width/height) übernehmen → Fenster öffnet auf dem gespeicherten Monitor
+      const f = {}; String(features || '').split(',').forEach(kv => { const [k, v] = kv.split('='); if (k && v && /^-?\d+$/.test(v.trim())) f[k.trim()] = +v.trim() })
+      const o = { width: f.width || 1440, height: f.height || 900, backgroundColor: '#000000', autoHideMenuBar: true, title: 'DayOS', webPreferences: { contextIsolation: true, sandbox: true } }
+      if (f.left != null && f.top != null) { o.x = f.left; o.y = f.top }
+      return { action: 'allow', overrideBrowserWindowOptions: o }
+    }
     if (/^https?:/.test(url)) shell.openExternal(url)
     return { action: 'deny' }
   })
@@ -129,11 +134,22 @@ else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } })
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null)                                         // kein Menü: Alt bleibt frei für den Magnet im Chart
-    // Börsen ohne CORS-Freigabe (OKX, Bybit, BingX, Kraken, Yahoo/CME) im Programm trotzdem lesbar machen – nur diese Hosts, nur lesen
-    session.defaultSession.webRequest.onHeadersReceived({ urls: ['https://www.okx.com/*', 'https://api.bybit.com/*', 'https://open-api.bingx.com/*', 'https://api.kraken.com/*', 'https://query1.finance.yahoo.com/*', 'https://api-pub.bitfinex.com/*', 'https://api.coinbase.com/*', 'https://api.coingecko.com/*'] }, (d, cb) => {
+    // Ein einziger Header-Filter (Electron nutzt nur den zuletzt gesetzten):
+    // 1) Börsen ohne CORS-Freigabe (OKX, Bybit, BingX, Kraken, Yahoo/CME …) lesbar machen – nur diese Hosts, nur lesen
+    // 2) Web-Tabs (z. B. CoinGlass-Heatmap): Einbetten erlauben – nur eingebettete Seiten (subFrame), nie das Hauptfenster
+    const CORS = ['www.okx.com', 'api.bybit.com', 'open-api.bingx.com', 'api.kraken.com', 'query1.finance.yahoo.com', 'api-pub.bitfinex.com', 'api.coinbase.com', 'api.coingecko.com']
+    session.defaultSession.webRequest.onHeadersReceived({ urls: ['https://*/*'] }, (d, cb) => {
+      let host = ''; try { host = new URL(d.url).hostname } catch {}
+      const cors = CORS.includes(host), frame = d.resourceType === 'subFrame'
+      if (!cors && !frame) return cb({})
       const h = d.responseHeaders || {}
-      for (const k of Object.keys(h)) if (k.toLowerCase().startsWith('access-control-allow-')) delete h[k]
-      h['Access-Control-Allow-Origin'] = ['*']
+      for (const k of Object.keys(h)) {
+        const l = k.toLowerCase()
+        if (cors && l.startsWith('access-control-allow-')) delete h[k]
+        else if (frame && l === 'x-frame-options') delete h[k]
+        else if (frame && l === 'content-security-policy') h[k] = h[k].map(v => v.replace(/frame-ancestors[^;]*;?/gi, ''))
+      }
+      if (cors) h['Access-Control-Allow-Origin'] = ['*']
       cb({ responseHeaders: h })
     })
     // PC-Hub: Sync-Zentrale für Handy/Tablet im WLAN + gebündelte Live-Marktdaten (Port 8787)

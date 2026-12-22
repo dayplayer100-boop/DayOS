@@ -69,12 +69,35 @@ body.edit #home>[data-hk]{outline:1px dashed var(--acc);cursor:grab}.edx.edb{pos
 #jour{flex-direction:column;overflow:auto;padding:14px;gap:12px}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:13px}td,th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right}td:nth-child(-n+3),th:nth-child(-n+3){text-align:left}th{color:var(--mut);font-weight:600}
 .stats{display:flex;gap:12px;flex-wrap:wrap}.stats .tile{cursor:default;min-width:150px;flex:none}
+
+/* ---- Paket A: Ticker, Einstellungen-Fenster, Einklappen, Tooltips, Animationen ---- */
+.logo{cursor:pointer}#tick{display:flex;gap:14px;overflow:hidden;white-space:nowrap;mask-image:linear-gradient(90deg,transparent,#000 12px,#000 calc(100% - 24px),transparent);min-width:40px}
+#tick .tk{cursor:pointer;font-variant-numeric:tabular-nums;font-size:13px;padding:2px 6px;border-radius:6px;transition:background .6s}#tick .tk b{margin-right:4px}#tick .tk:hover{background:#16202b}
+.flU{background:rgba(0,230,118,.22)!important;transition:none!important}.flD{background:rgba(255,23,68,.22)!important;transition:none!important}
+#setO{display:none;position:fixed;inset:0;z-index:75;background:rgba(0,0,0,.35);backdrop-filter:blur(6px);align-items:center;justify-content:center}#setO.open{display:flex}
+#setO .sw{background:rgba(15,20,27,.88);border:1px solid #2a3644;border-radius:16px;width:440px;max-width:94vw;max-height:86vh;overflow:auto;padding:16px;box-shadow:0 20px 60px #000}
+#setO .sets button{display:block;width:100%;text-align:left;margin:4px 0}#setO h4{margin:12px 0 4px;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+#setO label{display:flex;justify-content:space-between;align-items:center;padding:3px 0}.tkl{display:flex;flex-wrap:wrap;gap:4px}.tkl label{border:1px solid var(--line);border-radius:8px;padding:2px 8px!important;gap:6px}
+body.wlC #wl,body.sideC #side{display:none}.cH{position:absolute;top:50%;z-index:20;width:16px;height:64px;padding:0;border-radius:8px;font-size:11px;opacity:.75;display:none}.cH:hover{opacity:1}
+body.wlC #wlH,body.sideC #sideH{display:block}#wlH{left:0}#sideH{right:0}#trade{position:relative}
+.pnl>h3{cursor:pointer;user-select:none}.pnl>h3::after{content:"▾";float:right;color:var(--mut);transition:transform .2s}.pnl.cl>h3::after{transform:rotate(-90deg)}.pnl.cl>:not(h3){display:none!important}.pnl.cl>h3{margin-bottom:0}
+.colB{padding:1px 6px;font-size:12px}
+#itip{position:fixed;z-index:90;max-width:320px;background:rgba(15,20,27,.97);border:1px solid #2a3644;border-radius:10px;padding:8px 10px;font-size:12.5px;pointer-events:none;box-shadow:0 10px 30px #000;display:none}#itip b{color:var(--acc)}
+body:not(.noanim) .view.act{animation:vIn .22s ease-out}@keyframes vIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+body:not(.noanim) button{transition:transform .08s,background .15s,border-color .15s,box-shadow .15s}body:not(.noanim) button:active{transform:scale(.94)}
+body:not(.noanim) button.on{box-shadow:0 0 12px rgba(247,147,26,.35)}
+body:not(.noanim) .tile{transition:transform .18s,box-shadow .18s,border-color .18s}body:not(.noanim):not(.edit) .tile:hover{transform:translateY(-3px);box-shadow:0 10px 28px rgba(0,0,0,.6),0 0 0 1px rgba(247,147,26,.25);border-color:#2a3644}
+body:not(.noanim) .popin,body:not(.noanim) #setO .sw,body:not(.noanim) #iset.open,body:not(.noanim) #otr.open{animation:pop .18s cubic-bezier(.2,1.4,.4,1)}@keyframes pop{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+body:not(.noanim) #toast{animation:tIn .25s cubic-bezier(.2,1.4,.4,1)}@keyframes tIn{from{opacity:0;transform:translate(-50%,14px)}to{opacity:1;transform:translate(-50%,0)}}
+.rip{position:absolute;border-radius:50%;background:rgba(255,255,255,.35);transform:scale(0);animation:rip .5s ease-out;pointer-events:none}@keyframes rip{to{transform:scale(3.2);opacity:0}}
+body:not(.noanim) .w{transition:background .6s}
+@media (prefers-reduced-motion:reduce){body .view.act,body .odw,body .tile,body button{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <header>
  <span class="logo">◆ DayOS</span><button data-v="home" class="on">Start</button><button data-v="trade">Trading</button><button data-v="multi">Multi-Chart</button><button data-v="jour">Journal</button><button data-v="dev" title="Sync-Zentrale: Geräte, Aussehen je Gerät, alle Einstellungen, Journal, API-Schlüssel">📱 Geräte</button>
- <span class="grow"></span><button id="setB" title="Alle Einstellungen an einem Ort">⚙ Einstellungen</button><button id="edB" title="Bearbeiten-Modus: Kacheln und Bereiche direkt verschieben, Größe ziehen, ausblenden (Esc = fertig)">✎ Bearbeiten</button><button id="uiB" style="display:none" title="Oberfläche anpassen: ein/aus, verschieben, Farben, Größe, Import vom Handy">🎛 Oberfläche</button><span id="hubSt" class="m"></span><span class="m" id="st">offline</span>
+ <div id="tick" class="grow" title="Watchlist-Kurse · Klick = Chart · Rechtsklick = ausblenden"></div><button id="setB" title="Alle Einstellungen an einem Ort">⚙ Einstellungen</button><button id="edB" title="Bearbeiten-Modus: Kacheln und Bereiche direkt verschieben, Größe ziehen, ausblenden (Esc = fertig)">✎ Bearbeiten</button><button id="uiB" style="display:none" title="Oberfläche anpassen: ein/aus, verschieben, Farben, Größe, Import vom Handy">🎛 Oberfläche</button><span id="hubSt" class="m"></span><span class="m" id="st">offline</span>
  <input id="code" placeholder="Sync-Code" style="width:110px"><button id="conn">Verbinden</button><span class="clock" id="clk"></span>
 </header>
 
@@ -101,6 +124,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
 </div>
 
 <div class="view" id="trade">
+ <button class="cH" id="wlH" title="Watchlist ausklappen">»</button><button class="cH" id="sideH" title="Demo-Konto/Order/Positionen ausklappen">«</button>
  <div id="wl"><div id="wlh"></div><div id="wlL"></div></div>
  <div id="mid">
   <div id="tabs"></div>
@@ -130,6 +154,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
   </div><div id="obk"><div class="oh"><b>Orderbuch</b> <span id="obSrc" class="m"></span></div><div id="obRows"></div></div></div>
  </div>
  <div id="side">
+  <div style="text-align:right;margin:-4px 0 6px"><button class="colB" data-col="side" title="Rechte Leiste einklappen (mehr Platz für den Chart)">» einklappen</button></div>
   <div class="pnl" data-p="acc"><h3>Demo-Konto</h3><div id="acc"></div></div>
   <div class="pnl" data-p="ord"><h3>Order</h3>
    <div class="seg"><button class="L on" id="tL">Long</button><button class="S" id="tS">Short</button></div>
@@ -164,7 +189,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font
   <div class="seg" style="margin-top:6px"><button id="aSave">Speichern</button><button id="aReset" class="S">Konto zurücksetzen</button></div>
  </div>
 </div>
-<div id="edBar"></div><div id="ipk"></div><div id="odlg"></div><div id="rtd"></div><div id="btd"></div><div id="ctx"></div><div id="toast"></div><div id="uied"></div>
+<div id="edBar"></div><div id="ipk"></div><div id="odlg"></div><div id="rtd"></div><div id="setO"></div><div id="itip"></div><div id="btd"></div><div id="ctx"></div><div id="toast"></div><div id="uied"></div>
 <div id="ask"><div class="pnl"><b id="askT"></b><textarea id="askI" rows="3"></textarea><div class="seg"><button id="askOk" class="on">OK</button><button id="askNo">Abbrechen</button></div></div></div>
 
 <script>
@@ -260,7 +285,43 @@ function setGo(a){if(a=="ui"){$("uied").classList.add("open");uiEd()}else if(a==
  else if(a=="upd"){const v=$("hVer");if(!HUB.ok){v.textContent=IS_PC?"✗ PC-Hub nicht erreichbar – DayOS neu starten.":"Im Browser immer die neueste Version (Seite neu laden).";return}
   v.textContent="Suche Updates …";fetch(`http://${HUBH}/api/app`,{method:"POST"}).then(r=>r.json()).then(o=>{v.textContent=o.error?"✗ "+o.error:"Programm: "+o.program+(o.ui?" · neue Oberfläche geladen":" · Oberfläche aktuell")}).catch(()=>v.textContent="✗ Prüfung fehlgeschlagen")}}
 $("hSet").addEventListener("click",e=>{const b=e.target.closest("[data-set]");if(b)setGo(b.dataset.set)});
-$("setB").onclick=()=>{show("home");const t=$("hSet");t.scrollIntoView({block:"nearest"});t.classList.add("flash");setTimeout(()=>t.classList.remove("flash"),1500)};
+$("setB").onclick=()=>setOUi(true);
+document.querySelector(".logo").onclick=()=>show("home");
+/** Einstellungen als Fenster über der aktuellen Ansicht (kein Sprung zur Startseite). */
+function setOUi(open){const o=$("setO");if(open)o.classList.add("open");if(!o.classList.contains("open"))return;S.tickHide=S.tickHide||[];
+ o.innerHTML=`<div class="sw"><div style="display:flex;justify-content:space-between;align-items:center"><b>⚙ Einstellungen</b><span data-sox style="cursor:pointer">✕</span></div>
+ <div class="sets">${$("hSet").querySelector(".sets").innerHTML}</div><div id="soVer" class="m"></div>
+ <h4>Oberfläche</h4><label>Animationen <input type="checkbox" data-so="anim" ${S.ui.anim!==false?"checked":""}></label>
+ <label>Kurs-Ticker oben (Watchlist) <input type="checkbox" data-so="tick" ${S.tickOn!==false?"checked":""}></label>
+ <div class="m">Im Ticker zeigen:</div><div class="tkl">${S.fav.map(k=>`<label><input type="checkbox" data-tk="${k}" ${S.tickHide.includes(k)?"":"checked"}> ${esc(label(k).split(" · ")[0])}</label>`).join("")||'<span class="m">Watchlist ist leer.</span>'}</div>
+ <h4>Trading-Ansicht</h4><label>Watchlist links <input type="checkbox" data-so="wl" ${S.col&&S.col.wl?"":"checked"}></label><label>Rechte Leiste (Demo-Konto, Order, Positionen) <input type="checkbox" data-so="side" ${S.col&&S.col.side?"":"checked"}></label></div>`}
+$("setO").addEventListener("click",e=>{const t=e.target;if(t.id=="setO"||t.dataset.sox!=null){$("setO").classList.remove("open");return}const b=t.closest("[data-set]");if(b){if(b.dataset.set=="upd"){setGo("upd");setTimeout(()=>{$("soVer")&&($("soVer").textContent=$("hVer").textContent)},50);return}$("setO").classList.remove("open");setGo(b.dataset.set)}});
+$("setO").addEventListener("change",e=>{const t=e.target,k=t.dataset.so;if(t.dataset.tk){const h=new Set(S.tickHide||[]);t.checked?h.delete(t.dataset.tk):h.add(t.dataset.tk);S.tickHide=[...h];save();tickUi();return}
+ if(k=="anim"){S.ui.anim=t.checked;applyAnim()}else if(k=="tick"){S.tickOn=t.checked;tickUi()}else if(k=="wl"||k=="side"){colSet(k,!t.checked);return}else return;save()});
+document.addEventListener("keydown",e=>{if(e.key=="Escape"&&$("setO").classList.contains("open"))$("setO").classList.remove("open")});
+const applyAnim=()=>document.body.classList.toggle("noanim",S.ui.anim===false);
+/** Kurs-Ticker oben: alle Watchlist-Coins (einzeln ausblendbar), Farbe blinkt bei Änderung. */
+const tickLast={};
+function tickUi(){const el=$("tick");if(!el)return;if(S.tickOn===false){el.innerHTML="";return}const ks=S.fav.filter(k=>!(S.tickHide||[]).includes(k));
+ if(el.dataset.ks!=ks.join()){el.dataset.ks=ks.join();el.innerHTML=ks.map(k=>`<span class="tk" data-tk="${k}"><b>${esc(label(k).split(" · ")[0].replace("/USDT",""))}</b><span></span> <small></small></span>`).join("")}
+ for(const sp of el.children){const k=sp.dataset.tk,d=wlD[k]||{},p=price(k)||d.p;if(!p)continue;const [v,c]=sp.children[1]?[sp.children[1],sp.children[2]]:[];if(!v)continue;const t=fmt(p);
+  if(v.textContent!=t){const up=tickLast[k]!=null&&p>tickLast[k],dn=tickLast[k]!=null&&p<tickLast[k];v.textContent=t;if(up||dn){sp.classList.remove("flU","flD");void sp.offsetWidth;sp.classList.add(up?"flU":"flD");setTimeout(()=>sp.classList.remove("flU","flD"),60)}tickLast[k]=p}
+  if(d.c!=null){c.textContent=(d.c>=0?"+":"")+n2(d.c,2)+"%";c.className=d.c>=0?"u":"d"}}}
+$("tick").addEventListener("click",e=>{const t=e.target.closest("[data-tk]");if(t)openKey(t.dataset.tk)});
+$("tick").addEventListener("contextmenu",e=>{const t=e.target.closest("[data-tk]");if(!t)return;e.preventDefault();S.tickHide=[...new Set([...(S.tickHide||[]),t.dataset.tk])];save();tickUi();toast("Im Ticker ausgeblendet – ⚙ Einstellungen → Ticker")});
+setInterval(tickUi,1e3);
+setTimeout(()=>{colApply();applyAnim();tickUi()},0);
+/** Einklappen: Watchlist links, rechte Leiste, einzelne Bereiche (Klick auf die Überschrift). */
+function colSet(k,on){S.col=S.col||{};S.col[k]=on;save();colApply();setOUi()}
+function colApply(){const c=S.col||{};document.body.classList.toggle("wlC",!!c.wl);document.body.classList.toggle("sideC",!!c.side);
+ document.querySelectorAll(".pnl[data-p]").forEach(p=>p.classList.toggle("cl",!!(S.pcl||{})[p.dataset.p]));setTimeout(()=>window.dispatchEvent(new Event("resize")),30)}
+$("wlH").onclick=()=>colSet("wl",false);$("sideH").onclick=()=>colSet("side",false);
+document.addEventListener("click",e=>{const b=e.target.closest("[data-col]");if(b){colSet(b.dataset.col,true);return}
+ const h=e.target.closest(".pnl[data-p]>h3");if(h&&!e.target.closest("button,input,select")){const k=h.parentNode.dataset.p;S.pcl=S.pcl||{};S.pcl[k]=!S.pcl[k];save();colApply()}});
+/** Klick-Welle auf Knöpfen und Kacheln. */
+document.addEventListener("pointerdown",e=>{if(document.body.classList.contains("noanim"))return;const b=e.target.closest("button,.tile,.tk");if(!b||b.closest("#cv"))return;
+ const r=b.getBoundingClientRect(),d=Math.max(r.width,r.height),sp=document.createElement("span");sp.className="rip";Object.assign(sp.style,{width:d+"px",height:d+"px",left:e.clientX-r.left-d/2+"px",top:e.clientY-r.top-d/2+"px"});
+ if(getComputedStyle(b).position=="static")b.style.position="relative";b.style.overflow="hidden";b.appendChild(sp);setTimeout(()=>sp.remove(),520)},true);
 setTimeout(()=>{if(HUB.ok)hubGet("/api/app").then(o=>$("hVer").textContent="DayOS Master v"+String(o.version).replace(/\.0$/,"")+" · Updates: automatisch alle 10 min").catch(()=>{});else $("hVer").textContent=IS_PC?"":"Browser-Version"},2500);
 
 // ---------- Watchlist ----------
@@ -739,7 +800,7 @@ const ICATS=["Favoriten","Aktiv","Trend","Momentum","Volatilität","Volumen","Kr
 const IFAV0=["ema","vwap","lor","rsi","macd","stoch","bb","sma","vol","zones","lux","aio","sk","plan","liq","book","liqlive","sf"];
 const icat=k=>PLUG[k]?PLUG[k].cat:BCAT[k]||"Trend",ifav=()=>S.indFav||(S.indFav=IFAV0.slice());
 function indBar(){const fav=ifav(),act=Object.keys(IND).filter(k=>S.ind[k]&&!fav.includes(k));
- $("inds").innerHTML=`<button id="ipkB" title="Indikatoren suchen und hinzufügen (Taste /)">ƒx Indikatoren</button> `+fav.concat(act).filter(k=>IND[k]).map(k=>`<button data-ind="${k}" title="${INDT[k].replace(/"/g,"&quot;")}">${IND[k]}${PLUG[k]&&PLUG[k].err?" ⚠":""}</button>`).join(" ")+
+ $("inds").innerHTML=`<button id="ipkB" title="Indikatoren suchen und hinzufügen (Taste /)">ƒx Indikatoren</button> `+fav.concat(act).filter(k=>IND[k]).map(k=>`<button data-ind="${k}">${IND[k]}${PLUG[k]&&PLUG[k].err?" ⚠":""}</button>`).join(" ")+
  ` <button id="alB" title="Alarme: Liste, an/aus">⏰</button> <button id="otrB" title="Objektbaum: Indikatoren und Zeichnungen ein/aus, Zeitrahmen">☰</button> <button id="isetB" title="Chart-Einstellungen: Design, SK, Plan, Heatmap, Orderbuch">⚙</button>`;mark()}
 function indToggle(k,on){S.ind[k]=on??!S.ind[k];if(k=="plan"&&S.ind.plan)S.ind.zones=true;save();indBar();build();extra();if($("otr").classList.contains("open"))otrUi()}
 $("inds").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.ind)indToggle(b.dataset.ind);else if(b.id=="ipkB")ipkOpen();
@@ -747,6 +808,31 @@ $("inds").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)
 const IPK={cat:"Favoriten",q:"",open:null,ed:null};
 function ipkOpen(cat){if(cat)IPK.cat=cat;IPK.ed=null;$("ipk").style.display="flex";ipkUi();setTimeout(()=>{const q=$("ipkQ");if(q)q.focus()},0)}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+/** Kurzhilfe beim Überfahren: was zeigt der Indikator, worauf achten. Rückblickend – keine Signale mit Garantie. */
+const ITIP={ema:"Gleitende Durchschnitte (schnell/langsam). Achten auf: Kurs über/unter beiden Linien = Trendrichtung; Kreuzungen kommen spät – im Seitwärtsmarkt viele Fehlsignale.",
+ sma:"Einfacher Durchschnitt. Achten auf: Steigung der Linie und ob der Kurs sie als Unterstützung/Widerstand respektiert. Reagiert langsamer als EMA.",
+ vwap:"Volumengewichteter Durchschnittspreis (Tag/Woche) mit ±σ-Bändern. Achten auf: Kurs über VWAP = Käufer im Vorteil; ±2σ sind gedehnte Zonen, oft Reaktion.",
+ lor:"Machine-Learning-Klassifikation (Lorentz). Achten auf: Signal nur mit Trendfilter/Struktur kombinieren; nachträgliche Färbung ist rückblickend.",
+ rsi:"Momentum 0–100. Achten auf: >70/<30 heißt nicht sofort Umkehr; Divergenzen (Kurs neues Hoch, RSI nicht) sind aussagekräftiger.",
+ macd:"Differenz zweier EMAs + Signallinie. Achten auf: Kreuzungen über/unter der Nulllinie und Divergenzen; im Seitwärtsmarkt unruhig.",
+ stoch:"Stochastik 0–100. Achten auf: Kreuzungen in den Extremzonen (>80/<20), am besten in Trendrichtung.",
+ bb:"Bollinger-Bänder (±σ um SMA). Achten auf: Enge Bänder (Squeeze) vor starker Bewegung; Laufen am Band = starker Trend, kein automatisches Umkehrsignal.",
+ vol:"Volumen je Kerze. Achten auf: Ausbrüche mit hohem Volumen sind glaubwürdiger; Bewegung ohne Volumen oft schwach.",
+ zones:"Order-Blöcke, VWAP-Bänder, Volumenprofil (POC) und geschätzte Liq-Level. Achten auf: Zonen mit mehreren Treffern (★) sind stärker; Zone gilt als ungültig, wenn eine Kerze darüber/darunter schließt.",
+ lux:"Order-Blöcke im Stil von Smart-Money-Konzepten. Achten auf: erste Rückkehr in den Block; je öfter getestet, desto schwächer.",
+ aio:"All-in-One: Trend, Signale und Dashboard in einem. Achten auf: Signale mit der übergeordneten Trendrichtung; mehrere Bestätigungen abwarten.",
+ sk:"SK-Sequenzen: Bewegung 0→A, Ziel ab GKL 50. Achten auf: nur geprüfte (impulsiv + CVD) Sequenzen; Ziel ist eine Zone, kein exakter Preis.",
+ plan:"Trade-Plan aus der nächsten starken Zone: Einstieg, SL, BE, Ziel. Achten auf: Bewertung (★), CRV und Marktumfeld. 🧪 Backtest zeigt, wie es früher gelaufen wäre (historisch).",
+ liq:"Liquidations-Heatmap (Modell aus Kurs/Volumen/Hebel). Achten auf: helle Cluster ziehen den Kurs oft an; Modell, keine echten Börsendaten.",
+ book:"Orderbuch der Chart-Börse. Achten auf: große Wände – können verschwinden (Spoofing); nur als Zusatzinfo nutzen.",
+ liqlive:"Echte Liquidationen live (Binance Futures). Achten auf: Häufungen nach starken Bewegungen – oft Ende eines Schubs.",
+ sf:"Swing-Failure: Kurs sticht über/unter ein Swing-Hoch/-Tief und schließt zurück. Achten auf: Volumen und Rückkehr in die Range."};
+function itip(e,k){const t=$("itip");if(!k){t.style.display="none";return}const d=PLUG[k],tx=ITIP[k]||(d&&d.desc)||INDT[k]||"";if(!tx){t.style.display="none";return}
+ t.innerHTML=`<b>${esc(d?d.name:IND[k]||k)}</b><div>${esc(tx)}</div>`;t.style.display="block";const w=t.offsetWidth,h=t.offsetHeight;
+ t.style.left=Math.min(innerWidth-w-8,e.clientX+16)+"px";t.style.top=Math.min(innerHeight-h-8,e.clientY+14)+"px"}
+let itipT=0;document.addEventListener("mouseover",e=>{const r=e.target.closest&&e.target.closest("#ipk [data-ik],#inds [data-i],#inds [data-ind]");clearTimeout(itipT);
+ if(!r){itip(null);return}const k=r.dataset.ik||r.dataset.i||r.dataset.ind;itipT=setTimeout(()=>itip(e,k),350)});
+document.addEventListener("mousemove",e=>{const t=$("itip");if(t.style.display=="block"&&e.target.closest&&e.target.closest("#ipk [data-ik],#inds [data-i],#inds [data-ind]")){t.style.left=Math.min(innerWidth-t.offsetWidth-8,e.clientX+16)+"px";t.style.top=Math.min(innerHeight-t.offsetHeight-8,e.clientY+14)+"px"}});
 function ipkUi(){const box=$("ipk");if(IPK.ed)return edUi();const fav=ifav(),q=IPK.q.toLowerCase();
  let ks=Object.keys(IND);if(q)ks=ks.filter(k=>(IND[k]+" "+INDT[k]+" "+icat(k)).toLowerCase().includes(q));
  else if(IPK.cat=="Favoriten")ks=fav.filter(k=>IND[k]);else if(IPK.cat=="Aktiv")ks=ks.filter(k=>S.ind[k]);else ks=ks.filter(k=>icat(k)==IPK.cat);
@@ -971,7 +1057,7 @@ function btUi(){const box=$("btd");if(box.style.display!="flex")return;const R=B
  <label>Teilgewinn TP1 (50 %)<input type="checkbox" id="btT" ${pl.tp1?"checked":""}></label>
  <button data-btgo style="width:100%;margin:6px 0" ${BT.busy?"disabled":""}>${BT.busy?"⏳ Lade Kerzen … "+(BT.prog||""):"▶ Backtest starten"}</button>
  ${R?`<h4>Ergebnis · ${dt(R.from)} – ${dt(R.to)} (${R.bars} Kerzen)</h4>${btSum(btStats(R.trades),rk)}${R.open?`<div class="m">Noch offen: ${R.open.long?"Long":"Short"} ab ${dt(R.open.t0)}</div>`:""}
-  <label>Im Chart zeigen<input type="checkbox" id="btV" ${BT.show?"checked":""}></label>
+  <label>Im Chart zeigen<input type="checkbox" id="btV" ${S.plan.past?"checked":""}></label>
   <div style="max-height:180px;overflow:auto;font-size:12px">${R.trades.slice().reverse().map((t,i)=>`<div data-btj="${t.t0}" style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid #1c2530;cursor:pointer"><span>${dt(t.t0)} ${t.long?"<span class=u>Long</span>":"<span class=d>Short</span>"} ${stars(t.sc)}</span><span>${t.reason}</span><b class="${t.r>=0?"u":"d"}">${rr(t.r)}</b></div>`).join("")||'<div class="m">Keine Signale in diesem Zeitraum.</div>'}</div>`:""}
  <h4>🤖 Auto-Demo</h4><div class="m">Platziert die Plan-Signale selbst im Demo-Konto (läuft, solange DayOS am PC/Browser offen ist; Trades erscheinen per Sync auch am Handy). Tag „Plan-Auto“ im Journal.</div>
  <label>Auto-Demo für ${label(S.key)} ${S.tf}<input type="checkbox" id="btA" ${me?"checked":""}></label>
@@ -980,7 +1066,7 @@ function btUi(){const box=$("btd");if(box.style.display!="flex")return;const R=B
  ${live.length?`<h4>Bisherige Auto-Demo-Trades</h4>${btSum(btStats(live),rk)}`:""}</div></div>`;dlgFix(box)}
 function btOpen(){$("btd").style.display="flex";btUi()}
 $("btd").addEventListener("change",e=>{const t=e.target,pl=S.plan;if(t.id=="btN")BT.bars=+t.value;else if(t.id=="btC")pl.crv=+t.value;else if(t.id=="btS")pl.minSc=+t.value;else if(t.id=="btT")pl.tp1=t.checked;
- else if(t.id=="btV"){BT.show=t.checked;BOX.req&&BOX.req();return}else if(t.id=="btR"){if(+t.value>0)pl.risk=+t.value}else if(t.id=="btL"){if(+t.value>=1)pl.lev=Math.round(+t.value)}
+ else if(t.id=="btV"){pl.past=t.checked;save();BOX.req&&BOX.req();return}else if(t.id=="btR"){if(+t.value>0)pl.risk=+t.value}else if(t.id=="btL"){if(+t.value>=1)pl.lev=Math.round(+t.value)}
  else if(t.id=="btA"){pl.autos=(pl.autos||[]).filter(a=>!(a.key==S.key&&a.tf==S.tf));if(t.checked){pl.autos.push({key:S.key,tf:S.tf});setTimeout(autoTick,50);toast("🤖 Auto-Demo an: "+label(S.key)+" "+S.tf)}}
  else return;save();if(["btC","btS","btT"].includes(t.id)){BT.res=null;heavy()}btUi()});
 $("btd").addEventListener("click",async e=>{const t=e.target,d=t.closest("[data-btj]")||t;if(t.dataset.btx!=null||t.id=="btd"){$("btd").style.display="none";return}
@@ -1169,7 +1255,7 @@ function isetUi(){const seg=(id,o,cur)=>`<div class="seg">${o.map((t,i)=>`<butto
  $("iset").innerHTML=`<b>⚙ Chart-Einstellungen</b><span data-close style="float:right;cursor:pointer">✕</span><h4>Farbwelt</h4>${seg("theme",THEMES.map(t=>t[0]),S.look.theme)}<h4>Darstellung</h4>${seg("style",STYLES,S.look.style)}
  ${cb("look.sessBg","Sitzungen als Farbfelder (bis 1h)",S.look.sessBg)}${cb("look.sessLbl","Sitzungsnamen im Chart",S.look.sessLbl)}${cb("look.dash","AIO-Dashboard",S.look.dash)}
  <h4>SK-Sequenzen</h4><div class="m">Swing-Länge (Kerzen links/rechts)</div>${seg("skLen",[5,10,15,20],[5,10,15,20].indexOf(S.sk.len))}<div class="m">Ziel (× Bewegung 0→A ab GKL 50)</div>${seg("skTgt",["0,618","0,786","1,0","1,618"],[.618,.786,1,1.618].indexOf(S.sk.tgt))}${cb("sk.good","Nur geprüfte Sequenzen (impulsiv + CVD)",S.sk.good)}
- <h4>Trade-Plan</h4>${seg("crv",["1:2","1:3","1:4","1:5"],S.plan.crv-2)}${cb("plan.tp1","Teilgewinn TP1 (50 % raus)",S.plan.tp1)}<button data-bt="1" style="width:100%;margin-top:4px">🧪 Backtest & 🤖 Auto-Demo …</button>
+ <h4>Trade-Plan</h4>${seg("crv",["1:2","1:3","1:4","1:5"],S.plan.crv-2)}${cb("plan.tp1","Teilgewinn TP1 (50 % raus)",S.plan.tp1)}${cb("plan.past","Vergangene Plan-Trades im Chart (Backtest + Auto)",S.plan.past)}<button data-bt="1" style="width:100%;margin-top:4px">🧪 Backtest & 🤖 Auto-Demo …</button>
  <h4>Liq-Heatmap</h4>${seg("pal",HPAL.map(p=>p[0]),hs.pal)}<label>Sichtbar ab <input type="range" min="0" max="50" data-r="heat.min" value="${hs.min}"></label><label>Leuchtkraft <input type="range" min="5" max="30" data-r="heat.gain" value="${hs.gain}"></label>
  ${cb("heat.bg","Lila Hintergrund",hs.bg)}${cb("heat.side","Profil + Summenkurve",hs.side)}${cb("heat.left","Profil links",hs.left)}${cb("heat.lbl","Max. Liquidationen beschriften",hs.lbl)}
  <div class="m">Zeitraum</div>${seg("win",["12 Std","24 Std","3 T","7 T","Alles"],[12,24,72,168,0].indexOf(hs.win))}<div class="m">Hebel im Modell</div><div class="seg">${["10x","25x","50x","100x"].map((l,i)=>`<button data-lev="${i}" class="${hs.lev[i]?"on":""}">${l}</button>`).join("")}</div>
@@ -1194,10 +1280,10 @@ function drawExec(x,W){if(!cs||!K.length)return;x.font="600 11px Roboto,Segoe UI
  const arr=(X_,y,buy,txt)=>{if(X_==null||y==null||X_<-20||X_>W+20)return;const c=buy?"#2E9BFF":"#FF4D6D",d=buy?1:-1;x.fillStyle=c;x.strokeStyle="#000";x.lineWidth=1;
   x.beginPath();x.moveTo(X_,y);x.lineTo(X_-6,y+d*9);x.lineTo(X_-2,y+d*9);x.lineTo(X_-2,y+d*17);x.lineTo(X_+2,y+d*17);x.lineTo(X_+2,y+d*9);x.lineTo(X_+6,y+d*9);x.closePath();x.fill();x.stroke();
   if(txt){const w=x.measureText(txt).width+8,ty=y+d*25;x.fillStyle="rgba(0,0,0,.75)";x.fillRect(X_-w/2,ty-8,w,16);x.fillStyle=c;x.textAlign="center";x.fillText(txt,X_,ty);x.textAlign="left"}};
- for(const d of A.closed.filter(d=>d.key==S.key).slice(-30)){if(!d.t0)continue;const x0=xT(d.t0),x1=xT(d.t),ye=yP(d.entry),yx=yP(d.exit);if(ye==null||yx==null)continue;
+ for(const d of A.closed.filter(d=>d.key==S.key&&(S.plan.past||!(d.tags||[]).includes("Plan-Auto"))).slice(-30)){if(!d.t0)continue;const x0=xT(d.t0),x1=xT(d.t),ye=yP(d.entry),yx=yP(d.exit);if(ye==null||yx==null)continue;
   x.strokeStyle=d.pnl>=0?"rgba(0,230,118,.7)":"rgba(255,23,68,.7)";x.lineWidth=1.2;x.setLineDash([3,3]);x.beginPath();x.moveTo(x0,ye);x.lineTo(x1,yx);x.stroke();x.setLineDash([]);
   arr(x0,ye,d.long,d.long?"Long":"Short");arr(x1,yx,!d.long,"Schließen "+rr(d.r))}
- if(BT.show&&BT.res&&BT.key==S.key&&BT.tf==S.tf)for(const d of BT.res.trades){if(d.t0<K[0].t)continue;const x0=xT(d.t0),x1=xT(d.t),ye=yP(d.e),yx=yP(d.exit);if(ye==null||yx==null||x1<-20||x0>W+20)continue;
+ if(S.plan.past&&BT.res&&BT.key==S.key&&BT.tf==S.tf)for(const d of BT.res.trades){if(d.t0<K[0].t)continue;const x0=xT(d.t0),x1=xT(d.t),ye=yP(d.e),yx=yP(d.exit);if(ye==null||yx==null||x1<-20||x0>W+20)continue;
   x.strokeStyle=d.r>=0?"rgba(0,230,118,.8)":"rgba(255,23,68,.8)";x.lineWidth=1.2;x.setLineDash([4,2]);x.beginPath();x.moveTo(x0,ye);x.lineTo(x1,yx);x.stroke();x.setLineDash([]);
   arr(x0,ye,d.long,"🧪 "+(d.long?"L":"S"));arr(x1,yx,!d.long,rr(d.r))}
  for(const p of A.pos.filter(p=>p.key==S.key&&p.open&&p.filledAt)){const x0=xT(p.filledAt),ye=yP(p.entry),xe=ch.timeScale().timeToCoordinate(K[K.length-1].t/1e3);if(ye==null)continue;
@@ -1777,7 +1863,7 @@ homeApply();
 
 // ---------- Fenster (Einstellungen, Indikatoren): Kopf ziehen = verschieben, Ecke ◢ = Größe; Lage wird gemerkt ----------
 const DLG=()=>S.ui.dlg||(S.ui.dlg={});let dlgMv=0;
-function dlgFix(box){const w=box.querySelector(".odw,.ipw");if(!w)return;if(!w.querySelector(".dlgRz")){const r=document.createElement("div");r.className="dlgRz";r.title="Ziehen = Größe";w.appendChild(r)}
+function dlgFix(box){const w=box.querySelector(".odw,.ipw");if(!w)return;if(!box._vis){box._vis=true;w.classList.add("popin");if(!box._mo){box._mo=new MutationObserver(()=>{if(box.style.display=="none"||!box.classList.contains("open")&&box.id=="ipk"&&getComputedStyle(box).display=="none")box._vis=false});box._mo.observe(box,{attributes:true,attributeFilter:["style","class"]})}}if(!w.querySelector(".dlgRz")){const r=document.createElement("div");r.className="dlgRz";r.title="Ziehen = Größe";w.appendChild(r)}
  const g=DLG()[box.id];w.style.position="relative";if(!g)return;const vw=innerWidth,vh=innerHeight,W=Math.min(g.w,vw-8),H=Math.min(g.h,vh-8);
  Object.assign(w.style,{position:"fixed",left:Math.max(4,Math.min(g.x,vw-W-4))+"px",top:Math.max(4,Math.min(g.y,vh-60))+"px",width:W+"px",height:H+"px",maxHeight:"none"})}
 document.addEventListener("pointerdown",e=>{const t=e.target,w=t.closest&&t.closest(".odw,.ipw");if(!w)return;const box=w.parentNode,rz=t.classList.contains("dlgRz"),hd=!rz&&t.closest(".odh");
@@ -1928,7 +2014,15 @@ $("wlh").addEventListener("click",e=>{const a=e.target.dataset.wa;if(!a)return;
  else if(a=="del"){if(S.wls.length<2){toast("Mindestens eine Watchlist bleibt");return}if(!confirm(`Watchlist „${S.wls[S.wlI].n}“ löschen?`))return;S.wls.splice(S.wlI,1);S.wlI=0;S.fav=S.wls[0].k;save();wl();wlPoll()}
  else if(a=="star"){S.wlStar=!S.wlStar;save();wl()}});
 function wlHead(){$("wlh").innerHTML=`<select id="wlSel" title="Watchlist wechseln">${S.wls.map((w,i)=>`<option value="${i}" ${i==S.wlI?"selected":""}>${String(w.n).replace(/[&<>"]/g,"")} (${(i==S.wlI?S.fav:w.k).length})</option>`).join("")}</select>
- <button data-wa="star" class="${S.wlStar?"on":""}" title="Nur Favoriten (★) zeigen">★</button><button data-wa="new" title="Neue Watchlist">＋</button><button data-wa="ren" title="Umbenennen">✎</button><button data-wa="del" title="Löschen">🗑</button>`}
+ <button data-wa="star" class="${S.wlStar?"on":""}" title="Nur Favoriten (★) zeigen">★</button><button data-wa="new" title="Neue Watchlist">＋</button><button data-wa="ren" title="Umbenennen">✎</button><button data-wa="del" title="Löschen">🗑</button><button data-wa="exp" title="Als Textdatei speichern (.txt)">⬇</button><button data-wa="imp" title="Textdatei laden (.txt) → neue Watchlist">⬆</button><button data-col="wl" title="Watchlist einklappen">«</button><input type="file" id="wlF" accept=".txt,.csv" style="display:none">`}
+/** Watchlist als Text: eine Zeile je Coin, „Börse:COIN“ oder nur „COIN“ (= Binance). Trennzeichen Zeile/Komma/Leerzeichen, # = Kommentar. */
+function wlParse(txt){const ok=[...EXS,"Binance Futures","CME"],out=[],bad=[];
+ for(let l of String(txt).split(/[\r\n]+/)){l=l.replace(/#.*/,"").trim();if(!l)continue;for(const tok of l.split(/[,;]+/)){const t=tok.trim();if(!t)continue;const i=t.lastIndexOf(":");let ex=i>0?t.slice(0,i).trim():"Binance",c=(i>0?t.slice(i+1):t).trim().toUpperCase().replace(/[-\/]?(USDT|USD)$/,"");
+  const e2=ok.find(x=>x.toLowerCase()==ex.toLowerCase());if(e2&&/^[A-Z0-9]{1,20}$/.test(c)){const k=e2+":"+c;if(!out.includes(k))out.push(k)}else bad.push(t)}}return{keys:out,bad}}
+$("wlh").addEventListener("click",e=>{const a=e.target.dataset.wa;if(a=="exp"){const w=S.wls[S.wlI],txt="# DayOS Watchlist: "+w.n+"\n# Format: Börse:COIN je Zeile (nur COIN = Binance)\n"+S.fav.join("\n")+"\n",u=URL.createObjectURL(new Blob([txt],{type:"text/plain"})),l=document.createElement("a");
+  l.href=u;l.download="Watchlist-"+String(w.n).replace(/[^\w\-äöüÄÖÜ ]/g,"")+".txt";l.click();setTimeout(()=>URL.revokeObjectURL(u),1e3);toast("✓ Watchlist gespeichert")}else if(a=="imp")$("wlF").click()});
+$("wlh").addEventListener("change",async e=>{if(e.target.id!="wlF")return;const f=e.target.files[0];if(!f)return;const r=wlParse(await f.text());e.target.value="";if(!r.keys.length){toast("✗ Keine gültigen Coins in der Datei");return}
+ S.wls[S.wlI].k=S.fav;S.wls.push({n:f.name.replace(/\.(txt|csv)$/i,"").replace(/^Watchlist-/,"").slice(0,30)||"Import",k:r.keys});wlSwitch(S.wls.length-1);toast(`✓ ${r.keys.length} Coins importiert`+(r.bad.length?` · ${r.bad.length} unbekannt: ${r.bad.slice(0,4).join(", ")}`:""))});
 
 // ---------- Orderbuch genau der gewählten Börse (nie gemischt) ----------
 /** Orderbuch-Stufen einer Börse: {b:[[Preis,Menge]] absteigend, a:[[Preis,Menge]] aufsteigend}. CME: null. */

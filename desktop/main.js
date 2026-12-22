@@ -43,7 +43,7 @@ async function checkProgram(manual) {
   if (busy) return 'läuft'
   if (!app.isPackaged || process.platform !== 'win32') return 'nur im installierten Windows-Programm'
   if (manual) asked = ''
-  lastCheck = Date.now(); let inst = false
+  lastCheck = Date.now(); let inst = false, pw = null
   try {
     const r = await net.fetch(API, { cache: 'no-store', headers: { 'User-Agent': 'DayOS-PC', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) })
     if (!r.ok) return 'GitHub nicht erreichbar (' + r.status + ')'
@@ -62,18 +62,38 @@ async function checkProgram(manual) {
     const d = await net.fetch(a.browser_download_url)
     if (!d.ok) throw new Error('Download ' + d.status)
     const total = +d.headers.get('content-length') || a.size || 0, out = fs.createWriteStream(file), rd = d.body.getReader()
-    let got = 0
-    for (;;) { const { done, value } = await rd.read(); if (done) break; out.write(Buffer.from(value)); got += value.length; if (total && win) win.setProgressBar(got / total) }
+    let got = 0, shown = -1
+    pw = progWin(rel.tag_name)
+    for (;;) {
+      const { done, value } = await rd.read(); if (done) break; out.write(Buffer.from(value)); got += value.length
+      if (total && win) win.setProgressBar(got / total)
+      const pc = total ? Math.floor(got / total * 100) : -1
+      if (pc !== shown && !pw.isDestroyed()) { shown = pc; pw.webContents.executeJavaScript(`set(${pc},${got},${total})`).catch(() => {}) }
+    }
+    if (!pw.isDestroyed()) pw.webContents.executeJavaScript('done()').catch(() => {})
     await new Promise((ok, no) => { out.on('error', no); out.end(ok) })
     if (total && got < total) throw new Error('Download unvollständig')
     spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref()   // NSIS still installieren, danach DayOS neu starten
     app.quit()
   } catch (e) {
-    busy = false; if (win) win.setProgressBar(-1)
+    busy = false; if (win) win.setProgressBar(-1); if (pw && !pw.isDestroyed()) pw.close()
     if (manual && !inst && win) dialog.showMessageBox(win, { type: 'warning', title: 'DayOS Update', message: 'Update-Prüfung fehlgeschlagen', detail: String(e.message || e) })
     return 'Fehler: ' + (e.message || e)
     if (inst && win) dialog.showMessageBox(win, { type: 'warning', title: 'DayOS Update', message: 'Update fehlgeschlagen', detail: String(e.message || e) + '\nNeuer Versuch beim nächsten Start.' })
   }
+}
+
+/** Kleines Fenster mit Fortschritt in Prozent während das Update lädt. */
+function progWin(tag) {
+  const w = new BrowserWindow({ width: 420, height: 150, parent: win || undefined, resizable: false, minimizable: false, maximizable: false, frame: false, alwaysOnTop: true,
+    backgroundColor: '#0F141B', show: true, webPreferences: { contextIsolation: true, sandbox: true } })
+  const html = `<!DOCTYPE html><html><body style="margin:0;background:#0F141B;color:#E8EEF4;font:14px Segoe UI,Roboto,sans-serif;padding:18px;border:1px solid #2a3644;box-sizing:border-box;height:100vh">
+  <b style="color:#F7931A">DayOS Update ${String(tag).replace(/[^\w.]/g, '')}</b><div id="t" style="margin:10px 0 8px">Lade herunter …</div>
+  <div style="height:12px;background:#1A222D;border-radius:6px;overflow:hidden"><div id="b" style="height:100%;width:0;background:linear-gradient(90deg,#F7931A,#FFD54F);transition:width .2s"></div></div>
+  <script>const mb=v=>(v/1048576).toFixed(1)+' MB';function set(p,g,t){document.getElementById('b').style.width=(p<0?50:p)+'%';document.getElementById('t').textContent=(p<0?'':p+' % · ')+mb(g)+(t?' von '+mb(t):'')}
+  function done(){document.getElementById('b').style.width='100%';document.getElementById('t').textContent='✓ Geladen – installiere und starte neu …'}</script></body></html>`
+  w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
+  return w
 }
 
 function create() {

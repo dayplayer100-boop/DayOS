@@ -519,7 +519,7 @@ class HomeActivity : Activity() {
         val c4 = dashCard("📒 Journal") { startActivity(Intent(this, JournalActivity::class.java)) }
         dashJnTv = dashBody(c4, txt); cards["jn"] = c4
         if (!small || resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-            val c5 = dashCard("🌍 Sitzung", null)
+            val c5 = dashCard("🌍 Sitzung") { SessionSheet.open(this) }
             dashSessTv = dashBody(c5, txt); cards["sess"] = c5
         }
         // Anordnung: gespeicherte Reihenfolge, lange drücken + ziehen zum Umsortieren
@@ -554,6 +554,7 @@ class HomeActivity : Activity() {
     private fun updDash() {
         if (dashRow == null || !prefs.getBoolean("dash", true)) return
         // schnell: Sitzung, Journal, Termin
+        TimeCheck.run()
         dashSessTv?.text = Sessions.badge().first
         val j = Journal.load(this).filter { !it.demo }
         val done = j.filter { it.status == 1 || it.status == -1 || it.status == 2 }

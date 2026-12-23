@@ -1219,6 +1219,7 @@ class TradingActivity : Activity() {
     private fun updSession() {
         val tv = sessTv ?: return
         if (!prefs.getBoolean("chSess", true)) { tv.visibility = android.view.View.GONE; return }
+        TimeCheck.run()
         val (t, c) = Sessions.badge()
         tv.visibility = android.view.View.VISIBLE
         tv.text = t
@@ -1233,7 +1234,7 @@ class TradingActivity : Activity() {
                 buildTf(); chart.clear(); needFull = true; refreshSoon()
             }, (if (portrait) LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f) else LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)).apply { rightMargin = dp(if (narrow) 4 else 6) })
         }
-        sessTv = label(if (narrow) 11f else 13f, Ui.INK).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(4), dp(10), dp(4)); maxLines = 1 }
+        sessTv = label(if (narrow) 11f else 13f, Ui.INK).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(4), dp(10), dp(4)); maxLines = 1; setOnClickListener { SessionSheet.open(this@TradingActivity) } }
         val sb = sessBox
         if (sb != null) { sb.removeAllViews(); sb.addView(sessTv) }
         else {

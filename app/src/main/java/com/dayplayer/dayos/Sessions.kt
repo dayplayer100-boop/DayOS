@@ -4,7 +4,11 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
-/** Handelssitzungen (Asien, London, New York) und Wochenende – mit Sommerzeit der jeweiligen Stadt. */
+/**
+ * Handelssitzungen (Asien, London, New York) und Wochenende – mit Sommerzeit der jeweiligen Stadt.
+ * „NY-Session“ = Devisen/Krypto ab 8:00 New York (meist 14:00 bei uns). Die US-Börse (Aktien) öffnet
+ * erst 9:30 New York (meist 15:30) und steht deshalb extra, siehe [UsMarket]. Selbstprüfung: [TimeCheck].
+ */
 object Sessions {
     class S(val name: String, val icon: String, val tz: TimeZone, val from: Int, val to: Int, val col: Int)
 
@@ -61,18 +65,50 @@ object Sessions {
             if (ALL.filter { active(it, t) }.map { it.name } != key) { change = t; break }
             t += 300_000
         }
+        // Start der US-Börse (9:30 New York) ist ein eigener Wechsel, nicht dasselbe wie die NY-Session
+        val us = UsMarket.next(now)
+        val usFirst = !us.open && us.at - now < 4 * 3_600_000L && (change < 0 || us.at < change)
         val after = if (change > 0) ALL.filter { active(it, change) } else emptyList()
         val txt = StringBuilder()
         if (weekend(now) && act.isEmpty()) txt.append("🛋 Wochenende")
         else if (act.isEmpty()) txt.append("⏸ Pause")
         else txt.append(act.joinToString(" + ") { it.icon + " " + it.name })
-        if (change > 0) {
+        if (usFirst) txt.append(" · US-Börse in ").append(dur(us.at - now))
+        else if (change > 0) {
             val started = after.filter { a -> act.none { it.name == a.name } }
-            if (started.isNotEmpty()) txt.append(" · ").append(started.joinToString(" + ") { it.name }).append(" in ").append(dur(change - now))
+            if (started.isNotEmpty()) txt.append(" · ").append(started.joinToString(" + ") { if (it.name == "New York") "NY-Session" else it.name }).append(" in ").append(dur(change - now))
             else txt.append(" · endet in ").append(dur(change - now))
         }
+        if (TimeCheck.warn.isNotEmpty()) txt.insert(0, "⚠ ")
         cacheMin = min; cache = txt.toString()
         cacheCol = when { act.size > 1 -> 0xFFA855F7.toInt(); act.size == 1 -> act[0].col; else -> Ui.MUT }
         return cache to cacheCol
+    }
+
+    /** Nach einer Zeitprüfung: Anzeige sofort neu berechnen. */
+    fun refresh() { cacheMin = -1 }
+
+    /** Nächster Wechsel einer Sitzung: läuft sie gerade, und wann endet/beginnt sie. */
+    fun next(s: S, now: Long): Pair<Boolean, Long> {
+        val on = active(s, now)
+        var t = now - now % 300_000 + 300_000
+        while (active(s, t) == on && t < now + 5 * 86_400_000L) t += 300_000
+        return on to t
+    }
+
+    /** Uhrzeit in Deutschland, bei anderem Tag mit Wochentag: „15:30“ / „Mo 15:30“. */
+    fun clock(t: Long, now: Long): String {
+        val f = java.text.SimpleDateFormat("HH:mm", Locale.GERMANY).apply { timeZone = berlin }
+        val d = java.text.SimpleDateFormat("yyyyMMdd", Locale.GERMANY).apply { timeZone = berlin }
+        val w = java.text.SimpleDateFormat("EE", Locale.GERMANY).apply { timeZone = berlin }
+        return if (d.format(t) == d.format(now)) f.format(t) else w.format(t).removeSuffix(".") + " " + f.format(t)
+    }
+
+    /** Alle Zeiten fürs Fenster: Name → „offen bis 18:00“ / „öffnet 14:00 · in 13 Min“. */
+    fun overview(now: Long = System.currentTimeMillis()): List<Pair<String, String>> {
+        fun line(on: Boolean, t: Long) = if (on) "offen bis ${clock(t, now)} · noch ${dur(t - now)}" else "öffnet ${clock(t, now)} · in ${dur(t - now)}"
+        val us = UsMarket.next(now)
+        return ALL.map { s -> val (on, t) = next(s, now); "${s.icon} ${s.name}-Session" to line(on, t) } +
+            ("🔔 US-Börse (Aktien)" to line(us.open, us.at))
     }
 }

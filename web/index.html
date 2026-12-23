@@ -1015,13 +1015,32 @@ const prim=(z,fn)=>({req:null,attached(p){this.req=p.requestUpdate},detached(){t
 const rq=()=>BOX.req&&BOX.req();
 
 // Handelssitzungen (Asien, London, New York; Sommerzeit der jeweiligen Stadt)
+// NY-Session = 8:00 New York (Devisen/Krypto); US-Börse (Aktien) erst 9:30, mit Feiertagen und verkürzten Tagen
+const DAY=864e5,dUTC=(y,m,d)=>Date.UTC(y,m-1,d),wdU=t=>new Date(t).getUTCDay(),nthU=(y,m,n,w)=>{if(n<0){const e=Date.UTC(y,m,0);return e-(wdU(e)-w+7)%7*DAY}const a=dUTC(y,m,1);return a+((w-wdU(a)+7)%7+(n-1)*7)*DAY};
+/** Soll-Abstand zu UTC in Stunden nach den festen Umstellungsregeln (Gegenprobe zu den Zeitzonen-Daten). */
+function tzRule(id,t){const y=new Date(t).getUTCFullYear(),h=36e5,eu=t>=nthU(y,3,-1,0)+h&&t<nthU(y,10,-1,0)+h,us=t>=nthU(y,3,2,0)+7*h&&t<nthU(y,11,1,0)+6*h;return{"Asia/Tokyo":9,"Europe/London":+eu,"Europe/Berlin":1+eu,"America/New_York":us?-4:-5}[id]}
+function usHol(t){const y=new Date(t).getUTCFullYear(),fx=(m,d)=>{const f=dUTC(y,m,d),w=wdU(f);return w==6?f-DAY:w==0?f+DAY:f},n=dUTC(y,1,1),a=y%19,b=Math.floor(y/100),c=y%100,F=Math.floor,h=(19*a+b-F(b/4)-F((b-F((b+8)/25)+1)/3)+15)%30,l=(32+2*(b%4)+2*F(c/4)-h-c%4)%7,m=F((a+11*h+22*l)/451),x=h+l-7*m+114;
+ return[wdU(n)==0?n+DAY:n,nthU(y,1,3,1),nthU(y,2,3,1),dUTC(y,F(x/31),x%31+1)-2*DAY,nthU(y,5,-1,1),fx(6,19),fx(7,4),nthU(y,9,1,1),nthU(y,11,4,4),fx(12,25)].includes(t)}
+/** Nächster Wechsel der US-Börse: [offen?, Zeitpunkt]. */
+function usNext(now){let d=now+tzRule("America/New_York",now)*36e5;d-=d%DAY;for(;;d+=DAY){if(wdU(d)%6==0||usHol(d))continue;const D=new Date(d),md=(D.getUTCMonth()+1)*100+D.getUTCDate(),o=d-tzRule("America/New_York",d+DAY/2)*36e5,
+ e=md==703||md==1224||d==nthU(D.getUTCFullYear(),11,4,4)+DAY;if(now<o+9.5*36e5)return[false,o+9.5*36e5];if(now<o+(e?13:16)*36e5)return[true,o+(e?13:16)*36e5]}}
+/** Selbstprüfung: Zeitzonen-Daten, deutsche Zeit, PC-Uhr gegen die Server-Uhr von Binance. */
+const TCK={warn:[],drift:null,at:0};
+function tzOff(id,t){const p={};for(const x of new Intl.DateTimeFormat("en-US",{timeZone:id,year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric",hourCycle:"h23"}).formatToParts(t))p[x.type]=+x.value;return Math.round((Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute)-t)/9e5)/4}
+function tzEval(now,drift,dev=-new Date(now).getTimezoneOffset()/60){const w=[];for(const[id,n]of[["Asia/Tokyo","Asien"],["Europe/London","London"],["America/New_York","New York"],["Europe/Berlin","Deutschland"]])for(let i=0;i<53;i++){const t=now+i*7*DAY;if(tzOff(id,t)!=tzRule(id,t)){w.push("Zeitzone "+n+" ist auf dem Gerät falsch oder veraltet");break}}
+ if(dev!=tzRule("Europe/Berlin",now))w.push("Gerät steht nicht auf deutscher Zeit");if(drift!=null&&Math.abs(drift)>3e4)w.push(`Geräteuhr geht ${Math.round(Math.abs(drift)/1e3)} s ${drift>0?"vor":"nach"}`);return w}
+async function timeCheck(){TCK.at=performance.now();let dr=null;try{const a=Date.now(),r=await J("https://api.binance.com/api/v3/time"),b=Date.now();dr=(a+b)/2-r.serverTime}catch(e){}TCK.drift=dr;TCK.warn=tzEval(Date.now(),dr);CLK.m=0;badge()}
+const tckTxt=()=>TCK.warn.length?TCK.warn.map(w=>"⚠ "+w).join("<br>"):TCK.drift==null?"✓ Zeitzonen stimmen · Uhr noch nicht geprüft":"✓ Zeitzonen und Uhr geprüft";
+const deClk=(t,now)=>{const f=(x,o)=>new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",...o}).format(x),d={day:"numeric",month:"numeric"};return(f(t,d)==f(now,d)?"":f(t,{weekday:"short"}).replace(".","")+" ")+f(t,{hour:"2-digit",minute:"2-digit"})};
 const SESS=[["Asien","🌏","Asia/Tokyo",540,1080,"#3B82F6"],["London","🇬🇧","Europe/London",480,1020,"#22C55E"],["New York","🇺🇸","America/New_York",480,1020,"#F59E0B"]];
 const SFm=SESS.map(s=>new Intl.DateTimeFormat("en-US",{timeZone:s[2],weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}));
 const sessList=t=>SESS.filter((s,i)=>{const p=SFm[i].formatToParts(t),g=k=>p.find(x=>x.type==k).value;if(/Sat|Sun/.test(g("weekday")))return false;const m=+g("hour")%24*60+ +g("minute");return m>=s[3]&&m<s[4]});
 const SC=new Map();function sessAt(t){let r=SC.get(t);if(!r){const a=sessList(t);r=[a.length>1?"#A855F7":a.length?a[0][5]:null,a.map(s=>s[0]=="New York"?"NY":s[0]).join(" + ")];if(SC.size>5e4)SC.clear();SC.set(t,r)}return r}
 function badge(){const now=Date.now(),act=sessList(now),key=act.map(s=>s[0]).join();let c=-1;for(let t=now-now%3e5+3e5;t<now+3*864e5;t+=3e5)if(sessList(t).map(s=>s[0]).join()!=key){c=t;break}
  const we=/Sat|Sun/.test(new Intl.DateTimeFormat("en-US",{timeZone:"Europe/Berlin",weekday:"short"}).format(now));let s=we&&!act.length?"🛋 Wochenende":!act.length?"⏸ Pause":act.map(a=>a[1]+" "+a[0]).join(" + ");
- if(c>0){const af=sessList(c),st=af.filter(a=>!act.some(b=>b[0]==a[0])),m=Math.floor((c-now)/6e4),d=m>=60?Math.floor(m/60)+":"+String(m%60).padStart(2,"0")+" h":m+" Min";s+=st.length?" · "+st.map(a=>a[0]).join(" + ")+" in "+d:" · endet in "+d}
+ const us=usNext(now);if(!us[0]&&us[1]-now<4*36e5&&(c<0||us[1]<c)){const m=Math.floor((us[1]-now)/6e4);s+=" · US-Börse in "+(m>=60?Math.floor(m/60)+":"+String(m%60).padStart(2,"0")+" h":m+" Min")}
+ else if(c>0){const af=sessList(c),st=af.filter(a=>!act.some(b=>b[0]==a[0])),m=Math.floor((c-now)/6e4),d=m>=60?Math.floor(m/60)+":"+String(m%60).padStart(2,"0")+" h":m+" Min";s+=st.length?" · "+st.map(a=>a[0]=="New York"?"NY-Session":a[0]).join(" + ")+" in "+d:" · endet in "+d}
+ if(TCK.warn.length)s="⚠ "+s;$("sess").title="Alle Zeiten: Start → Uhr & Börsenzeiten\n"+tckTxt().replace(/<br>/g,"\n");
  const col=act.length>1?"#A855F7":act.length?act[0][5]:"#7F8C9B";$("sess").innerHTML=`<i style="display:inline-block;width:4px;height:13px;border-radius:2px;background:${col};vertical-align:middle;margin-right:5px"></i>${s}`}
 
 // Liq-Heatmap-Farben
@@ -1601,7 +1620,7 @@ function legend(){const I=IV(),it=[];if(I.ema)it.push(["EMA "+PP().e1,IC("e20")]
 const p2=v=>String(v).padStart(2,"0");
 setInterval(()=>{const k=K[K.length-1];if(!k)return;const q=Math.floor(Math.max(0,k.t+TMS[S.tf]-Date.now())/1e3),d=Math.floor(q/86400),h=Math.floor(q%86400/3600);
  $("cd").textContent="⏱ "+(d?d+"d ":"")+(h||d?h+":":"")+p2(Math.floor(q%3600/60))+":"+p2(q%60)},250);
-badge();setInterval(badge,3e4);
+badge();setInterval(()=>{badge();if(performance.now()-TCK.at>(TCK.warn.length||TCK.drift==null?6e4:18e5))timeCheck()},3e4);setTimeout(timeCheck,1500);
 // ---------- Multi-Chart ----------
 const LAYS={"2x2":[4,"1fr 1fr","1fr 1fr"],"1x4":[4,"1fr 1fr 1fr 1fr","1fr"],"4x1":[4,"1fr","1fr 1fr 1fr 1fr"],"1+3":[4,"2fr 1fr","1fr 1fr 1fr"],"1x2":[2,"1fr 1fr","1fr"]};
 $("lays").innerHTML=Object.keys(LAYS).map(l=>`<button data-lay="${l}">${l.replace("x","×")}</button>`).join(" ")+` <label class="m" style="display:inline-flex;gap:4px;align-items:center;margin-left:8px" title="Fadenkreuz in allen Charts auf dieselbe Zeit"><input type="checkbox" id="mcSync" style="width:auto" ${S.mcSync!==false?"checked":""}> ✛ Fadenkreuz koppeln</label>`;
@@ -2564,11 +2583,11 @@ const HUB_HIDE=k=>(S.ui.home&&S.ui.home.hide||{})[k];
 function homeStop(){if(HC.stop){HC.stop();HC.stop=null;HC.key=""}}
 $("hChartTf").addEventListener("click",e=>{const t=e.target.dataset.htf;if(!t)return;HC.tf=t;document.querySelectorAll("#hChartTf [data-htf]").forEach(b=>b.classList.toggle("on",b.dataset.htf==t));homeChart()});
 function clockTick(){const el=$("hClock");if(!el||!$("home").classList.contains("act"))return;const now=Date.now(),d=new Date(now);
- const nxt=s=>{const on=sessList(now).some(a=>a[0]==s[0]);for(let t=now-now%3e5+3e5;t<now+4*864e5;t+=3e5)if(sessList(t).some(a=>a[0]==s[0])!=on){const m=Math.round((t-now)/6e4);return[on,m>=60?Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")+" min":m+" min"]}return[on,"–"]};
+ const nxt=s=>{const on=sessList(now).some(a=>a[0]==s[0]);for(let t=now-now%3e5+3e5;t<now+4*864e5;t+=3e5)if(sessList(t).some(a=>a[0]==s[0])!=on)return[on,t];return[on,0]};const row=(n,c,[on,t])=>{const m=Math.floor((t-now)/6e4);return`<div class="row"><span>${n}</span><span style="color:${on?c:"#7F8C9B"}">${t?`${on?"offen bis":"öffnet"} ${deClk(t,now)} · ${on?"noch":"in"} ${m>=60?Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")+" min":m+" min"}`:"–"}</span></div>`};
  const H=d.getHours()%12+d.getMinutes()/60,M=d.getMinutes()+d.getSeconds()/60,Sx=d.getSeconds(),hand=(a,l,w,c)=>`<line x1="50" y1="50" x2="${50+l*Math.sin(a*Math.PI/180)}" y2="${50-l*Math.cos(a*Math.PI/180)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
  const dial=`<svg viewBox="0 0 100 100" class="aclk"><circle cx="50" cy="50" r="47" fill="#0B1016" stroke="#2a3644" stroke-width="1.5"/>${Array.from({length:60},(_,i)=>{const a=i*6*Math.PI/180,r0=i%5?42:38;return`<line x1="${50+r0*Math.sin(a)}" y1="${50-r0*Math.cos(a)}" x2="${50+45*Math.sin(a)}" y2="${50-45*Math.cos(a)}" stroke="${i%5?"#3a4654":"#9AA8B6"}" stroke-width="${i%15?i%5?.6:1.2:2}"/>`}).join("")}${hand(H*30,24,3.2,"#E8EEF4")}${hand(M*6,34,2,"#E8EEF4")}${hand(Sx*6,38,.9,"var(--acc)")}<circle cx="50" cy="50" r="2.4" fill="var(--acc)"/></svg>`;
  el.innerHTML=`<div class="clkw">${dial}<div><div class="clk">${d.toLocaleTimeString("de-DE")}</div><div class="m">${d.toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}<br>UTC ${d.toISOString().slice(11,16)}</div></div></div>`+
-  (CLK.m==Math.floor(now/6e4)?CLK.h:(CLK.m=Math.floor(now/6e4),CLK.h=SESS.map(s=>{const[on,t]=nxt(s);return`<div class="row"><span>${s[1]} ${s[0]}</span><span style="color:${on?s[5]:"#7F8C9B"}">${on?"offen · schließt in "+t:"zu · öffnet in "+t}</span></div>`}).join("")))}
+  (CLK.m==Math.floor(now/6e4)?CLK.h:(CLK.m=Math.floor(now/6e4),CLK.h=SESS.map(s=>row(s[1]+" "+s[0]+"-Session",s[5],nxt(s))).join("")+row("🔔 US-Börse (Aktien)","#F59E0B",usNext(now))+`<div class="m">${tckTxt()}</div>`))}
 const CLK={m:0,h:""};
 setInterval(clockTick,1e3);
 

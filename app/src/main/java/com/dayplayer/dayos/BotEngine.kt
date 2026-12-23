@@ -10,10 +10,10 @@ import kotlin.math.min
  */
 object BotEngine {
     class Opt(val crv: Double, val minSc: Int, val be: Boolean, val tp1: Boolean, val maker: Double, val taker: Double, val per: Long)
-    class Trade(val long: Boolean, val e: Double, val sl: Double, val tp: Double, val t0: Long, val t: Long, val exit: Double, val reason: String, val r: Double, val key: String = "") {
+    class Trade(val long: Boolean, val e: Double, val sl: Double, val tp: Double, val t0: Long, val t: Long, val exit: Double, val reason: String, val r: Double, val key: String = "", val sc: Int = 0) {
         var risk = 0.0; var pnl = 0.0; var bal = 0.0
     }
-    class Open(val long: Boolean, val e: Double, val t0: Long, val key: String)
+    class Open(val long: Boolean, val e: Double, val t0: Long, val key: String, val sl: Double, val tp: Double, val sc: Int, val beOn: Boolean)
     class Run(val trades: List<Trade>, val open: Open?)
 
     private class Ps(val p: Plan.Res, val fx: Double, val i0: Int) { var sl = p.sl; var part = false; var beOn = false }
@@ -31,7 +31,7 @@ object BotEngine {
             val d = if (s.p.long) 1 else -1; val rem = if (s.part) .5 else 1.0; val r1 = s.p.r
             var r = rem * (x - s.fx) * d / r1 + (if (s.part) .5 * (s.p.t1 - s.fx) * d / r1 else 0.0)
             r -= (s.fx * fm + (if (s.part) .5 * s.p.t1 * fm else 0.0) + rem * x * fee) / r1
-            out.add(Trade(s.p.long, s.fx, s.p.sl, s.p.tp, k[s.i0].t, k[i].t, x, why, r, key)); ps = null
+            out.add(Trade(s.p.long, s.fx, s.p.sl, s.p.tp, k[s.i0].t, k[i].t, x, why, r, key, s.p.sc)); ps = null
         }
         for (i in 1 until k.size) {
             val c = k[i]; val s = ps; val q = pend
@@ -52,7 +52,7 @@ object BotEngine {
             }
             if (ps == null) pend = plans[i]?.takeIf { (it.e to it.sl) !in used }
         }
-        return Run(out, ps?.let { Open(it.p.long, it.fx, k[it.i0].t, key) })
+        return Run(out, ps?.let { Open(it.p.long, it.fx, k[it.i0].t, key, it.p.sl, it.p.tp, it.p.sc, it.beOn) })
     }
 
     class Size(val rule: String, val riskP: Double, val riskUsd: Double, val margin: Double, val lev: Double)

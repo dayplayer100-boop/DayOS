@@ -83,6 +83,19 @@ object Bots {
 
     fun delete(c: Context, id: String) { sp(c).edit().putString("bot_$id", "").apply(); res.remove(id); base(c).edit().remove(id).apply() }
 
+    /** Geprüften Befehl ausführen ([BotCmd]). */
+    fun apply(c: Context, p: BotCmd.Plan) {
+        for (id in p.del) delete(c, id)
+        for (o in p.save) { val b = Bot(o); save(c, b); if (b.id in p.restart) { b.o.put("fwdFrom", System.currentTimeMillis()); save(c, b) } }
+        for (o in p.save) if (Bot(o).on) run(c, Bot(o).id)
+    }
+    fun parse(c: Context, text: String) = BotCmd.parse(text, load(c).map { it.o }, DEF + mapOf("tf" to "15m", "mode" to "back", "size" to "risk%", "be" to true, "tp1" to false, "on" to true), System.currentTimeMillis())
+
+    /** Text für Claude: Anleitung + aktueller Stand. */
+    fun forClaude(c: Context, only: String? = null): String = BotCmd.HELP + "\n\nMeine Bots:\n" + load(c).filter { only == null || it.id == only }.joinToString("\n\n") { b ->
+        val r = res[b.id]; BotCmd.export(b.o, r?.let { String.format(Locale.US, "%d Trades, Treffer %.0f %%, Profit-Faktor %.2f, Ergebnis %+.2f $, max. Rückgang %.1f %%, offen %d", it.st.n, it.st.wr, it.st.pf, it.book.bal - b.num("start"), it.book.dd, it.open.size) }, r?.book?.trades ?: emptyList())
+    }.ifEmpty { "(noch keine)" }
+
     /** Vorwärtstest ab jetzt neu beginnen. */
     fun restart(c: Context, b: Bot) { b.o.put("fwdFrom", System.currentTimeMillis()).put("braked", false); save(c, b); run(c, b.id) }
 
@@ -93,7 +106,7 @@ object Bots {
 
     private fun hist(key: String, tf: String, from: Long, to: Long, keep: Boolean, prog: (Double) -> Unit): List<Candle> {
         val fut = key.startsWith("Binance Futures:"); val step = TF.getValue(tf); val ck = "$key|$tf"
-        val h = cache[ck]?.takeIf { keep && it.from == from } ?: Hist(from, ArrayList())
+        val h = (if (keep) cache[ck]?.takeIf { it.from == from } else null) ?: Hist(from, ArrayList())
         val l = h.k
         if (l.isNotEmpty()) l.removeAt(l.size - 1)              // die letzte Kerze war evtl. noch nicht fertig
         var f = if (l.isEmpty()) from else l.last().t + step
@@ -114,12 +127,19 @@ object Bots {
         return l
     }
 
+    /** Kerzen für den Trade-Chart, unabhängig vom laufenden Rechnen; null = nicht erreichbar. */
+    fun candles(key: String, tf: String, from: Long, to: Long, done: (List<Candle>?) -> Unit) {
+        Thread { val k = try { hist(key, tf, from, to, false) {} } catch (e: Exception) { null }; main.post { done(k) } }.start()
+    }
+
     /** Eine Seite Kerzen; bei wackligem Netz zweiter Versuch. Fehlt danach etwas, gilt der Coin als „keine Daten“ statt halb gerechnet. */
     private fun page(u: String) = try { Net.get(u) } catch (e: Exception) { if (e.message == "HTTP 400") throw e; Thread.sleep(1200); Net.get(u) }
 
     // ---------- Rechnen ----------
     fun run(c: Context, id: String) { val app = c.applicationContext; if (busy.putIfAbsent(id, 0) != null) return; ping()
-        io.execute { try { load(app).firstOrNull { it.id == id }?.let { calc(app, it) } } finally { busy.remove(id); ping() } } }
+        io.execute { try { load(app).firstOrNull { it.id == id }?.let { calc(app, it) } } finally { busy.remove(id); ping() }
+            // während des Rechnens geändert → gleich mit den neuen Einstellungen noch einmal
+            val b = load(app).firstOrNull { it.id == id }; val r = res[id]; if (b != null && b.on && r != null && r.sig != b.sig()) run(app, id) } }
 
     /** Alles rechnen, was noch kein passendes Ergebnis hat (beim Öffnen der Ansicht und nach einem Sync). */
     fun refresh(c: Context) { val now = System.currentTimeMillis()

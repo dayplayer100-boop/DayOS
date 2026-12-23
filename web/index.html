@@ -343,14 +343,17 @@ function atView(t){if($(t.v))return;const d=document.createElement("div");d.clas
  else return;document.body.insertBefore(d,$("edBar"))}
 function atUi(){const cur=S.av;S.atabs.forEach(atView);
  $("atabs").innerHTML=S.atabs.map((t,i)=>`<button class="atab${t.v==cur?" on":""}" data-v="${t.v}" data-at="${i}" draggable="true" title="Klick = öffnen · ziehen = verschieben · ↗ = eigenes Fenster · × = schließen">${esc(atName(t))}<i data-atw="${i}" title="In eigenem Fenster öffnen (z. B. anderer Monitor)">↗</i>${S.atabs.length>1?`<i data-atx="${i}" title="Tab schließen">×</i>`:""}</button>`).join("")+
- `<button id="atAdd" title="Tab hinzufügen: Chart, Heatmap, Fear & Greed, Webseite …">＋</button>`+(W?"":`<button id="atLay" title="Layouts: Tabs und Fenster (auch auf mehreren Monitoren) speichern und laden">💾</button>`)}
+ `<button id="atAdd" title="Tab hinzufügen: Chart, Heatmap, Fear & Greed, Webseite …">＋</button><button id="atVela" title="Vela by LuxAlgo in eigenem Fenster öffnen (Anmeldung bleibt gespeichert)">📊 Vela</button>`+(W?"":`<button id="atLay" title="Layouts: Tabs und Fenster (auch auf mehreren Monitoren) speichern und laden">💾</button>`)}
 function atAdd(v,url,n){let t;if(v=="heat")t={id:"h"+Date.now(),v:"wv_h"+Date.now(),n:"🔥 Liq-Heatmap",url:HEATURL};else if(v=="web")t={id:"w"+Date.now(),v:"wv_w"+Date.now(),n:n||"🌐 "+url.replace(/^https?:\/\/(www\.)?/,"").split("/")[0],url};
  else{const ex=S.atabs.find(x=>x.v==v);if(ex){winOpen([{id:v,v}],v);toast(`↗ ${AVN[v]||v} ist hier schon als Tab offen → zweites Exemplar im neuen Fenster`);return}t={id:v,v}}S.atabs.push(t);save();atUi();show(t.v)}
 function winOpen(tabs,av,geo){const n=(+localStorage.dayosWinN||1)%8+1;localStorage.dayosWinN=n;localStorage["dayosHand"+n]=JSON.stringify({tabs,av});
  const f=geo?`left=${Math.round(geo.x)},top=${Math.round(geo.y)},width=${Math.round(geo.w)},height=${Math.round(geo.h)}`:"width=1400,height=880";return window.open(location.pathname+"?w="+n,"dayosw"+n,f)}
+/** Vela als eigenes Fenster statt eingebettet: die LuxAlgo-Anmeldung erlaubt kein Einbetten. */
+let velaW=null;function velaOpen(){if(velaW&&!velaW.closed){velaW.focus();return}velaW=window.open("https://vela.luxalgo.com/chart","dayosvela","width=1400,height=880")}
 let atDown=null;$("atabs").addEventListener("mousedown",e=>{atDown=e.target;if(e.target.dataset.atx!=null||e.target.dataset.atw!=null)e.preventDefault()});
 $("atabs").addEventListener("click",e=>{const t=atDown&&atDown.isConnected&&(atDown.dataset.atx!=null||atDown.dataset.atw!=null)&&atDown.closest(".atab")==e.target.closest(".atab")?atDown:e.target;atDown=null;if(t.id=="atAdd"){const r=t.getBoundingClientRect();menu(r.left,r.bottom+4,[["Tab hinzufügen"],...[["home","🏠 Start"],["trade","📈 Trading"],["multi","▦ Multi-Chart"],["jour","📓 Journal & Statistik"],["dev","📱 Geräte"],["fngv","😨 Fear & Greed"]].map(([v,l])=>[l+(S.atabs.some(x=>x.v==v)?" · offen → neues Fenster ↗":""),()=>atAdd(v)]),["🔥 Liq-Heatmap (CoinGlass)",()=>atAdd("heat")],
   ["🌐 Webseite …",()=>ask("Adresse der Webseite (https://…)","https://",v=>{v=v.trim();if(!/^https:\/\/[^\s]+\.[^\s]+/.test(v)){toast("✗ Bitte eine https-Adresse");return}atAdd("web",v)})]]);return}
+ if(t.id=="atVela"){velaOpen();return}
  if(t.id=="atLay"){layMenu(t);return}
  if(t.dataset.atx!=null){const i=+t.dataset.atx,[x]=S.atabs.splice(i,1);save();const el=$(x.v);if(el&&!S.atabs.some(o=>o.v==x.v)&&el.classList.contains("wv"))el.remove();atUi();if(S.av==x.v)show(S.atabs[Math.max(0,i-1)].v);e.stopPropagation();return}
  if(t.dataset.atw!=null){const tb=S.atabs[+t.dataset.atw];winOpen([tb],tb.v);e.stopPropagation();return}

@@ -77,6 +77,11 @@
             android:name=".ScannerActivity"
             android:exported="false" />
         <activity
+            android:name=".VelaActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" />
+        <activity
             android:name=".XActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize" />

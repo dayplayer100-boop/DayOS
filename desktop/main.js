@@ -3,7 +3,7 @@
 const { app, BrowserWindow, shell, net, session, dialog, Menu } = require('electron')
 const fs = require('fs'), path = require('path'), os = require('os'), { spawn } = require('child_process')
 
-const URL = 'https://github.com/dayplayer100-boop/DayOS/releases/latest/download/DayOS-Web.html'
+const WEB_URL = 'https://github.com/dayplayer100-boop/DayOS/releases/latest/download/DayOS-Web.html'
 const dir = () => app.getPath('userData')
 const cache = () => path.join(dir(), 'DayOS-Web.html')
 const winFile = () => path.join(dir(), 'fenster.json')
@@ -14,7 +14,7 @@ function page() { return fs.existsSync(cache()) ? cache() : path.join(__dirname,
 /** Neueste Oberfläche holen; true = neue Version gespeichert. */
 async function update() {
   try {
-    const r = await net.fetch(URL, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
+    const r = await net.fetch(WEB_URL, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
     if (!r.ok) return false
     const html = await r.text()
     if (!html.includes('<html') || !html.includes('DayOS')) return false
@@ -109,6 +109,21 @@ function create() {
   win.on('close', () => { try { fs.writeFileSync(winFile(), JSON.stringify({ ...win.getNormalBounds(), max: win.isMaximized() })) } catch {} })
 }
 
+/** Vela (LuxAlgo) läuft als eigenes DayOS-Fenster. Dort dürfen nur LuxAlgo und die Anmelde-Anbieter geladen werden, alles andere öffnet der Browser. */
+const velaWcs = new WeakSet()
+const LOGIN = /^(accounts\.google\.[a-z.]+|accounts\.youtube\.com|appleid\.apple\.com|(www|m)\.facebook\.com|discord\.com)$/
+const velaOk = url => { try { const u = new URL(url); return u.protocol === 'https:' && (u.hostname === 'vela.luxalgo.com' || u.hostname === 'app.luxalgo.com' || LOGIN.test(u.hostname)) } catch { return false } }
+const isVela = url => { try { return new URL(url).origin === 'https://vela.luxalgo.com' } catch { return false } }
+const velaOpts = (width, height) => ({ width, height, backgroundColor: '#000000', autoHideMenuBar: true, title: 'Vela', webPreferences: { contextIsolation: true, sandbox: true } })
+const chromeUa = wc => wc.setUserAgent(wc.getUserAgent().replace(/ (Electron|dayos-pc|DayOS)\/\S+/gi, ''))   // sonst lehnt Google die Anmeldung ab
+let velaWin
+function openVela(url) {
+  if (velaWin && !velaWin.isDestroyed()) { if (velaWin.isMinimized()) velaWin.restore(); velaWin.focus(); return }
+  velaWin = new BrowserWindow(velaOpts(1400, 880))
+  velaWcs.add(velaWin.webContents); chromeUa(velaWin.webContents)
+  velaWin.loadURL(url).catch(() => {})
+}
+
 // Für jedes Fenster (Hauptfenster + weitere DayOS-Fenster): Links extern öffnen, F11 Vollbild, F5 neu laden
 app.on('web-contents-created', (_, wc) => {
   wc.setWindowOpenHandler(({ url, features }) => {
@@ -119,10 +134,13 @@ app.on('web-contents-created', (_, wc) => {
       if (f.left != null && f.top != null) { o.x = f.left; o.y = f.top }
       return { action: 'allow', overrideBrowserWindowOptions: o }
     }
+    if (velaWcs.has(wc) && (velaOk(url) || url === 'about:blank')) return { action: 'allow', overrideBrowserWindowOptions: velaOpts(560, 760) }   // Anmelde-Fenster
+    if (isVela(url) && wc.getURL().startsWith('file:')) { openVela(url); return { action: 'deny' } }
     if (/^https?:/.test(url)) shell.openExternal(url)
     return { action: 'deny' }
   })
-  wc.on('will-navigate', (e, url) => { if (/^https?:/.test(url)) { e.preventDefault(); shell.openExternal(url) } })
+  wc.on('did-create-window', w => { if (velaWcs.has(wc)) { velaWcs.add(w.webContents); chromeUa(w.webContents) } })
+  wc.on('will-navigate', (e, url) => { if (velaWcs.has(wc) && velaOk(url)) return; if (/^https?:/.test(url)) { e.preventDefault(); shell.openExternal(url) } })
   wc.on('before-input-event', (e, i) => {
     const w = BrowserWindow.fromWebContents(wc)
     if (i.type !== 'keyDown' || !w) return

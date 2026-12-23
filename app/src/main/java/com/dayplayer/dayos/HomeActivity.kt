@@ -69,6 +69,7 @@ class HomeActivity : Activity() {
         "charts" to ("📈" to "Charts"),
         "demo" to ("🎮" to "Demo-\u200BTrading"),
         "bots" to ("🤖" to "Bots"),
+        "vela" to ("📊" to "Vela"),
         "market" to ("🧭" to "Markt"),
         "morning" to ("☕" to "Morgen"),
         "journal" to ("📒" to "Journal"),
@@ -652,6 +653,10 @@ class HomeActivity : Activity() {
             if ("bots" !in l) l.add(minOf(l.indexOf("demo") + 1, l.size), "bots")
             prefs.edit().putBoolean("seenBots", true).putString("tiles", l.joinToString("|")).apply()
         }
+        if (!prefs.getBoolean("seenVela", false)) {
+            if ("vela" !in l) l.add(minOf(l.indexOf("bots") + 1, l.size), "vela")
+            prefs.edit().putBoolean("seenVela", true).putString("tiles", l.joinToString("|")).apply()
+        }
         return l
     }
 
@@ -792,6 +797,7 @@ class HomeActivity : Activity() {
             "chart" -> startActivity(Intent(this, TradingActivity::class.java))
             "split" -> startActivity(Intent(this, SplitActivity::class.java))
             "multi" -> startActivity(Intent(this, MultiChartActivity::class.java))
+            "vela" -> Vela.open(this)
             "market" -> startActivity(Intent(this, MarketActivity::class.java))
             "morning" -> startActivity(Intent(this, MorningActivity::class.java))
             "journal" -> startActivity(Intent(this, JournalActivity::class.java))

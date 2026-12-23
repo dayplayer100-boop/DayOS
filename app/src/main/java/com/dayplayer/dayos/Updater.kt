@@ -244,6 +244,8 @@ class App : Application() {
             } catch (e: Exception) { }
             // Demo-Trades, die Claude per Sprache in den Drive-Ordner gelegt hat
             try { Demo.voiceTick(this@App) { msg -> android.widget.Toast.makeText(this@App, "🎙 $msg", android.widget.Toast.LENGTH_LONG).show() } } catch (e: Exception) { }
+            // Bot-Konten: laufende Vorwärtstests nachrechnen und melden
+            try { Bots.tick(this@App) } catch (e: Exception) { }
             // Geräte-Sync: neuere Einstellungen von einem anderen Gerät übernehmen
             try {
                 Sync.tick(this@App) {

@@ -68,6 +68,7 @@ class HomeActivity : Activity() {
     private val builtIn = linkedMapOf(
         "charts" to ("📈" to "Charts"),
         "demo" to ("🎮" to "Demo-\u200BTrading"),
+        "bots" to ("🤖" to "Bots"),
         "market" to ("🧭" to "Markt"),
         "morning" to ("☕" to "Morgen"),
         "journal" to ("📒" to "Journal"),
@@ -647,6 +648,10 @@ class HomeActivity : Activity() {
             if ("demo" !in l) l.add(minOf(l.indexOf("charts") + 1, l.size), "demo")
             prefs.edit().putBoolean("seenDemo", true).putString("tiles", l.joinToString("|")).apply()
         }
+        if (!prefs.getBoolean("seenBots", false)) {
+            if ("bots" !in l) l.add(minOf(l.indexOf("demo") + 1, l.size), "bots")
+            prefs.edit().putBoolean("seenBots", true).putString("tiles", l.joinToString("|")).apply()
+        }
         return l
     }
 
@@ -783,6 +788,7 @@ class HomeActivity : Activity() {
         when (id) {
             "charts" -> pickChart()
             "demo" -> Demo.menu(this)
+            "bots" -> startActivity(Intent(this, BotsActivity::class.java))
             "chart" -> startActivity(Intent(this, TradingActivity::class.java))
             "split" -> startActivity(Intent(this, SplitActivity::class.java))
             "multi" -> startActivity(Intent(this, MultiChartActivity::class.java))

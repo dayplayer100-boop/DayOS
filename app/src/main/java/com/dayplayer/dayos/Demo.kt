@@ -561,6 +561,7 @@ object Demo {
                 else "Konto ${money(ac.equity { it.last })} (Start ${money(ac.start)}) · ${ac.pos.count { it.open }} offen · ${ac.pos.count { !it.open }} Limit")
             for ((t, act) in listOf<Pair<String, () -> Unit>>(
                 "📈   Trading\nChart mit Long und Short" to { openChart(a) },
+                "🤖   Bots\neinrichten, Backtest, Vorwärtstest" to { a.startActivity(Intent(a, BotsActivity::class.java)) },
                 "📊   Analyse\nbeste Uhrzeit, Fehler, Verlauf" to { a.startActivity(Intent(a, DemoStatsActivity::class.java)) },
                 "📒   Journal\nalle Demo-Trades" to { a.startActivity(Intent(a, JournalActivity::class.java).putExtra("demo", true)) })) {
                 p.addView(tv(a, 16f, Ui.INK, t).apply {

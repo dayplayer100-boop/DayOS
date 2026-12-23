@@ -1886,6 +1886,7 @@ const jDoc=()=>((HUB.ok?HUB.doc:SYNC.doc)||{journal:{items:{}}}).journal.items;
 function mapOut(){const o={};for(const m of SMAP){const v=gp(m.p);if(v!=null)o[m.sk]={t:m.t,v:cv_(m.t,v)}}const ex=phEx();
  for(const[k,a]of Object.entries(S.dr)){const[e,c]=split(k);if(e==ex&&/^[A-Z0-9]{1,20}$/.test(c))o["trading:dr_"+c]={t:"s",v:drOut(a)}}
  o["trading:coins"]={t:"s",v:S.fav.filter(k=>split(k)[0]==ex).map(k=>split(k)[1]).join(",")};
+ for(const b of S.bots||[])o["trading:bot_"+b.id]={t:"s",v:JSON.stringify(b)};for(const id of Object.keys(S.botDel||{}))o["trading:bot_"+id]={t:"s",v:""};
  o["@desktop:web:ui"]={t:"j",v:{ui:S.ui,look:S.look,p:S.p||null,lay}};return o}
 const SYNC={sent:{},auto:localStorage.dayosAuto!="0",pend:0,doc:null};
 /** Fremde Werte übernehmen (vom Hub oder aus Firebase). */
@@ -1897,6 +1898,12 @@ function fromDoc(d,full){if(!d||W)return;let n=0,ui=false,dm=false;const st=d.se
  for(const[k,e]of Object.entries(st)){if(k.startsWith("trading:dr_")){const key=ex+":"+k.slice(11),cur=S.dr[key]?drOut(S.dr[key]):"[]";
   if(cur!==e.v&&M_.on&&M_.dr&&fromPhone(e)){SYNC.sent[k]=JSON.stringify(cur);PEND[k]={cat:"Zeichnungen",name:label(key).split(" · ")[0],apply:()=>{const a=drIn(e.v);if(a)S.dr[key]=a;SYNC.sent[k]=JSON.stringify(e.v)}};continue}
   delete PEND[k];SYNC.sent[k]=JSON.stringify(e.v);if(cur!==e.v){const a=drIn(e.v);if(a){S.dr[key]=a;n++}}}}
+ // Bot-Konten: je Bot ein Feld, "" = gelöscht. Wie Demo-Trades ohne Rückfrage übernommen (nur Spielgeld), die neueste Änderung gilt.
+ for(const[k,e]of Object.entries(st)){if(!k.startsWith("trading:bot_"))continue;const id=k.slice(12),L=S.bots||(S.bots=[]),i=L.findIndex(b=>b.id==id);let v=null;
+  if(e.v){if((S.botDel||{})[id]){delete SYNC.sent[k];continue}try{v=JSON.parse(e.v)}catch(er){continue}if(!v||v.id!=id||!Array.isArray(v.coins))continue}
+  const j=v?JSON.stringify(v):"";SYNC.sent[k]=JSON.stringify(j);if(j===(i<0?"":JSON.stringify(L[i])))continue;
+  if(v){if(i<0)L.push(v);else L[i]=v}else{L.splice(i,1);(S.botDel||(S.botDel={}))[id]=1}
+  delete BOTR[id];n++;clearTimeout(SYNC.bot);SYNC.bot=setTimeout(()=>{botUi();botTick(false)},300)}
  if(st["trading:coins"]&&M_.on&&M_.set&&fromPhone(st["trading:coins"])){const e=st["trading:coins"],cur=S.fav.filter(k=>split(k)[0]==ex).map(k=>split(k)[1]).join(",");
   if(String(e.v||"")!==cur){SYNC.sent["trading:coins"]=JSON.stringify(cur);PEND["trading:coins"]={cat:"Watchlist",name:String(e.v||"").split(",").length+" Coins",apply:()=>{SYNC.sent["trading:coins"]=JSON.stringify(e.v);const want=String(e.v||"").split(",").filter(Boolean).map(c=>ex+":"+c),keep=S.fav.filter(k=>split(k)[0]!=ex||want.includes(k));want.forEach(k=>keep.includes(k)||keep.push(k));S.fav=keep}}}}
  else if(st["trading:coins"]){const e=st["trading:coins"];delete PEND["trading:coins"];SYNC.sent["trading:coins"]=JSON.stringify(e.v);const want=String(e.v||"").split(",").filter(Boolean).map(c=>ex+":"+c);
@@ -2191,7 +2198,7 @@ const BOT0={name:"Bot",start:1000,taker:.05,maker:.02,coins:["Binance:BTC"],tf:"
 const BOTS=()=>S.bots||(S.bots=[]),BOTR={};let botBusy=false;
 const BSZ={"risk%":"Risiko % vom Konto","risk$":"Max. Verlust $ je Trade","margin":"Fester Margin $ je Trade (mit Hebel)","auto":"Auto (1 % Risiko)"};
 async function botHist(key,tf,from,to){const[ex,c]=split(key),src=ex=="Binance Futures"?ex:"Binance",out=[];let f=from,n=0;
- while(f<to&&n++<80){let a;try{a=await kl(src,c,tf,1000,f)}catch(e){break}if(!a||!a.length)break;for(const k of a)if(k.t<to&&(!out.length||k.t>out[out.length-1].t))out.push(k);const nx=a[a.length-1].t+TMS[tf];if(nx<=f)break;f=nx}return out}
+ while(f<to&&n++<240){let a;try{a=await kl(src,c,tf,1000,f)}catch(e){break}if(!a||!a.length)break;for(const k of a)if(k.t<to&&(!out.length||k.t>out[out.length-1].t))out.push(k);const nx=a[a.length-1].t+TMS[tf];if(nx<=f)break;f=nx}return out}
 /** Trades (in R) → Kontoverlauf in $ nach Größen-Regel, mit Notbremse. */
 function botBook(b,trades){let bal=+b.start,pk=bal,dd=0,stop=null;const out=[];
  for(const t of trades.sort((x,y)=>x.t-y.t)){if(stop)break;const R=Math.abs(t.e-t.sl)/t.e;
@@ -2209,7 +2216,7 @@ async function botRun(b,force){const now=Date.now(),warm=400*TMS[b.tf];let from,
  const prev=old.prevN;if(b.mode=="fwd"&&prev!=null&&bk.trades.length>prev){const t=bk.trades[bk.trades.length-1];botNote(b,`${label(t.key).split(" · ")[0]} ${t.long?"Long":"Short"} beendet: ${t.reason} · ${usd(t.pnl)}`)}
  if(b.mode=="fwd"&&old.prevOpen!=null&&open.length>old.prevOpen){const o=open[open.length-1];botNote(b,`${label(o.key).split(" · ")[0]} ${o.long?"Long":"Short"} eröffnet @ ${fmt(o.e)}`)}
  res.prevN=bk.trades.length;res.prevOpen=open.length;BOTR[b.id]=res;if(bk.stop&&b.mode=="fwd"&&!b.braked){b.braked=true;save();botNote(b,`⛔ Notbremse: Rückgang ${n2(bk.stop.dd,1)} % – Bot pausiert`)}return res}
-function botNote(b,txt){toast("🤖 "+b.name+": "+txt);phonePush("🤖 "+b.name,txt);try{if(window.Notification&&Notification.permission=="granted")new Notification("DayOS Bot · "+b.name,{body:txt})}catch(e){}
+function botNote(b,txt){toast("🤖 "+b.name+": "+txt);try{if(window.Notification&&Notification.permission=="granted")new Notification("DayOS Bot · "+b.name,{body:txt})}catch(e){}
  S.botEvt={t:Date.now(),txt:b.name+": "+txt};save()}
 async function botTick(force){if(W||botBusy)return;botBusy=true;try{for(const b of BOTS()){if(b.on===false&&!force)continue;if(b.mode=="fwd"&&b.braked)continue;try{await botRun(b,force)}catch(e){BOTR[b.id]={err:String(e.message||e)}}}}finally{botBusy=false;botUi()}}
 if(!W){setInterval(()=>botTick(false),3e5);setTimeout(()=>botTick(false),4e3)}
@@ -2269,8 +2276,8 @@ $("botD").addEventListener("input",e=>{const t=e.target,d=t.dataset;if(!BF)retur
 $("botD").addEventListener("change",e=>$("botD").dispatchEvent(new Event("input",{bubbles:true})));
 $("botD").addEventListener("click",async e=>{const t=e.target,d=t.dataset,box=$("botD");if(t.id=="botD"||d.bx!=null){box.style.display="none";BF=null;return}
  if(d.bsave!=null){const b=BF;if(!b.coins.length){toast("Mindestens einen Coin wählen");return}if(!(b.start>0)){toast("Startkapital fehlt");return}const i=BOTS().findIndex(x=>x.id==b.id);
-  if(i>=0){const o=BOTS()[i];if(o.mode!=b.mode||b.mode=="fwd"&&o.tf!=b.tf)delete b.fwdFrom;BOTS()[i]=b}else BOTS().push(b);b.braked=false;delete BOTR[b.id];save();box.style.display="none";BF=null;botUi();await botRun(b,true).catch(er=>BOTR[b.id]={err:String(er.message||er)});botUi();return}
- if(d.bdel!=null){if(confirm("Bot-Konto „"+BF.name+"“ löschen?")){S.bots=BOTS().filter(x=>x.id!=BF.id);delete BOTR[BF.id];save();box.style.display="none";BF=null;botUi()}return}
+  if(i>=0){const o=BOTS()[i];if(o.mode!=b.mode||b.mode=="fwd"&&o.tf!=b.tf)delete b.fwdFrom;BOTS()[i]=b}else BOTS().push(b);if(b.mode=="fwd"&&!b.fwdFrom)b.fwdFrom=Date.now();b.braked=false;delete BOTR[b.id];save();box.style.display="none";BF=null;botUi();await botRun(b,true).catch(er=>BOTR[b.id]={err:String(er.message||er)});botUi();return}
+ if(d.bdel!=null){if(confirm("Bot-Konto „"+BF.name+"“ löschen?")){S.bots=BOTS().filter(x=>x.id!=BF.id);(S.botDel||(S.botDel={}))[BF.id]=1;delete BOTR[BF.id];save();box.style.display="none";BF=null;botUi()}return}
  const b=BOTS().find(x=>x.id==(d.bed||d.bre||d.bon||d.brs||d.bbr));if(!b)return;
  if(d.bed)botForm(b);else if(d.bre){await botRun(b,true);botView(b.id)}else if(d.bon){b.on=b.on===false;save();botUi();botView(b.id)}else if(d.brs){b.fwdFrom=Date.now();b.braked=false;delete BOTR[b.id];save();await botRun(b,true);botView(b.id)}else if(d.bbr){b.braked=false;b.brake=0;save();await botRun(b,true);botView(b.id)}});
 // ---------- Journal-Statistik (eigener Bereich, nicht im Chart) ----------

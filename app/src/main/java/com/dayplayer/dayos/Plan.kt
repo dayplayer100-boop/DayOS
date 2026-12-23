@@ -17,9 +17,13 @@ object Plan {
     private class Z(val idx: Int, val lo: Double, val hi: Double, val bull: Boolean)
 
     /** Plan zur letzten Kerze von [k] (Aufrufer gibt nur abgeschlossene Kerzen). per = Reset-Periode des VWAP in ms. */
-    fun last(k: List<Candle>, crv: Double, minSc: Int, per: Long): Res? {
+    fun last(k: List<Candle>, crv: Double, minSc: Int, per: Long): Res? = series(k, crv, minSc, per, k.size - 1).lastOrNull()
+
+    /** Plan zu jeder Kerze ab Index [from] (davor null). Für Kerze i zählen nur Kerzen bis i – Grundlage für den Bot-Backtest. */
+    fun series(k: List<Candle>, crv: Double, minSc: Int, per: Long, from: Int = 0): Array<Res?> {
         val n = k.size
-        if (n < 30) return null
+        val out = arrayOfNulls<Res>(n)
+        if (n < 30) return out
         val at = DoubleArray(n)
         for (i in 0 until n) {
             val c = k[i]
@@ -54,9 +58,12 @@ object Plan {
                 for (u in w - 5..w + 5) { if (k[u].h > k[w].h) hi = false; if (k[u].l < k[w].l) lo = false }
                 if (hi) sh.add(k[w].h); if (lo) sl_.add(k[w].l)
             }
+            if (i >= from && i >= 29 && (bu.isNotEmpty() || be.isNotEmpty())) out[i] = at(k, i, at[i], m, sd, bu, be, sh, sl_, crv, minSc)
         }
-        val i = n - 1
-        if (bu.isEmpty() && be.isEmpty()) return null
+        return out
+    }
+
+    private fun at(k: List<Candle>, i: Int, atr: Double, m: Double, sd: Double, bu: List<Z>, be: List<Z>, sh: List<Double>, sl_: List<Double>, crv: Double, minSc: Int): Res? {
         val a = max(0, i - 150 + 1)
         var mn = Double.MAX_VALUE; var mx = -Double.MAX_VALUE
         for (u in a..i) { mn = min(mn, k[u].l); mx = max(mx, k[u].h) }
@@ -91,7 +98,7 @@ object Plan {
         val z = best ?: return null
         val long = z.bull
         val e = if (long) z.hi else z.lo
-        val sl = if (long) z.lo - .25 * at[i] else z.hi + .25 * at[i]
+        val sl = if (long) z.lo - .25 * atr else z.hi + .25 * atr
         val r = abs(e - sl)
         if (!(r > 0)) return null
         val dr = if (long) 1 else -1

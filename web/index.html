@@ -220,7 +220,7 @@ body:not(.noanim) .w{transition:background .6s}
  <div class="stats" id="jst"></div>
  <div class="pnl"><h3>Kurve (R kumuliert) <span class="m" style="float:right">historisch, rückblickend</span></h3><canvas id="jeq"></canvas></div>
  <div class="jgrid" id="jbr"></div>
- <div class="pnl" id="botP"><h3>🤖 Bot-Konten <span class="m" style="float:right;text-transform:none;letter-spacing:0">Plan-Strategie je Konto · Backtest (Vergangenheit) oder Vorwärtstest (ab jetzt) · nur Demo</span></h3><div id="botL"></div></div>
+ <div class="pnl" id="botP"><h3>🤖 Bot-Konten <span class="m" style="float:right;text-transform:none;letter-spacing:0">Eigene Signale je Konto · Backtest (Vergangenheit) oder Vorwärtstest (ab jetzt) · nur Demo</span></h3><div id="botL"></div></div>
  <div class="pnl"><h3>Abgeschlossene Demo-Trades</h3><div id="jtab"></div></div>
  <div class="pnl" style="max-width:520px"><h3>Konto-Einstellungen</h3>
   <label>Startkapital $ <input id="aStart" type="number" step="100"></label>
@@ -504,7 +504,7 @@ function luxCalc(K,L=5){const n=K.length;if(n<L*3)return null;let bu=[],be=[],os
   const R=20,bin=Math.max((hi-lo)/R,1e-12),vo=Array(R).fill(0);for(let i=0;i<m;i++)if(as[i]==c){const kk=K[n-1-i],wr=Math.max(kk.h-kk.l,1e-12);for(let b=0;b<R;b++){const bl=lo+b*bin,iL=Math.max(kk.l,bl),iH=Math.min(kk.h,bl+bin);if(iH>iL)vo[b]+=kk.v*(iH-iL)/wr}}
   let pi=0;for(let b=0;b<R;b++)if(vo[b]>vo[pi])pi=b;cl.push({rank,lo,bin,vols:vo,poc:lo+(pi+.5)*bin})});return{obs,cl}}
 /** SK-Sequenzen (AIO ⑯): 0→A impulsiv, Einstieg bei Berührung GKL 50, SL = Punkt 0. */
-function skCalc(c,len,impMin,tgtR,good){const n=c.length;if(n<len*2+20)return null;
+function skCalc(c,len,impMin,tgtR,good,all){const n=c.length;if(n<len*2+20)return null;
  const de=c.map(k=>{const r=k.h-k.l;return r<=0?0:k.v*((k.c-k.l)-(k.h-k.c))/r}),at=[];
  for(let i=0;i<n;i++){const tr=i?Math.max(c[i].h-c[i].l,Math.abs(c[i].h-c[i-1].c),Math.abs(c[i].l-c[i-1].c)):c[i].h-c[i].l;at[i]=i?(at[i-1]*13+tr)/14:tr}
  const pH=i=>{const p=i-len;if(p-len<0)return false;const v=c[p].h;for(let j=p-len;j<p;j++)if(c[j].h>v)return false;for(let j=p+1;j<=i;j++)if(c[j].h>=v)return false;return true};
@@ -516,17 +516,19 @@ function skCalc(c,len,impMin,tgtR,good){const n=c.length;if(n<len*2+20)return nu
   if(pH(i)){hi=c[i-len].h;hiB=i-len;if(loB>=0&&loB<hiB&&hi>lo){L0=lo;LA=hi;LAB=hiB;LImp=hiB-loB;L0B=loB;LC=cvN;LArm=lowN>LA-.5*(LA-L0)}}
   if(cur&&i>cur.iTrig){const t=cur,hs=t.long?k.l<=t.sl:k.h>=t.sl,ht=t.long?k.h>=t.tp:k.l<=t.tp;if(hs||ht||i-t.iTrig>300){t.iEnd=i;t.res=ht&&!hs?1:hs?-1:2;if(t.ok){if(t.res==1)w++;else if(t.res==-1)ls++}cur=null}}
   if(LArm){if(k.l<L0)LArm=false;else if(k.h>LA){LA=k.h;LAB=i;LImp=i-L0B;LC=0}}
-  if(LArm&&LAB!=i){const x=LA-L0,el=LA-.5*x;if(k.l<=el){LArm=false;const q=imp(L0,LA,LImp,i)&&LC>0;if(!cur&&(q||!good)&&k.c<el+tgtR*x&&k.c>L0){cur={long:true,i0:L0B,p0:L0,iA:LAB,pA:LA,iTrig:i,entry:k.c,sl:L0,tp:el+tgtR*x,ok:q,iEnd:-1,res:0};tr.push(cur)}}}
+  if(LArm&&LAB!=i){const x=LA-L0,el=LA-.5*x;if(k.l<=el){LArm=false;const q=imp(L0,LA,LImp,i)&&LC>0;if((all||!cur)&&(q||!good)&&k.c<el+tgtR*x&&k.c>L0){cur={long:true,i0:L0B,p0:L0,iA:LAB,pA:LA,iTrig:i,entry:k.c,sl:L0,tp:el+tgtR*x,ok:q,iEnd:-1,res:0};tr.push(cur)}}}
   if(SArm){if(k.h>S0)SArm=false;else if(k.l<SA){SA=k.l;SAB=i;SImp=i-S0B;SC=0}}
-  if(SArm&&SAB!=i){const x=S0-SA,es=SA+.5*x;if(k.h>=es){SArm=false;const q=imp(S0,SA,SImp,i)&&SC<0;if(!cur&&(q||!good)&&k.c>es-tgtR*x&&k.c<S0){cur={long:false,i0:S0B,p0:S0,iA:SAB,pA:SA,iTrig:i,entry:k.c,sl:S0,tp:es-tgtR*x,ok:q,iEnd:-1,res:0};tr.push(cur)}}}}
- const l=n-1;return{trades:tr.slice(-25),aL:LArm?{long:true,i0:L0B,p0:L0,iA:LAB,pA:LA,cvdOk:LC>0,impOk:imp(L0,LA,LImp,l)}:null,aS:SArm?{long:false,i0:S0B,p0:S0,iA:SAB,pA:SA,cvdOk:SC<0,impOk:imp(S0,SA,SImp,l)}:null,w,ls}}
+  if(SArm&&SAB!=i){const x=S0-SA,es=SA+.5*x;if(k.h>=es){SArm=false;const q=imp(S0,SA,SImp,i)&&SC<0;if((all||!cur)&&(q||!good)&&k.c>es-tgtR*x&&k.c<S0){cur={long:false,i0:S0B,p0:S0,iA:SAB,pA:SA,iTrig:i,entry:k.c,sl:S0,tp:es-tgtR*x,ok:q,iEnd:-1,res:0};tr.push(cur)}}}}
+ const l=n-1;return{trades:all?tr:tr.slice(-25),aL:LArm?{long:true,i0:L0B,p0:L0,iA:LAB,pA:LA,cvdOk:LC>0,impOk:imp(L0,LA,LImp,l)}:null,aS:SArm?{long:false,i0:S0B,p0:S0,iA:SAB,pA:SA,cvdOk:SC<0,impOk:imp(S0,SA,SImp,l)}:null,w,ls}}
+/** ADX (Trendstärke) nach Wilder. */
+const adxCalc=(K,p)=>{const n=K.length;const o=[0];let tr=0,pd=0,md=0,ax=0;for(let i=1;i<n;i++){const a=K[i],q=K[i-1],t=Math.max(a.h-a.l,Math.abs(a.h-q.c),Math.abs(a.l-q.c)),u=a.h-q.h,dn=q.l-a.l;tr=tr-tr/p+t;pd=pd-pd/p+(u>dn&&u>0?u:0);md=md-md/p+(dn>u&&dn>0?dn:0);
+   const pi=tr?100*pd/tr:0,mi=tr?100*md/tr:0,dx=pi+mi?100*Math.abs(pi-mi)/(pi+mi):0;ax+=(dx-ax)/p;o[i]=ax}return o};
 /** Lorentzian Classification (nach jdehorty): kNN mit Lorentz-Abstand + Kernel-Regression. */
 function lorCalc(K,k=8){const n=K.length,c=K.map(x=>x.c),sig=Array(n).fill(0),ker=[],up=[];if(n<60)return null;
  const nm=a=>{let lo=1e300,hi=-1e300;for(const v of a){lo=Math.min(lo,v);hi=Math.max(hi,v)}const r=hi-lo||1;return a.map(v=>(v-lo)/r)},hlc=K.map(x=>(x.h+x.l+x.c)/3);
  const cci=p=>{const ma=sma(hlc,p);return hlc.map((v,i)=>{const a=Math.max(0,i-p+1);let md=0;for(let j=a;j<=i;j++)md+=Math.abs(hlc[j]-ma[i]);md/=i-a+1;return md?(v-ma[i])/(.015*md):0})};
  const wt=(n1,n2)=>{const es=ema(hlc,n1),d=ema(hlc.map((v,i)=>Math.abs(v-es[i])),n1),ci=hlc.map((v,i)=>d[i]?(v-es[i])/(.015*d[i]):0),w1=ema(ci,n2),w2=sma(w1,4);return w1.map((v,i)=>v-w2[i])};
- const adx=p=>{const o=[0];let tr=0,pd=0,md=0,ax=0;for(let i=1;i<n;i++){const a=K[i],q=K[i-1],t=Math.max(a.h-a.l,Math.abs(a.h-q.c),Math.abs(a.l-q.c)),u=a.h-q.h,dn=q.l-a.l;tr=tr-tr/p+t;pd=pd-pd/p+(u>dn&&u>0?u:0);md=md-md/p+(dn>u&&dn>0?dn:0);
-   const pi=tr?100*pd/tr:0,mi=tr?100*md/tr:0,dx=pi+mi?100*Math.abs(pi-mi)/(pi+mi):0;ax+=(dx-ax)/p;o[i]=ax}return o};
+ const adx=p=>adxCalc(K,p);
  const f=[nm(rsi(c,14)),nm(wt(10,11)),nm(cci(20)),nm(adx(20)),nm(rsi(c,9))],lab=c.map((v,i)=>i+4<n?(c[i+4]>v?1:c[i+4]<v?-1:0):0);let last=0;
  for(let i=50;i<n;i++){const ds=[],pr=[];let lD=-1;for(let j=Math.max(0,i-2000);j<i-4;j++){if(j%4)continue;let d=0;for(const fe of f)d+=Math.log(1+Math.abs(fe[i]-fe[j]));
    if(d>=lD){lD=d;ds.push(d);pr.push(lab[j]);if(pr.length>k){lD=ds[Math.floor(k*3/4)];ds.shift();pr.shift()}}}
@@ -1169,17 +1171,80 @@ const planOpt=tf=>({crv:S.plan.crv,minSc:S.plan.minSc||3,per:tf=="1d"||tf=="1w"?
 let PLC={k:"",v:null};
 function planNow(){const n=K.length;if(n<31)return null;const k=[S.key,S.tf,n,K[n-2].t,K[0].t,S.plan.crv,S.plan.minSc].join();if(PLC.k!=k)PLC={k,v:planSeries(K.slice(0,-1),planOpt(S.tf)).pop()};return PLC.v}
 const planAuto=()=>(S.plan.autos||[]).some(a=>a.key==S.key&&a.tf==S.tf);
-/** Backtest: Limit-Order am Plan-Einstieg ab der Kerze nach dem Signal, SL/TP/BE/TP1 wie im Demo-Konto. Gleiche Kerze SL+TP → SL (vorsichtig).
+// ---------- Bot-Signale, frei kombinierbar („sk“, „macd“, „rsi:14,30“ …). Gleiche Liste und Rechnung wie am Handy (BotSig.kt). ----------
+// k: 0 = Auslöser (gilt „win“ Kerzen), 1 = Filter mit Richtung, 2 = Filter ohne Richtung; p = [Standard, min, max, ganzzahlig]; up = erster Wert < zweiter
+const SIGS={zone:{n:"Zone",i:"Limit-Order an Order-Block-Zone",k:0,p:[]},
+ sk:{n:"SK",i:"SK-Sequenz berührt GKL 50 (geprüft: Impuls und Volumen passen)",k:0,p:[[10,3,50,1],[1,0,1,1]]},
+ macd:{n:"MACD-Kreuz",i:"MACD kreuzt Signallinie",k:0,p:[[12,2,200,1],[26,3,400,1],[9,2,100,1]],up:1},
+ rsi:{n:"RSI-Umkehr",i:"RSI verlässt überverkauft / überkauft",k:0,p:[[14,2,100,1],[30,5,45,1]]},
+ div:{n:"RSI-Divergenz",i:"Kurs tieferes Tief, RSI höheres Tief (Short umgekehrt)",k:0,p:[[14,2,100,1]]},
+ stoch:{n:"Stoch-Kreuz",i:"Stochastik kreuzt im Extrembereich",k:0,p:[[14,2,100,1],[20,5,45,1]]},
+ ema:{n:"EMA-Kreuz",i:"schnelle EMA kreuzt langsame",k:0,p:[[20,2,400,1],[50,3,400,1]],up:1},
+ st:{n:"Supertrend",i:"Supertrend dreht",k:0,p:[[10,2,100,1],[3,0.5,10,0]]},
+ bb:{n:"Bollinger-Rücklauf",i:"Schluss zurück im Band",k:0,p:[[20,5,200,1],[2,0.5,5,0]]},
+ bbout:{n:"Bollinger-Ausbruch",i:"Schluss außerhalb des Bands",k:0,p:[[20,5,200,1],[2,0.5,5,0]]},
+ break:{n:"Ausbruch",i:"Schluss über Hoch / unter Tief der letzten Kerzen",k:0,p:[[20,3,300,1]]},
+ vwap:{n:"VWAP-Kreuz",i:"Schluss kreuzt VWAP",k:0,p:[]},
+ engulf:{n:"Engulfing",i:"Kerze umschließt die vorige",k:0,p:[]},
+ trend:{n:"Trend-EMA",i:"nur auf der richtigen Seite der EMA",k:1,p:[[200,5,400,1]]},
+ emaup:{n:"EMA-Lage",i:"schnelle EMA über / unter langsamer",k:1,p:[[20,2,400,1],[50,3,400,1]],up:1},
+ macdup:{n:"MACD-Lage",i:"MACD über / unter Signallinie",k:1,p:[[12,2,200,1],[26,3,400,1],[9,2,100,1]],up:1},
+ rsiup:{n:"RSI-Lage",i:"RSI über / unter 50",k:1,p:[[14,2,100,1]]},
+ stup:{n:"Supertrend-Lage",i:"Supertrend grün / rot",k:1,p:[[10,2,100,1],[3,0.5,10,0]]},
+ vwapup:{n:"VWAP-Lage",i:"Schluss über / unter VWAP",k:1,p:[]},
+ cvd:{n:"CVD",i:"Kauf- / Verkaufsdruck der letzten Kerzen (geschätzt)",k:1,p:[[20,3,300,1]]},
+ obv:{n:"OBV",i:"OBV über / unter seiner EMA",k:1,p:[[20,3,300,1]]},
+ vol:{n:"Volumen",i:"Volumen über dem Schnitt der letzten 20",k:2,p:[[1.5,0.5,10,0]]},
+ adx:{n:"ADX",i:"Trendstärke über dem Wert",k:2,p:[[20,5,60,1]]}};
+const sigId=s=>s.split(":")[0],sigDef=s=>Object.hasOwn(SIGS,sigId(s))?SIGS[sigId(s)]:null;
+function sigArgs(s){const d=sigDef(s);if(!d)return null;const j=s.indexOf(":"),t=j<0?[]:s.slice(j+1).split(",");if(t.length>d.p.length)return null;const a=[];
+ for(let i=0;i<d.p.length;i++){const q=d.p[i];if(i<t.length){if(!/^\d{1,4}(\.\d{1,3})?$/.test(t[i]))return null;a[i]=+t[i]}else a[i]=q[0];if(!(a[i]>=q[1]&&a[i]<=q[2])||q[3]&&a[i]%1)return null}return d.up&&a[0]>=a[1]?null:a}
+const sigName=s=>{const d=sigDef(s);if(d&&sigId(s)=="sk"){const a=sigArgs(s);if(a)return"SK"+(a[0]!=10?" "+a[0]:"")+(a[1]?"":" alle")}return d?d.n+(s.includes(":")?" "+s.slice(s.indexOf(":")+1).replace(/,/g,"/").replace(/\./g,","):""):s},sigLabel=l=>l.map(sigName).join(" + ");
+function sigCheck(l){if(!l.length||l.length>6)return"Bitte 1 bis 6 Signale angeben";for(const s of l){if(!sigDef(s))return"Unbekanntes Signal: "+s;if(!sigArgs(s))return`Ungültige Werte bei ${sigId(s)}: ${s}`}
+ if(new Set(l.map(sigId)).size!=l.length)return"Ein Signal ist doppelt";return l.every(s=>sigDef(s).k==2)?`Nur ${l.map(s=>sigDef(s).n).join(" + ")} gibt keine Richtung vor – bitte ein weiteres Signal dazu`:null}
+/** Alle Signale zusammen (UND), je Kerze nur mit Daten bis zu ihrem Schluss: ok 1 = Long, 2 = Short, 3 = beide; ev = frischer Auslöser; sk = Stop (Punkt 0). */
+function sigCalc(K,l,win,per){const n=K.length,ok=new Array(n).fill(3),ev=new Array(n).fill(0),c=K.map(k=>k.c);let sk=null;
+ for(const s of l){const id=sigId(s),d=sigDef(s);if(!d||id=="zone")continue;const a=sigArgs(s)||d.p.map(q=>q[0]),m=new Array(n).fill(0);
+  const cross=(x,y)=>{for(let i=1;i<n;i++)m[i]=x[i]>y[i]&&x[i-1]<=y[i-1]?1:x[i]<y[i]&&x[i-1]>=y[i-1]?2:0},side=(x,y)=>{for(let i=0;i<n;i++)m[i]=x[i]>y[i]?1:x[i]<y[i]?2:0};
+  if(id=="sk"){sk=new Array(n).fill(0);const r=skCalc(K,a[0],.4,.618,a[1]==1,true);for(const t of r?r.trades:[]){m[t.iTrig]=t.long?1:2;sk[t.iTrig]=t.sl}for(let i=1;i<n;i++)if(!m[i])sk[i]=sk[i-1]}
+  else if(id=="macd"||id=="macdup"){const r=macd(c,...a);(id=="macd"?cross:side)(r[0],r[1])}
+  else if(id=="rsi"){const r=rsi(c,a[0]),lo=a[1],hi=100-lo;for(let i=1;i<n;i++)m[i]=r[i]>lo&&r[i-1]<=lo?1:r[i]<hi&&r[i-1]>=hi?2:0}
+  else if(id=="rsiup")side(rsi(c,a[0]),new Array(n).fill(50));
+  else if(id=="div"){const r=rsi(c,a[0]);let pl=-1,ph=-1;for(let i=10;i<n;i++){const w=i-5;let hi=true,lo=true;for(let u=w-5;u<=w+5;u++){if(K[u].h>K[w].h)hi=false;if(K[u].l<K[w].l)lo=false}
+    if(lo){if(pl>=0&&w-pl<=60&&K[w].l<K[pl].l&&r[w]>r[pl])m[i]=1;pl=w}if(hi){if(ph>=0&&w-ph<=60&&K[w].h>K[ph].h&&r[w]<r[ph])m[i]=2;ph=w}}}
+  else if(id=="stoch"){const[x,y]=stoch(K,a[0]);cross(x,y);for(let i=1;i<n;i++)if(m[i]==1&&Math.min(x[i-1],y[i-1])>=a[1]||m[i]==2&&Math.max(x[i-1],y[i-1])<=100-a[1])m[i]=0}
+  else if(id=="ema"||id=="emaup")(id=="ema"?cross:side)(ema(c,a[0]),ema(c,a[1]));
+  else if(id=="trend")side(c,ema(c,a[0]));
+  else if(id=="st"||id=="stup"){const t=superT(K,a[0],a[1]);for(let i=1;i<n;i++)m[i]=id=="stup"||t[i]!=t[i-1]?t[i]:0}
+  else if(id=="bb"||id=="bbout"){const[,u,o]=bb(c,a[0],a[1]);for(let i=1;i<n;i++)m[i]=id=="bbout"?(c[i]>u[i]&&c[i-1]<=u[i-1]?1:c[i]<o[i]&&c[i-1]>=o[i-1]?2:0):(c[i]>o[i]&&c[i-1]<=o[i-1]?1:c[i]<u[i]&&c[i-1]>=u[i-1]?2:0)}
+  else if(id=="break"){let old=0;for(let i=a[0];i<n;i++){let hi=-1e300,lo=1e300;for(let j=i-a[0];j<i;j++){hi=Math.max(hi,K[j].h);lo=Math.min(lo,K[j].l)}const now=c[i]>hi?1:c[i]<lo?2:0;if(now!=old)m[i]=now;old=now}}
+  else if(id=="vwap"||id=="vwapup")(id=="vwap"?cross:side)(c,vwapDev(K,per>864e5).m);
+  else if(id=="engulf")for(let i=1;i<n;i++){const x=K[i-1],y=K[i];m[i]=x.c<x.o&&y.c>y.o&&y.c>=x.o&&y.o<=x.c?1:x.c>x.o&&y.c<y.o&&y.c<=x.o&&y.o>=x.c?2:0}
+  else if(id=="cvd"){const de=K.map(x=>{const r=x.h-x.l;return r<=0?0:x.v*((x.c-x.l)-(x.h-x.c))/r});for(let i=0;i<n;i++){let t=0;for(let j=Math.max(0,i-a[0]+1);j<=i;j++)t+=de[j];m[i]=t>0?1:t<0?2:0}}
+  else if(id=="obv"){const o=[0];for(let i=1;i<n;i++)o[i]=o[i-1]+(c[i]>c[i-1]?K[i].v:c[i]<c[i-1]?-K[i].v:0);side(o,ema(o,a[0]))}
+  else if(id=="vol")for(let i=20;i<n;i++){let t=0;for(let j=i-20;j<i;j++)t+=K[j].v;if(K[i].v>=a[0]*t/20)m[i]=3}
+  else if(id=="adx"){const x=adxCalc(K,14);for(let i=0;i<n;i++)if(x[i]>=a[0])m[i]=3}
+  if(d.k==0){let dir=0,at=0;for(let i=0;i<n;i++){if(m[i]){dir=m[i];at=i;ev[i]|=dir}ok[i]&=dir&&i-at<win?dir:0}}else for(let i=0;i<n;i++)ok[i]&=m[i]}
+ return{ok,ev,sk}}
+function superT(K,p,f){const o=[];let at=0,lo=0,hi=0,d=1;for(let i=0;i<K.length;i++){const x=K[i],tr=i?Math.max(x.h-x.l,Math.abs(x.h-K[i-1].c),Math.abs(x.l-K[i-1].c)):x.h-x.l;at=i?(at*(p-1)+tr)/p:tr;
+ const m=(x.h+x.l)/2;let a=m-f*at,b=m+f*at;if(i){if(K[i-1].c>lo)a=Math.max(a,lo);if(K[i-1].c<hi)b=Math.min(b,hi);d=d==2&&x.c>hi?1:d==1&&x.c<lo?2:d}lo=a;hi=b;o[i]=d}return o}
+/** Markt-Signale: Richtung und Stop je Kerze; Einstieg zum Eröffnungskurs der nächsten. Gleiche Lage zählt einmal, bis sie neu entsteht oder ein Auslöser neu feuert. */
+function sigMk(K,o,g){const out=[];let at=0;for(let i=0;i<K.length;i++){const c=K[i],tr=i?Math.max(c.h-c.l,Math.abs(c.h-K[i-1].c),Math.abs(c.l-K[i-1].c)):c.h-c.l;at=i?(at*13+tr)/14:tr;if(i<29)continue;
+ for(let d=1;d<=2;d++){if(!(g.ok[i]&d)||(g.ok[i-1]&d)&&!(g.ev[i]&d)||o.side==(d==1?"short":"long"))continue;const L=d==1,X=o.slX||1.5;let sl;
+  if((o.stop||"auto")=="auto"&&g.sk)sl=g.sk[i];else if(o.stop=="swing"){let x=L?c.l:c.h;for(let j=i-9;j<=i;j++)x=L?Math.min(x,K[j].l):Math.max(x,K[j].h);sl=L?x-.25*at:x+.25*at}else sl=L?c.c-X*at:c.c+X*at;out[i]={long:L,sl}}}return out}
+/** o.sigs mit „zone“ (Standard): Limit-Order am Plan, weitere Signale filtern. Ohne „zone“: Markt-Einstieg, sobald alle Signale passen.
+ * Backtest: Limit-Order am Plan-Einstieg ab der Kerze nach dem Signal, SL/TP/BE/TP1 wie im Demo-Konto. Gleiche Kerze SL+TP → SL (vorsichtig).
  * Dieselbe Zone wird nach einem Trade nicht erneut gehandelt. Ergebnis in R inkl. Gebühren. */
-function btRun(K,o){const P=planSeries(K,o),T=[],n=K.length,used=new Set,fm=(o.maker||0)/100,ft=(o.taker||0)/100;let pend=null,ps=null;
+function btRun(K,o){const sg=o.sigs||["zone"],zone=sg.includes("zone"),g=sg.some(x=>x!="zone")?sigCalc(K,sg,o.win||3,o.per):null,mk=!zone&&g?sigMk(K,o,g):[],fits=(p,i)=>o.side!=(p.long?"short":"long")&&(!g||(g.ok[i]&(p.long?1:2))!=0),P=zone?planSeries(K,o):[],T=[],n=K.length,used=new Set,fm=(o.maker||0)/100,ft=(o.taker||0)/100;let pend=null,ps=null;
  const close=(i,x,why,fee)=>{const dr_=ps.long?1:-1,rem=ps.part?.5:1,R=ps.R;let r=rem*(x-ps.fx)*dr_/R+(ps.part?.5*(ps.t1-ps.fx)*dr_/R:0);
-  r-=(ps.fx*fm+(ps.part?.5*ps.t1*fm:0)+rem*x*fee)/R;T.push({long:ps.long,e:ps.fx,sl:ps.sl0,tp:ps.tp,t0:K[ps.i0].t,t:K[i].t,exit:x,reason:why,r,sc:ps.sc});ps=null};
- for(let i=1;i<n;i++){const k=K[i];
+  r-=(ps.fx*ps.fe+(ps.part?.5*ps.t1*fm:0)+rem*x*fee)/R;T.push({long:ps.long,e:ps.fx,sl:ps.sl0,tp:ps.tp,t0:K[ps.i0].t,t:K[i].t,exit:x,reason:why,r,sc:ps.sc});ps=null};
+ for(let i=1;i<n;i++){const k=K[i],m=mk[i-1];
+  if(!ps&&m){const d=m.long?1:-1,fx=k.o,R=(fx-m.sl)*d;if(R>=fx*.0005)ps={long:m.long,e:fx,sl:m.sl,sl0:m.sl,R,sc:0,be:fx+d*R*o.crv/3,t1:fx+d*R*o.crv*2/3,tp:fx+d*R*o.crv,fx,i0:i,part:0,beOn:false,fe:ft}}
   if(ps){const L=ps.long;if(L?k.l<=ps.sl:k.h>=ps.sl)close(i,L?Math.min(ps.sl,k.o):Math.max(ps.sl,k.o),ps.beOn?"Breakeven":"Stop-Loss",ft);
    else{if(o.tp1&&!ps.part&&(L?k.h>=ps.t1:k.l<=ps.t1))ps.part=1;if(L?k.h>=ps.tp:k.l<=ps.tp)close(i,ps.tp,"Ziel",fm);else if(o.be!==false&&!ps.beOn&&(L?k.h>=ps.be:k.l<=ps.be)){ps.beOn=true;ps.sl=ps.fx}}}
-  else if(pend){const p=pend,L=p.long;if(L?k.l<=p.e:k.h>=p.e){ps={...p,fx:L?Math.min(k.o,p.e):Math.max(k.o,p.e),sl0:p.sl,i0:i,part:0,beOn:false};used.add(p.pk);pend=null;
+  else if(pend){const p=pend,L=p.long;if(L?k.l<=p.e:k.h>=p.e){ps={...p,fx:L?Math.min(k.o,p.e):Math.max(k.o,p.e),sl0:p.sl,i0:i,part:0,beOn:false,fe:fm};used.add(p.pk);pend=null;
     if(L?k.l<=ps.sl:k.h>=ps.sl)close(i,L?Math.min(ps.sl,ps.fx):Math.max(ps.sl,ps.fx),"Stop-Loss",ft)}}
-  if(!ps){const q=P[i];pend=q&&!used.has(q.pk)?q:null}}
+  if(!ps){const q=P[i];pend=q&&!used.has(q.pk)&&fits(q,i)?q:null}}
  return{trades:T,open:ps?{long:ps.long,e:ps.fx,t0:K[ps.i0].t,sl:ps.sl0,tp:ps.tp,sc:ps.sc,beOn:ps.beOn}:null,from:K.length?K[0].t:0,to:K.length?K[n-1].t:0,bars:n}}
 function btStats(T){const r=T.map(t=>t.r),w=r.filter(v=>v>.05),l=r.filter(v=>v<-.05),gp=w.reduce((a,b)=>a+b,0),gl=-l.reduce((a,b)=>a+b,0);let eq=0,pk=0,dd=0;
  for(const v of r){eq+=v;pk=Math.max(pk,eq);dd=Math.max(dd,pk-eq)}return{n:r.length,w:w.length,l:l.length,b:r.length-w.length-l.length,wr:r.length?w.length/r.length*100:0,sum:eq,avg:r.length?eq/r.length:0,pf:gl>0?gp/gl:gp>0?Infinity:0,dd}}
@@ -2198,11 +2263,16 @@ setTimeout(shotCount,1500);
 
 // ---------- Bot-Konten: je Konto eine Plan-Strategie mit eigenen Coins, Größe, Zeitraum; Ergebnis in $ ----------
 // Backtest = vergangener Zeitraum; Vorwärtstest = ab Start bis Ende, wird aus der Kursgeschichte nachgerechnet (läuft also auch, wenn der PC aus war).
-const BOT0={name:"Bot",start:1000,taker:.05,maker:.02,coins:["Binance:BTC"],tf:"15m",crv:3,minSc:3,be:true,tp1:false,size:"risk%",margin:100,lev:10,risk$:10,riskP:1,mode:"back",backDays:90,fwdDays:35,brake:25,on:true};
+const BOT0={name:"Bot",start:1000,taker:.05,maker:.02,coins:["Binance:BTC"],tf:"15m",crv:3,minSc:3,be:true,tp1:false,size:"risk%",margin:100,lev:10,risk$:10,riskP:1,sigs:["zone"],win:3,side:"both",stop:"auto",slX:1.5,mode:"back",backDays:90,fwdDays:35,brake:25,on:true};
+const botSigs=b=>b.sigs&&b.sigs.length?b.sigs:["zone"];
 const BOTS=()=>S.bots||(S.bots=[]),BOTR={};let botBusy=false;
 const BSZ={"risk%":"Risiko % vom Konto","risk$":"Max. Verlust $ je Trade","margin":"Fester Margin $ je Trade (mit Hebel)","auto":"Auto (1 % Risiko)"};
-async function botHist(key,tf,from,to){const[ex,c]=split(key),src=ex=="Binance Futures"?ex:"Binance",out=[];let f=from,n=0;
- while(f<to&&n++<240){let a;try{a=await kl(src,c,tf,1000,f)}catch(e){break}if(!a||!a.length)break;for(const k of a)if(k.t<to&&(!out.length||k.t>out[out.length-1].t))out.push(k);const nx=a[a.length-1].t+TMS[tf];if(nx<=f)break;f=nx}return out}
+/** Kerzen laden. keep = Vorrat nutzen: viele Bots auf denselben Coins laden nur einmal, danach nur neue Kerzen. */
+const BHC=new Map();
+async function botHist(key,tf,from,to,keep){const[ex,c]=split(key),src=ex=="Binance Futures"?ex:"Binance",id=key+"|"+tf,h=keep&&BHC.get(id),out=h&&h.from<=from?h.k:[];if(out.length)out.pop();let f=out.length?out[out.length-1].t+TMS[tf]:from,n=0;
+ const h0=out.length?h.from:from;while(f<to&&n++<240){let a;try{a=await kl(src,c,tf,1000,f)}catch(e){break}if(!a||!a.length)break;for(const k of a)if(k.t<to&&(!out.length||k.t>out[out.length-1].t))out.push(k);const nx=a[a.length-1].t+TMS[tf];if(nx<=f)break;f=nx}
+ if(!keep)return out;BHC.delete(id);BHC.set(id,{from:h0,k:out});let sum=0;for(const x of BHC.values())sum+=x.k.length;for(const[q,x]of BHC){if(sum<=6e5||q==id)break;sum-=x.k.length;BHC.delete(q)}
+ return out.filter(k=>k.t>=from&&k.t<to)}
 /** Trades (in R) → Kontoverlauf in $ nach Größen-Regel, mit Notbremse. */
 function botBook(b,trades){let bal=+b.start,pk=bal,dd=0,stop=null;const out=[];
  for(const t of trades.sort((x,y)=>x.t-y.t)){if(stop)break;const R=Math.abs(t.e-t.sl)/t.e;
@@ -2211,10 +2281,10 @@ function botBook(b,trades){let bal=+b.start,pk=bal,dd=0,stop=null;const out=[];
  return{trades:out,bal,dd,stop}}
 async function botRun(b,force){const now=Date.now(),warm=400*TMS[b.tf];let from,to;
  if(b.mode=="back"){to=b.backTo||now;from=to-b.backDays*864e5}else{from=b.fwdFrom||(b.fwdFrom=now);to=Math.min(now,from+b.fwdDays*864e5)}
- const ck=[b.coins.join(),b.tf,b.crv,b.minSc,b.be,b.tp1,b.taker,b.maker,from,b.mode=="back"?to:Math.floor(to/TMS[b.tf])].join("|");if(!force&&BOTR[b.id]&&BOTR[b.id].ck==ck)return BOTR[b.id];
+ const ck=[b.coins.join(),b.tf,b.crv,b.minSc,b.be,b.tp1,botSigs(b).join("+"),b.win,b.side,b.stop,b.slX,b.taker,b.maker,from,b.mode=="back"?to:Math.floor(to/TMS[b.tf])].join("|");if(!force&&BOTR[b.id]&&BOTR[b.id].ck==ck)return BOTR[b.id];
  const old=BOTR[b.id]||{};BOTR[b.id]={busy:true,ck:"",prog:0,prevN:old.prevN,prevOpen:old.prevOpen};botUi();const all=[],per={},open=[];let i=0;
- for(const key of b.coins){const K_=await botHist(key,b.tf,from-warm,to);i++;BOTR[b.id].prog=i/b.coins.length;botUi();if(K_.length<60){per[key]={err:"keine Kursdaten"};continue}
-  const r=btRun(K_,{crv:+b.crv,minSc:+b.minSc,tp1:!!b.tp1,be:b.be!==false,maker:+b.maker,taker:+b.taker,per:b.tf=="1d"||b.tf=="1w"?6048e5:864e5});const T=r.trades.filter(t=>t.t0>=from).map(t=>({...t,key}));
+ for(const key of b.coins){const K_=await botHist(key,b.tf,from-warm,to,true);i++;BOTR[b.id].prog=i/b.coins.length;botUi();if(K_.length<60){per[key]={err:"keine Kursdaten"};continue}
+  const r=btRun(K_,{sigs:botSigs(b),win:+b.win||3,side:b.side,stop:b.stop,slX:+b.slX||1.5,crv:+b.crv,minSc:+b.minSc,tp1:!!b.tp1,be:b.be!==false,maker:+b.maker,taker:+b.taker,per:b.tf=="1d"||b.tf=="1w"?6048e5:864e5});const T=r.trades.filter(t=>t.t0>=from).map(t=>({...t,key}));
   all.push(...T);per[key]={n:T.length,sum:T.reduce((s_,t)=>s_+t.r,0)};if(r.open&&r.open.t0>=from)open.push({...r.open,key})}
  const bk=botBook(b,all),res={ck,from,to,trades:bk.trades,bal:bk.bal,dd:bk.dd,stop:bk.stop,per,open,st:btStats(bk.trades),at:now};
  const prev=old.prevN;if(b.mode=="fwd"&&prev!=null&&bk.trades.length>prev){const t=bk.trades[bk.trades.length-1];botNote(b,`${label(t.key).split(" · ")[0]} ${t.long?"Long":"Short"} beendet: ${t.reason} · ${usd(t.pnl)}`)}
@@ -2222,7 +2292,7 @@ async function botRun(b,force){const now=Date.now(),warm=400*TMS[b.tf];let from,
  res.prevN=bk.trades.length;res.prevOpen=open.length;BOTR[b.id]=res;if(bk.stop&&b.mode=="fwd"&&!b.braked){b.braked=true;save();botNote(b,`⛔ Notbremse: Rückgang ${n2(bk.stop.dd,1)} % – Bot pausiert`)}return res}
 function botNote(b,txt){toast("🤖 "+b.name+": "+txt);try{if(window.Notification&&Notification.permission=="granted")new Notification("DayOS Bot · "+b.name,{body:txt})}catch(e){}
  S.botEvt={t:Date.now(),txt:b.name+": "+txt};save()}
-async function botTick(force){if(W||botBusy)return;botBusy=true;try{for(const b of BOTS()){if(b.on===false&&!force)continue;if(b.mode=="fwd"&&b.braked)continue;try{await botRun(b,force)}catch(e){BOTR[b.id]={err:String(e.message||e)}}}}finally{botBusy=false;botUi()}}
+async function botTick(force){if(W||botBusy)return;botBusy=true;try{for(const b of BOTS()){if(b.on===false&&!force)continue;if(b.mode=="fwd"&&b.braked)continue;try{await botDo(b,force)}catch(e){BOTR[b.id]={err:String(e.message||e)}}}}finally{botBusy=false;botUi()}}
 if(!W){setInterval(()=>botTick(false),3e5);setTimeout(()=>botTick(false),4e3)}
 function mcRun(T,start,n=1000){if(T.length<5)return null;const r=T.map(t=>t.pnl/(t.bal-t.pnl||1)),dds=[],fin=[],stk=[];
  for(let k=0;k<n;k++){const a=r.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}let bal=start,pk=start,dd=0,ls=0,lmax=0;
@@ -2231,7 +2301,7 @@ function mcRun(T,start,n=1000){if(T.length<5)return null;const r=T.map(t=>t.pnl/
 let BSORT="pf";
 const botOpt=(l,v)=>[...new Set(l.concat(+v||[]))].sort((a,b)=>a-b);   // eigene Werte aus Befehlen mit anbieten
 function botUi(){const el=$("botL");if(!el)return;const bs=BOTS();const row=b=>{const r=BOTR[b.id]||{},st=r.st,ret=r.bal!=null?(r.bal-b.start)/b.start*100:null;
-  return{b,r,st,ret,html:`<tr data-bot="${b.id}" style="cursor:pointer"><td><b>${esc(b.name)}</b><div class="m">${b.coins.length} Coins · ${b.tf} · 1:${bcS(+b.crv)} · ${botRisk(b)}${b.be!==false?" · BE":""}${b.tp1?" · TP1":""}</div>${r.open&&r.open.length?`<div style="color:var(--acc);font-size:12px">● Offen: ${r.open.map(o=>esc(split(o.key)[1])+" "+(o.long?"Long":"Short")).join(", ")}</div>`:""}</td>
+  return{b,r,st,ret,html:`<tr data-bot="${b.id}" style="cursor:pointer"><td><b>${esc(b.name)}</b><div style="color:var(--acc);font-size:12px">${esc(sigLabel(botSigs(b)))}${b.side=="long"?" · nur Long":b.side=="short"?" · nur Short":""}</div><div class="m">${b.coins.length} Coins · ${b.tf} · 1:${bcS(+b.crv)} · ${botRisk(b)}${b.be!==false?" · BE":""}${b.tp1?" · TP1":""}</div>${r.open&&r.open.length?`<div style="color:var(--acc);font-size:12px">● Offen: ${r.open.map(o=>esc(split(o.key)[1])+" "+(o.long?"Long":"Short")).join(", ")}</div>`:""}</td>
    <td>${b.mode=="back"?"📜 Backtest "+b.backDays+" T":"⏩ Vorwärts "+b.fwdDays+" T"}${b.braked?' <span class="d">⛔</span>':""}${b.on===false?' <span class="m">(aus)</span>':""}</td>
    <td>${r.busy?`rechnet … ${Math.round((r.prog||0)*100)} %`:r.err?`<span class="d">✗ ${esc(r.err)}</span>`:st?st.n:"–"}</td><td>${st&&st.n?Math.round(st.wr)+" %":"–"}</td><td>${st&&st.n?(st.pf==Infinity?"∞":n2(st.pf,2)):"–"}</td>
    <td class="${ret==null?"":cls(ret)}">${ret==null?"–":usd(r.bal-b.start)+" · "+pct(ret)}</td><td>${r.dd!=null?n2(r.dd,1)+" %":"–"}</td><td>${botSpark(r,b)}</td><td class="bico"><button data-ied="${b.id}" title="Bearbeiten">✎</button><button data-imo="${b.id}" title="Mehr: an/aus, neu rechnen, Kopie …">⚙</button><button data-idl="${b.id}" title="Löschen">🗑</button></td></tr>`}};
@@ -2246,9 +2316,13 @@ function botForm(b){const d=$("botD"),n=!b;b=b?JSON.parse(JSON.stringify(b)):{..
  <h4>Konto</h4><label>Name <input data-bf="name" value="${esc(b.name)}"></label><label>Startkapital $ <input data-bf="start" type="number" value="${b.start}"></label>
  <label>Taker-Gebühr % <input data-bf="taker" type="number" step="0.01" value="${b.taker}"></label><label>Maker-Gebühr % <input data-bf="maker" type="number" step="0.01" value="${b.maker}"></label>
  <h4>Coins</h4><div class="bcoins">${cs.map(k=>`<label><input type="checkbox" data-bc="${k}" ${b.coins.includes(k)?"checked":""}> ${esc(label(k).split(" · ")[0])}</label>`).join("")}</div><div class="m">Coins aus deiner Watchlist. Kursdaten: Binance (Futures, wenn so in der Watchlist).</div>
- <h4>Methode (Plan-Indikator)</h4><label>Zeiteinheit <select data-bf="tf">${["5m","15m","1h","4h","1d"].map(t=>`<option ${b.tf==t?"selected":""}>${t}</option>`).join("")}</select></label>
+ <h4>Signale</h4><div class="m">Alle gewählten müssen zusammenpassen. Eigene Werte (z. B. RSI 7/25) gehen per Befehl.</div>${[["Einstieg",0],["Filter",1]].map(([h,g])=>`<div class="m" style="margin-top:6px"><b>${h}</b></div><div class="bcoins">${Object.keys(SIGS).filter(k=>g?SIGS[k].k:!SIGS[k].k).map(k=>{const on=botSigs(b).find(x=>sigId(x)==k);return`<label title="${SIGS[k].i}"><input type="checkbox" data-bg="${on||k}" ${on?"checked":""}> ${sigName(on||k)}</label>`}).join("")}</div>`).join("")}
+ <label>Signale dürfen auseinander liegen <select data-bf="win">${botOpt([1,2,3,5,8,12],b.win||3).map(v=>`<option value="${v}" ${(b.win||3)==v?"selected":""}>${v} Kerze${v>1?"n":""}</option>`).join("")}</select></label>
+ <label>Richtung <select data-bf="side">${[["both","Long & Short"],["long","nur Long"],["short","nur Short"]].map(([v,l])=>`<option value="${v}" ${(b.side||"both")==v?"selected":""}>${l}</option>`).join("")}</select></label>
+ <label>Stop (ohne Zone) <select data-bf="stop">${[["auto","Automatisch (SK: Punkt 0, sonst ATR)"],["atr","ATR × Faktor"],["swing","Letztes Tief / Hoch"]].map(([v,l])=>`<option value="${v}" ${(b.stop||"auto")==v?"selected":""}>${l}</option>`).join("")}</select></label><label>ATR-Faktor <input data-bf="slX" type="number" step="0.1" min="0.3" max="10" value="${b.slX||1.5}"></label>
+ <h4>Ziel & Verwaltung</h4><label>Zeiteinheit <select data-bf="tf">${["5m","15m","1h","4h","1d"].map(t=>`<option ${b.tf==t?"selected":""}>${t}</option>`).join("")}</select></label>
  <label>CRV (Ziel = Risiko ×) <select data-bf="crv">${botOpt([2,3,4,5],b.crv).map(v=>`<option value="${v}" ${b.crv==v?"selected":""}>1:${v}</option>`).join("")}</select></label>
- <label>Mindest-Score <select data-bf="minSc">${[1,2,3,4].map(v=>`<option value="${v}" ${b.minSc==v?"selected":""}>${stars(v)} (${v})</option>`).join("")}</select></label>
+ <label>Mindest-Bewertung (nur Zone) <select data-bf="minSc">${[1,2,3,4].map(v=>`<option value="${v}" ${b.minSc==v?"selected":""}>${stars(v)} (${v})</option>`).join("")}</select></label>
  <label>Breakeven (SL auf Einstieg ab ⅓ des Ziels) <input type="checkbox" data-bf="be" ${b.be!==false?"checked":""}></label><label>Teilgewinn TP1 (50 % bei ⅔) <input type="checkbox" data-bf="tp1" ${b.tp1?"checked":""}></label>
  <h4>Positionsgröße</h4><label>Regel <select data-bf="size">${Object.entries(BSZ).map(([k,v])=>`<option value="${k}" ${b.size==k?"selected":""}>${v}</option>`).join("")}</select></label>
  <label>Risiko % <input data-bf="riskP" type="number" step="0.1" value="${b.riskP}"></label><label>Max. Verlust $ <input data-bf="risk$" type="number" step="1" value="${b.risk$}"></label>
@@ -2264,7 +2338,7 @@ function botView(id){const b=BOTS().find(x=>x.id==id),r=BOTR[id]||{},d=$("botD")
  const coins=Object.entries(r.per||{}).map(([k,v])=>`<tr data-bk="${k}" style="cursor:pointer"><td>${esc(label(k).split(" · ")[0])}</td><td>${v.err?`<span class="d">${v.err}</span>`:v.n}</td><td class="${cls(v.sum||0)}">${v.err?"":rr(v.sum)}</td></tr>`).join("");
  d.innerHTML=`<div class="odw"><div class="odh"><b>🤖 ${esc(b.name)}</b><span data-bx style="cursor:pointer">✕</span></div><div class="odb">
  <div style="display:flex;gap:6px;flex-wrap:wrap"><button data-bed="${id}">✎ Einstellungen</button><button data-bre="${id}">⟳ Neu rechnen</button><button data-bon="${id}">${b.on===false?"▶ Einschalten":"⏸ Ausschalten"}</button>${b.mode=="fwd"?`<button data-brs="${id}">↺ Vorwärtstest neu starten</button>`:""}${b.braked?`<button data-bbr="${id}">⛔ Notbremse lösen</button>`:""}</div>
- <div class="m" style="margin:6px 0">${r.from?`${new Date(r.from).toLocaleDateString("de-DE")} – ${new Date(r.to).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"})}`:""} · ${b.coins.length} Coins · ${b.tf} · ${BSZ[b.size]} · rückblickend, keine Prognose</div>
+ <div class="m" style="margin:6px 0">${r.from?`${new Date(r.from).toLocaleDateString("de-DE")} – ${new Date(r.to).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"})}`:""} · ${esc(sigLabel(botSigs(b)))} · ${b.coins.length} Coins · ${b.tf} · ${BSZ[b.size]} · rückblickend, keine Prognose</div>
  ${st?`<div class="stats">${[["Trades",st.n],["Trefferquote",Math.round(st.wr)+" %"],["Profit-Faktor",st.pf==Infinity?"∞":n2(st.pf,2)],["Ergebnis",usd(r.bal-b.start)],["Kontostand",n2(r.bal)+" $"],["Max. Rückgang",n2(r.dd,1)+" %"],["Ø je Trade",rr(st.avg)]].map(([h,v])=>`<div class="tile"><h3>${h}</h3><div class="big" style="font-size:20px">${v}</div></div>`).join("")}</div>`:'<div class="m">Noch kein Ergebnis.</div>'}
  ${r.stop?`<div class="lim d">⛔ Notbremse ${b.mode=="back"?"hätte gestoppt":"ausgelöst"} am ${new Date(r.stop.t).toLocaleString("de-DE")} (Rückgang ${n2(r.stop.dd,1)} %)</div>`:""}
  ${T.length?'<canvas class="bcv" id="bcv"></canvas>':""}
@@ -2277,40 +2351,48 @@ function botView(id){const b=BOTS().find(x=>x.id==id),r=BOTR[id]||{},d=$("botD")
  const eq=[+b.start].concat(T.map(t=>t.bal)),mn=Math.min(...eq),mx=Math.max(...eq),X=i=>8+i/(eq.length-1||1)*(Wd-60),Y=v=>Hh-12-(v-mn)/((mx-mn)||1)*(Hh-24);
  x.strokeStyle="#2a3644";x.setLineDash([3,3]);x.beginPath();x.moveTo(8,Y(b.start));x.lineTo(Wd-52,Y(b.start));x.stroke();x.setLineDash([]);x.strokeStyle=eq[eq.length-1]>=b.start?"#00E676":"#FF1744";x.lineWidth=2;x.beginPath();eq.forEach((v,i)=>i?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v)));x.stroke();
  x.fillStyle="#7F8C9B";x.font="11px Roboto,sans-serif";x.fillText(n2(mx,0)+" $",Wd-50,Y(mx)+10);x.fillText(n2(mn,0)+" $",Wd-50,Y(mn))}
-function botMore(b,el){const r=el.getBoundingClientRect();menu(Math.max(8,r.right-230),r.bottom+4,[[esc(b.name)],[b.on===false?"▶ Einschalten":"⏸ Ausschalten",()=>{b.on=b.on===false;save();botUi();botGo(b)}],["⟳ Neu rechnen",()=>botRun(b,true).catch(e=>{BOTR[b.id]={err:String(e.message||e)}}).then(botUi)],
- ...(b.mode=="fwd"?[["↺ Vorwärtstest neu starten",()=>{if(!confirm("Vorwärtstest von „"+b.name+"“ neu starten? Er zählt dann ab jetzt.") )return;b.fwdFrom=Date.now();b.braked=false;delete BOTR[b.id];save();botRun(b,true).then(botUi)}]]:[]),
+function botMore(b,el){const r=el.getBoundingClientRect();menu(Math.max(8,r.right-230),r.bottom+4,[[esc(b.name)],[b.on===false?"▶ Einschalten":"⏸ Ausschalten",()=>{b.on=b.on===false;save();botUi();botGo(b)}],["⟳ Neu rechnen",()=>botDo(b,true).catch(e=>{BOTR[b.id]={err:String(e.message||e)}}).then(botUi)],
+ ...(b.mode=="fwd"?[["↺ Vorwärtstest neu starten",()=>{if(!confirm("Vorwärtstest von „"+b.name+"“ neu starten? Er zählt dann ab jetzt.") )return;b.fwdFrom=Date.now();b.braked=false;delete BOTR[b.id];save();botDo(b,true).then(botUi)}]]:[]),
  ["⧉ Kopie anlegen",()=>{const c={...JSON.parse(JSON.stringify(b)),id:"b"+Date.now(),name:b.name.slice(0,32)+" Kopie"};delete c.fwdFrom;botPut(c);save();botUi();botGo(c)}],["📋 Für Claude kopieren",()=>botCopy(b.id)]])}
 $("botL").addEventListener("click",e=>{const t=e.target;if(t.dataset.bnew!=null)return botForm();if(t.dataset.brun!=null)return botTick(true);if(t.dataset.bcmd!=null)return botCmdUi();if(t.dataset.bcopy!=null)return botCopy();
  const q=BOTS().find(x=>x.id==(t.dataset.ied||t.dataset.imo||t.dataset.idl));if(q){if(t.dataset.ied)botForm(q);else if(t.dataset.imo)botMore(q,t);else if(confirm("Bot-Konto „"+q.name+"“ löschen? Es verschwindet auf allen Geräten der Sync-Gruppe.")){botDrop(q.id);save();botUi()}return}
  if(t.dataset.bsort){BSORT=t.dataset.bsort;botUi();return}const r=t.closest("[data-bot]");if(r)botView(r.dataset.bot)});
-$("botD").addEventListener("input",e=>{const t=e.target,d=t.dataset;if(!BF)return;if(d.bf){const k=d.bf;BF[k]=t.type=="checkbox"?t.checked:t.type=="number"||["crv","minSc","backDays","fwdDays"].includes(k)?+t.value:t.value}else if(d.bc){BF.coins=BF.coins.filter(x=>x!=d.bc);if(t.checked)BF.coins.push(d.bc)}});
+$("botD").addEventListener("input",e=>{const t=e.target,d=t.dataset;if(!BF)return;if(d.bf){const k=d.bf;BF[k]=t.type=="checkbox"?t.checked:t.type=="number"||["crv","minSc","backDays","fwdDays","win"].includes(k)?+t.value:t.value}else if(d.bc){BF.coins=BF.coins.filter(x=>x!=d.bc);if(t.checked)BF.coins.push(d.bc)}else if(d.bg){BF.sigs=botSigs(BF).filter(x=>x!=d.bg);if(t.checked)BF.sigs.push(d.bg);if(!BF.sigs.length)BF._no=1;else delete BF._no}});
 $("botD").addEventListener("change",e=>$("botD").dispatchEvent(new Event("input",{bubbles:true})));
 $("botD").addEventListener("click",async e=>{const t=e.target,d=t.dataset,box=$("botD");if(t.id=="botD"||d.bx!=null){box.style.display="none";BF=null;BV=null;return}
  if(d.bapply!=null){const old=$("bcO")._l,p=botCmd($("bcT").value,BOTS(),Date.now());if(p.err||p.lines.join("\n")!=old){botCmdChk();return}box.style.display="none";botApply(p);toast(`✓ ${p.lines.length} Änderung${p.lines.length==1?"":"en"} übernommen`);return}
  if(BV&&(d.bnav||t.closest("[data-bt]"))){const r=BOTR[BV.id],A_=r.trades.concat(r.open||[]),j=d.bnav?BV.i+ +d.bnav:+t.closest("[data-bt]").dataset.bt;if(A_[j]){BV.sel=botTid(A_[j]);botChart();if(!d.bnav)$("bcH").scrollIntoView({block:"start",behavior:"smooth"})}return}
  {const c=t.closest("[data-bk]");if(BV&&c){const r=BOTR[BV.id],q=r.trades.concat(r.open||[]).filter(x=>x.key==c.dataset.bk).pop();BV.sel=q?botTid(q):c.dataset.bk+"@0";botChart();$("bcH").scrollIntoView({block:"start",behavior:"smooth"});return}}
- if(d.bsave!=null){const b=BF;if(!b.coins.length){toast("Mindestens einen Coin wählen");return}if(!(b.start>0)){toast("Startkapital fehlt");return}botPut(b);save();box.style.display="none";BF=null;botUi();await botRun(b,true).catch(er=>BOTR[b.id]={err:String(er.message||er)});botUi();return}
+ if(d.bsave!=null){const b=BF;if(!b.coins.length){toast("Mindestens einen Coin wählen");return}if(!(b.start>0)){toast("Startkapital fehlt");return}const se=b._no?"Bitte mindestens ein Signal wählen":sigCheck(botSigs(b));if(se){toast(se);return}delete b._no;botPut(b);save();box.style.display="none";BF=null;botUi();await botDo(b,true).catch(er=>BOTR[b.id]={err:String(er.message||er)});botUi();return}
  if(d.bdel!=null){if(confirm("Bot-Konto „"+BF.name+"“ löschen?")){botDrop(BF.id);save();box.style.display="none";BF=null;botUi()}return}
  const b=BOTS().find(x=>x.id==(d.bed||d.bre||d.bon||d.brs||d.bbr));if(!b)return;
- if(d.bed)botForm(b);else if(d.bre){await botRun(b,true);botView(b.id)}else if(d.bon){b.on=b.on===false;save();botUi();botView(b.id)}else if(d.brs){b.fwdFrom=Date.now();b.braked=false;delete BOTR[b.id];save();await botRun(b,true);botView(b.id)}else if(d.bbr){b.braked=false;b.brake=0;save();await botRun(b,true);botView(b.id)}});
+ if(d.bed)botForm(b);else if(d.bre){await botDo(b,true);botView(b.id)}else if(d.bon){b.on=b.on===false;save();botUi();botView(b.id)}else if(d.brs){b.fwdFrom=Date.now();b.braked=false;delete BOTR[b.id];save();await botDo(b,true);botView(b.id)}else if(d.bbr){b.braked=false;b.brake=0;save();await botDo(b,true);botView(b.id)}});
 // ---------- Bot-Befehle: „DAYOS-BOTS {…}“ einfügen → prüfen → Vorschau → übernehmen. Gleiche Regeln wie am Handy (BotCmd.kt). ----------
 const BOTHELP=`Du hilfst mir, meine Demo-Bots in DayOS einzustellen (nur Simulation, kein echtes Geld).
 Ich sage dir, was ich will. Du antwortest kurz und mit EINEM Codeblock, den ich in DayOS → Bots → „⌨ Befehl“ einfüge. Beispiel:
 
 DAYOS-BOTS
 {"do":[
-{"op":"new","name":"ETH ruhig","coins":["ETH","SOL"],"tf":"1h","crv":3,"minSc":3,"be":true,"size":"risk%","riskP":0.5,"mode":"back","backDays":180},
+{"op":"new","name":"ETH ruhig","coins":["ETH","SOL"],"sigs":["sk","macdup","vol:1.5"],"tf":"1h","crv":3,"be":true,"size":"risk%","riskP":0.5,"mode":"back","backDays":180},
+{"op":"new","name":"Test","coins":["BTC","ETH"],"tf":"15m","win":8,"combos":[["sk"],["sk:10,0"],["sk:10,0","macdup"],["sk:10,0","rsiup"],["zone","rsiup"],["ema:9,21","adx:25"]]},
 {"op":"edit","bot":"Bot 1","tf":"4h","riskP":1},
 {"op":"off","bot":"Bot 2"}
 ]}
 
 Schritte (op): new, edit, on, off, restart (Vorwärtstest neu), del. "bot" = Name oder ID; bei edit/on/off/restart auch "alle".
-Einstellungen: name, coins (Liste, Binance-USDT-Paare), tf 5m|15m|1h|4h|1d, crv 1–10 (Ziel = Risiko × crv), minSc 1–4 (Mindest-Bewertung der Zone), be true/false (Stop auf Einstieg ab ⅓ des Ziels), tp1 true/false (50 % raus bei ⅔ des Ziels), start (Kapital $), size risk%|risk$|margin|auto, riskP (% je Trade), risk$ (max. Verlust $), margin ($), lev 1–125, taker/maker (Gebühr %), brake (Notbremse ab Rückgang %, 0 = aus), mode back|fwd, backDays 1–730, fwdDays 1–365.
-Andere Felder gibt es nicht. Strategie: Limit-Order an Order-Block-Zonen; Bewertung 1–4 = Zone + Volumenknoten + VWAP-Band + Liquidationslevel.
+"combos" (nur bei new, statt sigs) = Liste von Signal-Listen: legt je Liste einen eigenen Bot an, höchstens 50 je Befehl. Gut, um viele Methoden zu vergleichen.
+Einstellungen: name, coins (Liste, Binance-USDT-Paare), sigs (Liste, 1–6 Signale, siehe unten), win 1–20 (so viele Kerzen dürfen die Auslöser auseinander liegen, Standard 3), side both|long|short, stop auto|atr|swing (auto = bei SK Punkt 0, sonst ATR; gilt nur ohne zone), slX 0.3–10 (ATR-Faktor, Standard 1.5), tf 5m|15m|1h|4h|1d, crv 1–10 (Ziel = Risiko × crv), minSc 1–4 (Mindest-Bewertung, nur für zone), be true/false (Stop auf Einstieg ab ⅓ des Ziels), tp1 true/false (50 % raus bei ⅔ des Ziels), start (Kapital $), size risk%|risk$|margin|auto, riskP (% je Trade), risk$ (max. Verlust $), margin ($), lev 1–125, taker/maker (Gebühr %), brake (Notbremse ab Rückgang %, 0 = aus), mode back|fwd, backDays 1–730, fwdDays 1–365.
+Signale (alle in der Liste müssen passen; Werte nach dem Doppelpunkt sind freiwillig, hier stehen die Standards):
+Auslöser: zone (Limit-Order an Order-Block-Zone, weitere Signale filtern dann nur), sk:10,1 (SK-Sequenz an GKL 50; erste Zahl = Swing-Länge, zweite: 1 = nur geprüfte mit Impuls und Volumen, streng und selten, 0 = alle Sequenzen), macd:12,26,9 (Kreuz), rsi:14,30 (verlässt überverkauft/überkauft), div:14 (RSI-Divergenz), stoch:14,20, ema:20,50 (Kreuz), st:10,3 (Supertrend dreht), bb:20,2 (zurück ins Bollinger-Band), bbout:20,2 (Ausbruch aus dem Band), break:20 (über Hoch/unter Tief der letzten 20), vwap (Kreuz), engulf (Kerzenmuster).
+Filter mit Richtung: trend:200 (Seite der EMA), emaup:20,50, macdup:12,26,9 (über/unter Signallinie), rsiup:14 (über/unter 50), stup:10,3, vwapup, cvd:20 (geschätzt), obv:20.
+Filter ohne Richtung (nur zusätzlich): vol:1.5 (Volumen ≥ 1,5 × Schnitt), adx:20 (Trendstärke).
+Ohne zone steigt der Bot zum Marktpreis der nächsten Kerze ein. Andere Felder oder Signale gibt es nicht. zone-Bewertung 1–4 = Zone + Volumenknoten + VWAP-Band + Liquidationslevel.
+Tipp: SK löst im Rücklauf aus, MACD und RSI drehen oft erst danach – bei SK-Kombinationen win 6–12 nehmen.
 Beachte: wenige Trades sagen wenig aus, und viele Varianten auf denselben Zeitraum zu testen führt zu Überanpassung – weise mich darauf hin.`;
-const BCF={tf:{l:"Zeiteinheit",o:["5m","15m","1h","4h","1d"]},crv:{l:"Ziel 1:",a:1,z:10},minSc:{l:"Mindest-Bewertung",a:1,z:4,i:1},be:{l:"Breakeven",b:1},tp1:{l:"Teilgewinn",b:1},start:{l:"Startkapital",a:1,z:1e9},size:{l:"Größe",o:["risk%","risk$","margin","auto"]},riskP:{l:"Risiko %",a:.01,z:100},risk$:{l:"Verlust $",a:.01,z:1e9},margin:{l:"Margin $",a:.01,z:1e9},
+const BCF={tf:{l:"Zeiteinheit",o:["5m","15m","1h","4h","1d"]},crv:{l:"Ziel 1:",a:1,z:10},minSc:{l:"Mindest-Bewertung",a:1,z:4,i:1},win:{l:"Signal-Abstand",a:1,z:20,i:1},side:{l:"Richtung",o:["both","long","short"]},stop:{l:"Stop",o:["auto","atr","swing"]},slX:{l:"ATR-Faktor",a:.3,z:10},be:{l:"Breakeven",b:1},tp1:{l:"Teilgewinn",b:1},start:{l:"Startkapital",a:1,z:1e9},size:{l:"Größe",o:["risk%","risk$","margin","auto"]},riskP:{l:"Risiko %",a:.01,z:100},risk$:{l:"Verlust $",a:.01,z:1e9},margin:{l:"Margin $",a:.01,z:1e9},
  lev:{l:"Hebel",a:1,z:125},taker:{l:"Gebühr Markt %",a:0,z:1},maker:{l:"Gebühr Limit %",a:0,z:1},brake:{l:"Notbremse %",a:0,z:100},mode:{l:"Modus",o:["back","fwd"]},backDays:{l:"Backtest Tage",a:1,z:730,i:1},fwdDays:{l:"Vorwärts Tage",a:1,z:365,i:1},on:{l:"An",b:1}};
-const bcS=v=>v===true?"an":v===false?"aus":typeof v=="number"?String(v).replace(".",","):Array.isArray(v)?v.map(k=>split(k)[1]).join(", "):v==null?"–":v=="back"?"Backtest":v=="fwd"?"Vorwärtstest":String(v);
+const bcS=v=>v===true?"an":v===false?"aus":typeof v=="number"?String(v).replace(".",","):Array.isArray(v)?v.map(k=>split(k)[1]).join(", "):v==null?"–":v=="back"?"Backtest":v=="fwd"?"Vorwärtstest":v=="both"?"beide":String(v);
+const sigList=v=>{if(!Array.isArray(v))throw{bad:'sigs muss eine Liste sein, z. B. ["sk","macd"]'};const l=v.map(x=>String(x).toLowerCase().replace(/\s/g,"")),e=sigCheck(l);if(e)throw{bad:e};return l};
 const botRisk=b=>b.size=="risk$"?bcS(+b.risk$)+" $ Verlust":b.size=="margin"?bcS(+b.margin)+" $ × "+bcS(+b.lev):b.size=="auto"?"Auto 1 %":bcS(+b.riskP)+" % Risiko";
 /** Text → {lines,save,restart,del} oder {err}. Ein Fehler = nichts wird geändert. */
 function botCmd(text,bots,now){const bad=m=>{throw{bad:m}};try{
@@ -2324,10 +2406,12 @@ function botCmd(text,bots,now){const bad=m=>{throw{bad:m}};try{
  const coins=v=>{if(!Array.isArray(v))bad('coins muss eine Liste sein, z. B. ["BTC","ETH"]');const o=new Set;for(const x of v){const s=String(x).trim(),i=s.lastIndexOf(":"),ex=i<0?"Binance":s.slice(0,i);let c=s.slice(i+1).toUpperCase();if(c.length>4)c=c.replace(/USDT$/,"").replace(/\/$/,"");if(!["Binance","Binance Futures"].includes(ex)||!/^[A-Z0-9]{1,15}$/.test(c))bad("Unbekannter Coin: "+s);o.add(ex+":"+c)}if(!o.size||o.size>30)bad("Bitte 1 bis 30 Coins angeben");return[...o]};
  const val=(k,v)=>{const f=Object.hasOwn(BCF,k)?BCF[k]:bad("Unbekannte Einstellung: "+k);if(f.b){if(typeof v!="boolean")bad(k+" muss true oder false sein");return v}if(f.o){if(!f.o.includes(v))bad(`${k} muss eins davon sein: ${f.o.join(", ")}`);return v}
   if(typeof v!="number")bad(k+" muss eine Zahl sein");if(!(v>=f.a&&v<=f.z)||f.i&&v%1)bad(`${k} muss ${f.i?"eine ganze Zahl ":""}zwischen ${bcS(f.a)} und ${bcS(f.z)} liegen`);return v};
- const set=(b,o)=>{const ch=[];for(const k of Object.keys(o)){if(k=="op"||k=="bot")continue;const v=k=="name"?String(o.name).trim().slice(0,40)||bad("Name ist leer"):k=="coins"?coins(o.coins):val(k,o[k]),old=b[k]??BOT0[k];
+ const set=(b,o)=>{const ch=[];for(const k of Object.keys(o)){if(k=="op"||k=="bot"||k=="combos"&&o.op=="new")continue;if(k=="sigs"){const v=sigList(o.sigs),old=botSigs(b);if(old.join()!=v.join())ch.push(`Signale ${sigLabel(old)} → ${sigLabel(v)}`);b.sigs=v;continue}const v=k=="name"?String(o.name).trim().slice(0,40)||bad("Name ist leer"):k=="coins"?coins(o.coins):val(k,o[k]),old=b[k]??BOT0[k];
    if(bcS(old)!=bcS(v)||k=="coins"&&JSON.stringify(old)!=JSON.stringify(v))ch.push(`${k=="name"?"Name":k=="coins"?"Coins":BCF[k].l} ${bcS(old)} → ${bcS(v)}`);b[k]=v}return ch};
- ops.forEach((o,i)=>{if(!o||typeof o!="object"||Array.isArray(o))bad(`Schritt ${i+1} ist ungültig.`);const op=o.op;
-  if(op=="new"){if(!o.coins)bad("Neuer Bot: coins fehlen");const b={...BOT0,id:"b"+(now+i),name:"Bot "+(cur.size+1)};set(b,o);cur.set(b.id,b);touched.add(b.id);fresh.add(b.id);lines.push(`＋ Neu ${nm(b)}: ${bcS(b.coins)} · ${b.tf} · Ziel 1:${bcS(b.crv)} · ab ${b.minSc}★ · ${botRisk(b)} · ${bcS(b.mode)} ${b.mode=="fwd"?b.fwdDays:b.backDays} Tage`)}
+ // „combos“: ein Bot je Signal-Liste
+ const all=[];for(const o of ops){if(o&&o.op=="new"&&"combos"in o){if(!Array.isArray(o.combos)||!o.combos.length||"sigs"in o)bad("combos muss eine Liste von Signal-Listen sein (ohne sigs)");for(const c of o.combos){const l=sigList(c),x={...o,sigs:l,name:((o.name?String(o.name).trim()+" · ":"")+sigLabel(l)).slice(0,40)};delete x.combos;all.push(x)}}else all.push(o)}if(all.length>50)bad("Höchstens 50 Bots oder Schritte je Befehl.");
+ all.forEach((o,i)=>{if(!o||typeof o!="object"||Array.isArray(o))bad(`Schritt ${i+1} ist ungültig.`);const op=o.op;
+  if(op=="new"){if(!o.coins)bad("Neuer Bot: coins fehlen");const b={...BOT0,id:"b"+(now+i),name:"Bot "+(cur.size+1)};set(b,o);cur.set(b.id,b);touched.add(b.id);fresh.add(b.id);lines.push(`＋ Neu ${nm(b)}: ${sigLabel(b.sigs)} · ${bcS(b.coins)} · ${b.tf} · Ziel 1:${bcS(b.crv)}${b.sigs.includes("zone")?` · ab ${b.minSc}★`:""} · ${botRisk(b)} · ${bcS(b.mode)} ${b.mode=="fwd"?b.fwdDays:b.backDays} Tage`)}
   else if(op=="edit"){for(const b of find(o,1)){if("name"in o&&isAll(o))bad("Name geht nur für einen einzelnen Bot.");const n=nm(b),ch=set(b,o);touched.add(b.id);lines.push(`✎ ${n}: ${ch.join(" · ")||"nichts zu ändern"}`)}}
   else if(op=="on"||op=="off"){for(const b of find(o,1)){b.on=op=="on";touched.add(b.id);lines.push(`${b.on?"▶":"⏸"} ${nm(b)} ${b.on?"einschalten":"ausschalten"}`)}}
   else if(op=="restart"){for(const b of find(o,1)){if(b.mode!="fwd"){if(isAll(o))continue;bad(nm(b)+" ist kein Vorwärtstest.")}restart.add(b.id);touched.add(b.id);lines.push(`↺ ${nm(b)}: Vorwärtstest neu starten`)}}
@@ -2337,9 +2421,11 @@ function botCmd(text,bots,now){const bad=m=>{throw{bad:m}};try{
 function botPut(b){const i=BOTS().findIndex(x=>x.id==b.id);if(i>=0){const o=BOTS()[i];if(o.mode!=b.mode||b.mode=="fwd"&&o.tf!=b.tf)delete b.fwdFrom;BOTS()[i]=b}else BOTS().push(b);if(b.mode=="fwd"&&!b.fwdFrom)b.fwdFrom=Date.now();b.braked=false;delete BOTR[b.id]}
 function botDrop(id){S.bots=BOTS().filter(x=>x.id!=id);(S.botDel||(S.botDel={}))[id]=1;delete BOTR[id]}
 function botApply(p){p.del.forEach(botDrop);for(const b of p.save){botPut(b);if(p.restart.includes(b.id))b.fwdFrom=Date.now()}save();botUi();p.save.forEach(botGo)}
-const botGo=b=>{if(b.on!==false)botRun(b,true).catch(e=>{BOTR[b.id]={err:String(e.message||e)}}).then(botUi)};
+let BQ=Promise.resolve();   // eine Rechnung nach der anderen, auch bei 50 neuen Bots
+const botDo=(b,f)=>BQ=BQ.catch(()=>{}).then(()=>BOTS().includes(b)?botRun(b,f):null);
+const botGo=b=>{if(b.on!==false)botDo(b,true).catch(e=>{BOTR[b.id]={err:String(e.message||e)}}).then(botUi)};
 function botExport(only){const p7=v=>String(+(+v).toPrecision(7)),d=t=>new Date(t).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit"}).replace(",","");
- return BOTHELP+"\n\nMeine Bots:\n"+(BOTS().filter(b=>!only||b.id==only).map(b=>{const r=BOTR[b.id]||{},s={id:b.id,name:b.name,coins:b.coins};for(const k in BCF)if(k in b)s[k]=b[k];const st=r.st;
+ return BOTHELP+"\n\nMeine Bots:\n"+(BOTS().filter(b=>!only||b.id==only).map(b=>{const r=BOTR[b.id]||{},s={id:b.id,name:b.name,coins:b.coins,sigs:botSigs(b)};for(const k in BCF)if(k in b)s[k]=b[k];const st=r.st;
   return JSON.stringify(s)+"\nErgebnis: "+(st?`${st.n} Trades, Treffer ${Math.round(st.wr)} %, Profit-Faktor ${st.pf==Infinity?"∞":st.pf.toFixed(2)}, Ergebnis ${(r.bal-b.start).toFixed(2)} $, max. Rückgang ${r.dd.toFixed(1)} %, offen ${r.open.length}`:"noch nicht gerechnet")+
    (st&&st.n?"\nLetzte Trades:\n"+r.trades.slice(-20).map(t=>`${split(t.key)[1]} ${t.long?"Long":"Short"} ${d(t.t0)} → ${d(t.t)} | Einstieg ${p7(t.e)} Stop ${p7(t.sl)} Ziel ${p7(t.tp)} Ausstieg ${p7(t.exit)} | ${t.reason} | ${t.r>=0?"+":""}${t.r.toFixed(2)}R`).join("\n"):"")}).join("\n\n")||"(noch keine)")}
 async function botCopy(only){const t=botExport(only);try{await navigator.clipboard.writeText(t);toast("📋 Kopiert. In Claude einfügen, Wunsch dazuschreiben, Antwort unter „⌨ Befehl“ einsetzen.")}catch(e){botCmdUi(t)}}
@@ -2356,8 +2442,8 @@ async function botChart(){const v=BV,b=v&&BOTS().find(x=>x.id==v.id),r=v&&BOTR[v
  document.querySelectorAll("#botD tr[data-bt]").forEach(x=>x.classList.toggle("bsel",+x.dataset.bt==i));
  $("bcH").innerHTML=`<button data-bnav="-1" ${i<1?"disabled":""}>◀</button><b class="${done?cls(t.pnl):""}" style="flex:1;text-align:center">${cn} ${t?(t.long?"Long":"Short")+(done?` · ${rr(t.r)} · ${usd(t.pnl)}`:" · offen")+` <span class="m">Trade ${i+1} von ${A_.length}</span>`:'<span class="m">wartet auf Einstieg</span>'}</b><button data-bnav="1" ${i<0||i>=A_.length-1?"disabled":""}>▶</button>`;
  const D_=x=>new Date(x).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}),z=t&&t.long?"Kaufzone":"Verkaufszone";
- $("bcI").innerHTML=!t?"Noch kein Trade. Der Bot wartet, bis der Kurs in eine Zone mit genug Bewertung läuft.":`<div class="bfx">${[["Einstieg",fmt(t.e)],["Stop",fmt(t.beOn?t.e:t.sl)],["Ziel",fmt(t.tp)],...(done?[["Ausstieg",fmt(t.exit)],["Risiko",n2(t.risk)+" $"],["Dauer",botDur(t.t-t.t0)],["Konto danach",n2(t.bal)+" $"]]:[["Seit",D_(t.t0)]])].map(([a,c])=>`<div><span class="m">${a}</span><br><b>${c}</b></div>`).join("")}</div>
-  <div class="m">${D_(t.t0)}: Kurs lief in die ${z} (Bewertung ${t.sc} von 4) → ${t.long?"Long":"Short"} per Limit-Order.${done?`<br>${D_(t.t)}: ${t.reason=="Ziel"?"Ziel erreicht.":t.reason=="Breakeven"?"Stop lag schon auf dem Einstieg, Kurs kam zurück → ohne großen Verlust raus.":"Stop-Loss erreicht."}`:t.beOn?" Stop liegt schon auf dem Einstieg.":""}</div>`;
+ $("bcI").innerHTML=!t?"Noch kein Trade. Der Bot wartet auf: "+esc(sigLabel(botSigs(b))):`<div class="bfx">${[["Einstieg",fmt(t.e)],["Stop",fmt(t.beOn?t.e:t.sl)],["Ziel",fmt(t.tp)],...(done?[["Ausstieg",fmt(t.exit)],["Risiko",n2(t.risk)+" $"],["Dauer",botDur(t.t-t.t0)],["Konto danach",n2(t.bal)+" $"]]:[["Seit",D_(t.t0)]])].map(([a,c])=>`<div><span class="m">${a}</span><br><b>${c}</b></div>`).join("")}</div>
+  <div class="m">${D_(t.t0)}: ${t.sc?`Kurs lief in die ${z} (Bewertung ${t.sc} von 4)${botSigs(b).length>1?", bestätigt durch "+esc(sigLabel(botSigs(b).filter(x=>x!="zone"))):""} → ${t.long?"Long":"Short"} per Limit-Order.`:`Signal ${esc(sigLabel(botSigs(b)))} → ${t.long?"Long":"Short"} zum Marktpreis der nächsten Kerze.`}${done?`<br>${D_(t.t)}: ${t.reason=="Ziel"?"Ziel erreicht.":t.reason=="Breakeven"?"Stop lag schon auf dem Einstieg, Kurs kam zurück → ohne großen Verlust raus.":"Stop-Loss erreicht."}`:t.beOn?" Stop liegt schon auf dem Einstieg.":""}</div>`;
  const t0=t?t.t0:r.to-200*st,t1=done?t.t:r.to,job=v.job=(v.job||0)+1;let w=v.win;
  if(!w||w.key!=key||w.from>t0-30*st||w.to<t1){el.innerHTML='<div class="m" style="padding:20px">Lade Kerzen …</div>';const from=t0-250*st,to=Math.min(Math.max(t1+120*st,from+900*st),Date.now()),k=await botHist(key,b.tf,from,to).catch(()=>[]);if(BV!=v||v.job!=job||!$("bcC"))return;w=v.win={key,from,to:Math.max(to,t1),k}}
  if(v.ch){try{v.ch.remove()}catch(e){}v.ch=null}el.innerHTML="";if(!w.k.length){v.win=null;el.innerHTML='<div class="d" style="padding:20px">Kurse nicht erreichbar – Trade noch einmal anklicken.</div>';return}

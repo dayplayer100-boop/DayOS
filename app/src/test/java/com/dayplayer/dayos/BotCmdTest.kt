@@ -28,7 +28,14 @@ class BotCmdTest {
     }
     @Test fun beispielAusDerAnleitungIstGueltig() {
         val h = BotCmd.HELP; val a = h.indexOf("DAYOS-BOTS\n"); val s = h.substring(a, h.indexOf("\n]}", a) + 3)
-        val r = BotCmd.parse(s, bots + JSONObject("""{"id":"b3","name":"Bot 2","coins":["Binance:BTC"]}"""), def, 1000L); assertNull(r.err); assertEquals(3, r.lines.size)
+        val r = BotCmd.parse(s, bots + JSONObject("""{"id":"b3","name":"Bot 2","coins":["Binance:BTC"]}"""), def, 1000L); assertNull(r.err); assertEquals(9, r.lines.size)
     }
-    companion object { val Bots0 = mapOf<String, Any>("start" to 1000.0, "taker" to .05, "maker" to .02, "crv" to 3.0, "minSc" to 3.0, "margin" to 100.0, "lev" to 10.0, "risk$" to 10.0, "riskP" to 1.0, "backDays" to 90.0, "fwdDays" to 35.0, "brake" to 25.0, "tf" to "15m", "mode" to "back", "size" to "risk%", "be" to true, "tp1" to false, "on" to true) }
+    @Test fun signaleUndKombinationen() {
+        val r = p("""{"do":[{"op":"new","name":"T","coins":["BTC"],"combos":[["sk"],["SK","macd: 5,35,5"],["zone","vol"]]},{"op":"edit","bot":"b1","sigs":["sk","rsi"]}]}""")
+        assertNull(r.err); assertEquals(listOf("T · SK", "T · SK + MACD-Kreuz 5/35/5", "T · Zone + Volumen", "Bot 1"), r.save.map { it.getString("name") }); assertEquals("""["sk","macd:5,35,5"]""", r.save[1].getJSONArray("sigs").toString())
+        assertEquals("✎ „Bot 1“: Signale Zone → SK + RSI-Umkehr", r.lines[3]); assertEquals(4, r.save.map { it.getString("id") }.toSet().size)
+        bad("""{"do":[{"op":"edit","bot":"b1","sigs":["vol"]}]}""", "keine Richtung"); bad("""{"do":[{"op":"edit","bot":"b1","sigs":["foo"]}]}""", "Unbekanntes Signal"); bad("""{"do":[{"op":"edit","bot":"b1","sigs":"sk"}]}""", "Liste")
+        bad("""{"do":[{"op":"new","coins":["BTC"],"combos":[]}]}""", "combos"); bad("""{"do":[{"op":"new","coins":["BTC"],"combos":[${List(51) { "[\"sk\"]" }.joinToString(",")}]}]}""", "Höchstens 50")
+    }
+    companion object { val Bots0 = mapOf<String, Any>("start" to 1000.0, "taker" to .05, "maker" to .02, "crv" to 3.0, "minSc" to 3.0, "margin" to 100.0, "lev" to 10.0, "risk$" to 10.0, "riskP" to 1.0, "backDays" to 90.0, "fwdDays" to 35.0, "brake" to 25.0, "tf" to "15m", "mode" to "back", "size" to "risk%", "be" to true, "tp1" to false, "on" to true, "side" to "both", "stop" to "auto", "win" to 3.0, "slX" to 1.5, "sigs" to BotSig.DEFAULT) }
 }

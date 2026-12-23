@@ -125,7 +125,7 @@ object Ind {
         return DoubleArray(n) { wt1[it] - wt2[it] }
     }
 
-    private fun adx(cs: List<Candle>, p: Int): DoubleArray {
+    internal fun adx(cs: List<Candle>, p: Int): DoubleArray {
         val n = cs.size
         val out = DoubleArray(n)
         var tr = 0.0; var pdm = 0.0; var mdm = 0.0; var adx = 0.0

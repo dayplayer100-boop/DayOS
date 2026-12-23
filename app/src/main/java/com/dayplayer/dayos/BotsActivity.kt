@@ -106,6 +106,7 @@ class BotsActivity : Activity() {
         if (p != null) top.addView(tv(13f, Ui.ACC, "rechnet … $p %", true))
         else if (r != null) { val d = r.book.bal - b.num("start"); top.addView(tv(16f, col(d), Ui.pct(d / b.num("start") * 100), true)) }
         l.addView(top)
+        l.addView(tv(13f, Ui.ACC, BotSig.label(b.sigs) + (if (b.side == "long") " · nur Long" else if (b.side == "short") " · nur Short" else ""), true))
         l.addView(tv(13f, Ui.MUT, "${mode(b)} · ${b.coins.joinToString(", ") { Bots.coin(it) }} · ${b.tf} · 1:${num(b.num("crv"))} · ${BotCmd.risk(b.o)}"))
         if (r != null) {
             l.addView(tv(14f, Ui.INK, if (r.st.n == 0) (if (r.err.isNotEmpty()) "⚠ ${r.err.values.first()}" else if (r.open.isNotEmpty()) "Noch kein Trade beendet" else "Noch kein Trade")
@@ -219,12 +220,14 @@ class BotsActivity : Activity() {
         fun facts(vararg l: Pair<String, String>) = l.toList().chunked(4).forEach { row -> p.addView(LinearLayout(this).apply { row.forEach { (a, c) -> addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(tv(11f, Ui.MUT, a)); addView(tv(13f, Ui.INK, c, true).apply { maxLines = 1 }) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) } }, full(6)) }
         if (t != null) {
             facts("Einstieg" to Ui.price(t.e), "Stop" to Ui.price(t.sl), "Ziel" to Ui.price(t.tp), "Ausstieg" to Ui.price(t.exit), "Risiko" to Demo.money(t.risk), "Ergebnis" to Demo.money(t.pnl, true), "Dauer" to dur(t.t - t.t0), "Konto danach" to Demo.money(t.bal))
-            Sheet.note(p, "${dt(t.t0)}: Kurs lief in die ${if (t.long) "Kauf" else "Verkauf"}szone (Bewertung ${t.sc} von 4) → ${Bots.side(t.long)} per Limit-Order.\n${dt(t.t)}: " + when (t.reason) { "Ziel" -> "Ziel erreicht."; "Breakeven" -> "Stop lag schon auf dem Einstieg, Kurs kam zurück → ohne großen Verlust raus."; else -> "Stop-Loss erreicht." })
+            Sheet.note(p, "${dt(t.t0)}: ${why(b, t.long, t.sc)}\n${dt(t.t)}: " + when (t.reason) { "Ziel" -> "Ziel erreicht."; "Breakeven" -> "Stop lag schon auf dem Einstieg, Kurs kam zurück → ohne großen Verlust raus."; else -> "Stop-Loss erreicht." })
         } else if (o != null) {
             facts("Einstieg" to Ui.price(o.e), "Stop" to Ui.price(if (o.beOn) o.e else o.sl), "Ziel" to Ui.price(o.tp), "Seit" to dt(o.t0))
-            Sheet.note(p, "Kurs lief in die ${if (o.long) "Kauf" else "Verkauf"}szone (Bewertung ${o.sc} von 4).${if (o.beOn) " Stop liegt schon auf dem Einstieg." else ""}")
-        } else Sheet.note(p, "Noch kein Trade. Der Bot wartet, bis der Kurs in eine Zone mit genug Bewertung läuft.")
+            Sheet.note(p, "${why(b, o.long, o.sc)}${if (o.beOn) " Stop liegt schon auf dem Einstieg." else ""}")
+        } else Sheet.note(p, "Noch kein Trade. Der Bot wartet auf: ${BotSig.label(b.sigs)}")
     }
+    private fun why(b: Bots.Bot, long: Boolean, sc: Int) = if (sc == 0) "Signal ${BotSig.label(b.sigs)} → ${Bots.side(long)} zum Marktpreis der nächsten Kerze."
+        else "Kurs lief in die ${if (long) "Kauf" else "Verkauf"}szone (Bewertung $sc von 4)${(b.sigs - "zone").let { if (it.isEmpty()) "" else ", bestätigt durch " + BotSig.label(it) }} → ${Bots.side(long)} per Limit-Order."
     private fun dur(ms: Long): String { val m = ms / 60_000; return if (m < 60) "$m min" else if (m < 2880) "${m / 60} h ${m % 60} min" else "${m / 1440} T ${m / 60 % 24} h" }
 
     private fun detail(id: String, p: LinearLayout) {
@@ -299,10 +302,32 @@ class BotsActivity : Activity() {
             fun <T> pick(t: String, vals: List<T>, lbl: (T) -> String, cur: T, set: (T) -> Unit) {
                 p.addView(tv(14f, Ui.MUT, t), full(6)); Sheet.chips(p, vals.map(lbl), vals.indexOf(cur)) { set(vals[it]) }
             }
-            Sheet.section(p, "Strategie (Trade-Plan)")
+            Sheet.section(p, "Signale · alle gewählten müssen passen")
+            val sigs = LinkedHashSet(b.sigs); val sg = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; p.addView(sg)
+            fun signals(info: String?) {
+                sg.removeAllViews()
+                for ((t, l) in listOf("Einstieg" to BotSig.ALL.filter { it.kind == 0 }, "Filter" to BotSig.ALL.filter { it.kind > 0 })) {
+                    sg.addView(tv(14f, Ui.MUT, t), full(6))
+                    for (row in l.chunked(3)) sg.addView(LinearLayout(this).apply {
+                        for (i in 0 until 3) { val s = row.getOrNull(i); val cur = s?.let { x -> sigs.firstOrNull { it.substringBefore(':') == x.id } }
+                            addView(if (s == null) View(context) else tv(13f, if (cur != null) Ui.BG else Ui.INK, BotSig.name(cur ?: s.id), cur != null).apply {
+                                gravity = Gravity.CENTER; background = Ui.bg(if (cur != null) Ui.ACC else 0x33000000, dpf(10f), if (cur != null) Ui.ACC else Ui.LINE, 2); setPadding(dp(3), dp(9), dp(3), dp(9))
+                                setOnClickListener { if (cur != null) sigs.remove(cur) else sigs.add(s.id); signals("${s.name}: ${s.info}") }
+                            }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { marginEnd = dp(5); bottomMargin = dp(5) }) }
+                    })
+                }
+                Sheet.note(sg, info ?: "Antippen = an/aus mit Erklärung. Eigene Werte (z. B. RSI 7/25) gehen per Befehl.")
+            }
+            signals(null)
+            pick("Signale dürfen auseinander liegen (Kerzen)", (listOf(1, 2, 3, 5, 8) + b.num("win").toInt()).distinct().sorted(), { "$it" }, b.num("win").toInt()) { b.o.put("win", it) }
+            pick("Richtung", listOf("both", "long", "short"), { mapOf("both" to "Beide", "long" to "Nur Long", "short" to "Nur Short").getValue(it) }, b.side) { b.o.put("side", it) }
+            pick("Stop (bei Zone: hinter der Zone)", listOf("auto", "atr", "swing"), { mapOf("auto" to "Auto", "atr" to "ATR", "swing" to "Tief / Hoch").getValue(it) }, b.stop) { b.o.put("stop", it) }
+            pick("ATR-Faktor (nur Stop über ATR)", (listOf(1.0, 1.5, 2.0, 3.0) + b.num("slX")).distinct().sorted(), { "× ${num(it)}" }, b.num("slX")) { b.o.put("slX", it) }
+
+            Sheet.section(p, "Ziel & Verwaltung")
             pick("Zeiteinheit", Bots.TF.keys.toList(), { it }, b.tf) { b.tf = it }
             pick("Ziel (Risiko × …)", (listOf(2.0, 3.0, 4.0, 5.0) + b.num("crv")).distinct().sorted(), { "1:${num(it)}" }, b.num("crv")) { b.o.put("crv", it) }
-            pick("Mindest-Bewertung der Zone", listOf(1, 2, 3, 4), { "$it ★" }, b.num("minSc").toInt()) { b.o.put("minSc", it) }
+            pick("Mindest-Bewertung (nur bei Signal „Zone“)", listOf(1, 2, 3, 4), { "$it ★" }, b.num("minSc").toInt()) { b.o.put("minSc", it) }
             Sheet.toggle(p, "Breakeven", "Stop auf Einstieg ab ⅓ des Ziels", b.flag("be")) { b.o.put("be", it) }
             Sheet.toggle(p, "Teilgewinn", "50 % raus bei ⅔ des Ziels", b.flag("tp1")) { b.o.put("tp1", it) }
 
@@ -343,6 +368,7 @@ class BotsActivity : Activity() {
                     }
                     b.o.put(k, v)
                 }
+                BotSig.check(sigs.toList())?.let { toast(it); return@button }; b.sigs = sigs.toList()
                 if (sel.isEmpty()) { toast("Mindestens einen Coin wählen"); return@button }
                 b.name = name.text.toString().trim().ifEmpty { "Bot" }; b.coins = sel.toList(); b.o.put("braked", false)
                 Bots.save(this, b); d.dismiss(); Bots.run(this, b.id); draw()

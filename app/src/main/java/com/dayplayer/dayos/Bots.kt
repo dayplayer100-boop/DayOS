@@ -30,6 +30,8 @@ object Bots {
         var fwd: Boolean get() = o.optString("mode", "back") == "fwd"; set(v) { o.put("mode", if (v) "fwd" else "back") }
         var size: String get() = o.optString("size", "risk%"); set(v) { o.put("size", v) }
         var on: Boolean get() = o.optBoolean("on", true); set(v) { o.put("on", v) }
+        var sigs: List<String> get() = BotCmd.sigs(o); set(v) { o.put("sigs", JSONArray(v)) }
+        val side: String get() = o.optString("side", "both"); val stop: String get() = o.optString("stop", "auto")
         fun num(k: String) = o.optDouble(k, DEF.getValue(k))
         fun flag(k: String) = o.optBoolean(k, k == "be")
         val fwdFrom: Long get() = o.optLong("fwdFrom", 0L)
@@ -39,7 +41,7 @@ object Bots {
     }
 
     val DEF = mapOf("start" to 1000.0, "taker" to .05, "maker" to .02, "crv" to 3.0, "minSc" to 3.0, "margin" to 100.0, "lev" to 10.0,
-        "risk$" to 10.0, "riskP" to 1.0, "backDays" to 90.0, "fwdDays" to 35.0, "brake" to 25.0)
+        "risk$" to 10.0, "riskP" to 1.0, "backDays" to 90.0, "fwdDays" to 35.0, "brake" to 25.0, "win" to 3.0, "slX" to 1.5)
 
     class Res(val sig: String, val from: Long, val to: Long, val book: BotEngine.Book, val st: BotEngine.Stats, val open: List<BotEngine.Open>,
               val per: Map<String, Pair<Int, Double>>, val err: Map<String, String>)
@@ -89,7 +91,7 @@ object Bots {
         for (o in p.save) { val b = Bot(o); save(c, b); if (b.id in p.restart) { b.o.put("fwdFrom", System.currentTimeMillis()); save(c, b) } }
         for (o in p.save) if (Bot(o).on) run(c, Bot(o).id)
     }
-    fun parse(c: Context, text: String) = BotCmd.parse(text, load(c).map { it.o }, DEF + mapOf("tf" to "15m", "mode" to "back", "size" to "risk%", "be" to true, "tp1" to false, "on" to true), System.currentTimeMillis())
+    fun parse(c: Context, text: String) = BotCmd.parse(text, load(c).map { it.o }, DEF + mapOf("tf" to "15m", "mode" to "back", "size" to "risk%", "be" to true, "tp1" to false, "on" to true, "side" to "both", "stop" to "auto", "sigs" to BotSig.DEFAULT), System.currentTimeMillis())
 
     /** Text für Claude: Anleitung + aktueller Stand. */
     fun forClaude(c: Context, only: String? = null): String = BotCmd.HELP + "\n\nMeine Bots:\n" + load(c).filter { only == null || it.id == only }.joinToString("\n\n") { b ->
@@ -101,15 +103,16 @@ object Bots {
 
     // ---------- Kerzen ----------
     private class Hist(val from: Long, val k: ArrayList<Candle>)
-    /** Nur für Vorwärtstests: beim nächsten Mal werden nur neue Kerzen geladen. */
-    private val cache = object : LinkedHashMap<String, Hist>(16, .75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Hist>) = size > 16 }
+    /** Vorrat: viele Bots auf denselben Coins laden nur einmal, danach nur neue Kerzen. Zusammen höchstens [CANDLES]. */
+    private val cache = LinkedHashMap<String, Hist>(16, .75f, true)
+    private const val CANDLES = 300_000
 
     private fun hist(key: String, tf: String, from: Long, to: Long, keep: Boolean, prog: (Double) -> Unit): List<Candle> {
         val fut = key.startsWith("Binance Futures:"); val step = TF.getValue(tf); val ck = "$key|$tf"
-        val h = (if (keep) cache[ck]?.takeIf { it.from == from } else null) ?: Hist(from, ArrayList())
+        val h = (if (keep) cache[ck]?.takeIf { it.from <= from } else null) ?: Hist(from, ArrayList())
         val l = h.k
         if (l.isNotEmpty()) l.removeAt(l.size - 1)              // die letzte Kerze war evtl. noch nicht fertig
-        var f = if (l.isEmpty()) from else l.last().t + step
+        var f = if (l.isEmpty()) h.from else l.last().t + step
         val f0 = f; var n = 0
         while (f < to && n++ < MAX_PAGES) {
             val base = if (fut) "https://fapi.binance.com/fapi/v1" else "https://api.binance.com/api/v3"
@@ -123,8 +126,10 @@ object Bots {
             if (nx <= f) break
             f = nx; prog(((f - f0).toDouble() / (to - f0)).coerceIn(0.0, 1.0))
         }
-        if (keep) cache[ck] = h
-        return l
+        if (!keep) return l
+        cache[ck] = h; var sum = cache.values.sumOf { it.k.size }
+        val it = cache.entries.iterator(); while (sum > CANDLES && it.hasNext()) { val e = it.next(); if (e.value !== h) { sum -= e.value.k.size; it.remove() } }
+        val a = l.indexOfFirst { x -> x.t >= from }; return if (a <= 0) (if (a < 0) emptyList() else l) else l.subList(a, l.size)
     }
 
     /** Kerzen für den Trade-Chart, unabhängig vom laufenden Rechnen; null = nicht erreichbar. */
@@ -153,12 +158,13 @@ object Bots {
         if (b.fwd && b.fwdFrom <= 0) save(c, b)
         val to = if (b.fwd) end(b, now) else now
         val from = if (b.fwd) b.fwdFrom else to - b.num("backDays").toLong() * DAY
-        val o = BotEngine.Opt(b.num("crv"), b.num("minSc").toInt(), b.flag("be"), b.flag("tp1"), b.num("maker"), b.num("taker"), if (b.tf == "1d") 7 * DAY else DAY)
+        val o = BotEngine.Opt(b.num("crv"), b.num("minSc").toInt(), b.flag("be"), b.flag("tp1"), b.num("maker"), b.num("taker"), if (b.tf == "1d") 7 * DAY else DAY,
+            b.sigs, b.num("win").toInt(), b.side, b.stop, b.num("slX"))
         val all = ArrayList<BotEngine.Trade>(); val open = ArrayList<BotEngine.Open>(); val per = LinkedHashMap<String, Pair<Int, Double>>(); val err = LinkedHashMap<String, String>()
         val cs = b.coins
         cs.forEachIndexed { i, key ->
             try {
-                val k = hist(key, b.tf, from - 400 * step, to, b.fwd) { p -> busy[b.id] = ((i + p) * 100 / cs.size).toInt(); ping() }
+                val k = hist(key, b.tf, from - 400 * step, to, true) { p -> busy[b.id] = ((i + p) * 100 / cs.size).toInt(); ping() }
                 if (k.size < 60) { err[key] = "zu wenig Kursdaten"; return@forEachIndexed }
                 val r = BotEngine.run(k, o, key)
                 val t = r.trades.filter { it.t0 >= from }

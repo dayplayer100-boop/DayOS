@@ -26,6 +26,8 @@ object BotSig {
         Def("bbout", "Bollinger-Ausbruch", "Schluss außerhalb des Bands", 0, listOf(p(20, 5, 200), p(2, .5, 5, false))),
         Def("break", "Ausbruch", "Schluss über Hoch / unter Tief der letzten Kerzen", 0, listOf(p(20, 3, 300))),
         Def("vwap", "VWAP-Kreuz", "Schluss kreuzt VWAP", 0),
+        Def("aio", "AIO Top/Bottom", "AIO-Signal mit mindestens so vielen von 6 Punkten", 0, listOf(p(3, 3, 6))),
+        Def("aiow", "AIO-Welle", "AIO-Welle kreuzt ihre Signallinie", 0),
         Def("engulf", "Engulfing", "Kerze umschließt die vorige", 0),
         Def("trend", "Trend-EMA", "nur auf der richtigen Seite der EMA", 1, listOf(p(200, 5, 400))),
         Def("emaup", "EMA-Lage", "schnelle EMA über / unter langsamer", 1, listOf(p(20, 2, 400), p(50, 3, 400)), true),
@@ -35,6 +37,7 @@ object BotSig {
         Def("vwapup", "VWAP-Lage", "Schluss über / unter VWAP", 1),
         Def("cvd", "CVD", "Kauf- / Verkaufsdruck der letzten Kerzen (geschätzt)", 1, listOf(p(20, 3, 300))),
         Def("obv", "OBV", "OBV über / unter seiner EMA", 1, listOf(p(20, 3, 300))),
+        Def("aioup", "AIO-Lage", "AIO-Welle über / unter ihrer Signallinie", 1),
         Def("vol", "Volumen", "Volumen über dem Schnitt der letzten 20", 2, listOf(p(1.5, .5, 10, false))),
         Def("adx", "ADX", "Trendstärke über dem Wert", 2, listOf(p(20, 5, 60))))
     private val BY = ALL.associateBy { it.id }
@@ -61,11 +64,17 @@ object BotSig {
         return d.name + if (':' in s) " " + s.substringAfter(':').replace(',', '/').replace('.', ',') else "" }
     fun label(l: List<String>) = l.joinToString(" + ") { name(it) }
 
+    /** Kerzen mit Kauf-/Verkaufs-Differenz ([Candle.d]) beider Märkte, für die AIO-Signale. */
+    class Flows(val spot: List<Candle>, val fut: List<Candle>)
+    private fun bars(x: List<Candle>?): List<Flow.Bar> = x.orEmpty().map { Flow.Bar(it.t, it.c, 0.0, it.d / 2) }
+    fun needsFlow(l: List<String>) = l.any { it.startsWith("aio") }
+
     /** Je Kerze: erlaubte Richtung [ok] (1 = Long, 2 = Short, 3 = beide), frischer Auslöser [ev], bei SK der Stop [sk] (Punkt 0). */
     class Res(val ok: IntArray, val ev: IntArray, val sk: DoubleArray?)
 
     /** Alle Signale aus [l] zusammen (UND). „zone“ wird hier übersprungen, das macht [Plan]. */
-    fun calc(k: List<Candle>, l: List<String>, win: Int, per: Long): Res {
+    fun calc(k: List<Candle>, l: List<String>, win: Int, per: Long, flow: Flows? = null): Res {
+        val aio: Aio.Result by lazy { Aio.compute(k, bars(flow?.spot), bars(flow?.fut), emptyList(), null, null, null, null) }
         val n = k.size; val ok = IntArray(n) { 3 }; val ev = IntArray(n); var sk: DoubleArray? = null
         val c = DoubleArray(n) { k[it].c }
         for (s in l) {
@@ -100,6 +109,9 @@ object BotSig {
                 "vwap" -> cross(c, Ind.vwapDev(k, per > 86_400_000L).mid)
                 "vwapup" -> side(c, Ind.vwapDev(k, per > 86_400_000L).mid)
                 "engulf" -> for (i in 1 until n) { val x = k[i - 1]; val y = k[i]; m[i] = if (x.c < x.o && y.c > y.o && y.c >= x.o && y.o <= x.c) 1 else if (x.c > x.o && y.c < y.o && y.c <= x.o && y.o >= x.c) 2 else 0 }
+                "aio" -> for (g in aio.signals) if (g.score >= a[0]) m[g.idx + 3] = if (g.top) 2 else 1
+                "aiow" -> for (i in 0 until n) m[i] = if (aio.wvUp[i]) 1 else if (aio.wvDn[i]) 2 else 0
+                "aioup" -> side(aio.wave, aio.sig)
                 "cvd" -> { val q = a[0].toInt(); val de = DoubleArray(n) { val x = k[it]; val r = x.h - x.l; if (r <= 0) 0.0 else x.v * ((x.c - x.l) - (x.h - x.c)) / r }
                     for (i in 0 until n) { var t = 0.0; for (j in max(0, i - q + 1)..i) t += de[j]; m[i] = if (t > 0) 1 else if (t < 0) 2 else 0 } }
                 "obv" -> { val o = DoubleArray(n); for (i in 1 until n) o[i] = o[i - 1] + (if (c[i] > c[i - 1]) k[i].v else if (c[i] < c[i - 1]) -k[i].v else 0.0); side(o, Ind.ema(o, a[0].toInt())) }

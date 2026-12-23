@@ -264,7 +264,7 @@ const kc=c=>c=="BTC"?"XBT":c=="DOGE"?"XDG":c,num=a=>a.map(Number);
 async function kl(ex,c,tf,lim=1000,from){let a;
  if(!from&&typeof HUB!="undefined"&&HUB.ok&&["Binance","Binance Futures","Bybit","CME"].includes(ex))try{const r=await hubGet(`/api/klines?ex=${encodeURIComponent(ex)}&sym=${c}&tf=${tf}&limit=${lim}`);if(r.bars&&r.bars.length){if(r.stale)toast("⚠ Offline – Kerzen aus dem Zwischenspeicher");return r.bars}}catch(e){}
  if(ex=="Binance"||ex=="Binance Futures"){const b=ex=="Binance"?"https://api.binance.com/api/v3":"https://fapi.binance.com/fapi/v1";
-  a=(await J(`${b}/klines?symbol=${c}USDT&interval=${tf}&limit=${Math.min(lim,ex=="Binance"?1000:1500)}${from?"&startTime="+from:""}`)).map(k=>({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[7]}))}
+  a=(await J(`${b}/klines?symbol=${c}USDT&interval=${tf}&limit=${Math.min(lim,ex=="Binance"?1000:1500)}${from?"&startTime="+from:""}`)).map(k=>({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[7],d:2*k[9]-k[5]}))}
  else if(ex=="OKX"){const bar={"1h":"1H","4h":"4H","1d":"1Dutc","1w":"1Wutc"}[tf]||tf;a=(await J(`https://www.okx.com/api/v5/market/candles?instId=${c}-USDT&bar=${bar}&limit=${Math.min(lim,300)}`)).data.map(k=>{const x=num(k);return{t:x[0],o:x[1],h:x[2],l:x[3],c:x[4],v:x[7]}})}
  else if(ex=="Bybit"){const iv={"1m":"1","5m":"5","15m":"15","1h":"60","4h":"240","1d":"D","1w":"W"}[tf];a=(await J(`https://api.bybit.com/v5/market/kline?category=spot&symbol=${c}USDT&interval=${iv}&limit=${Math.min(lim,1000)}`)).result.list.map(k=>{const x=num(k);return{t:x[0],o:x[1],h:x[2],l:x[3],c:x[4],v:x[6]}})}
  else if(ex=="BingX"){a=(await J(`https://open-api.bingx.com/openApi/spot/v1/market/kline?symbol=${c}-USDT&interval=${tf}&limit=${Math.min(lim,1000)}`)).data.map(k=>{const x=num(k);return{t:x[0],o:x[1],h:x[2],l:x[3],c:x[4],v:x.length>7?x[7]:x[5]*x[4]}})}
@@ -1185,6 +1185,8 @@ const SIGS={zone:{n:"Zone",i:"Limit-Order an Order-Block-Zone",k:0,p:[]},
  bbout:{n:"Bollinger-Ausbruch",i:"Schluss außerhalb des Bands",k:0,p:[[20,5,200,1],[2,0.5,5,0]]},
  break:{n:"Ausbruch",i:"Schluss über Hoch / unter Tief der letzten Kerzen",k:0,p:[[20,3,300,1]]},
  vwap:{n:"VWAP-Kreuz",i:"Schluss kreuzt VWAP",k:0,p:[]},
+ aio:{n:"AIO Top/Bottom",i:"AIO-Signal mit mindestens so vielen von 6 Punkten",k:0,p:[[3,3,6,1]]},
+ aiow:{n:"AIO-Welle",i:"AIO-Welle kreuzt ihre Signallinie",k:0,p:[]},
  engulf:{n:"Engulfing",i:"Kerze umschließt die vorige",k:0,p:[]},
  trend:{n:"Trend-EMA",i:"nur auf der richtigen Seite der EMA",k:1,p:[[200,5,400,1]]},
  emaup:{n:"EMA-Lage",i:"schnelle EMA über / unter langsamer",k:1,p:[[20,2,400,1],[50,3,400,1]],up:1},
@@ -1194,6 +1196,7 @@ const SIGS={zone:{n:"Zone",i:"Limit-Order an Order-Block-Zone",k:0,p:[]},
  vwapup:{n:"VWAP-Lage",i:"Schluss über / unter VWAP",k:1,p:[]},
  cvd:{n:"CVD",i:"Kauf- / Verkaufsdruck der letzten Kerzen (geschätzt)",k:1,p:[[20,3,300,1]]},
  obv:{n:"OBV",i:"OBV über / unter seiner EMA",k:1,p:[[20,3,300,1]]},
+ aioup:{n:"AIO-Lage",i:"AIO-Welle über / unter ihrer Signallinie",k:1,p:[]},
  vol:{n:"Volumen",i:"Volumen über dem Schnitt der letzten 20",k:2,p:[[1.5,0.5,10,0]]},
  adx:{n:"ADX",i:"Trendstärke über dem Wert",k:2,p:[[20,5,60,1]]}};
 const sigId=s=>s.split(":")[0],sigDef=s=>Object.hasOwn(SIGS,sigId(s))?SIGS[sigId(s)]:null;
@@ -1203,7 +1206,9 @@ const sigName=s=>{const d=sigDef(s);if(d&&sigId(s)=="sk"){const a=sigArgs(s);if(
 function sigCheck(l){if(!l.length||l.length>6)return"Bitte 1 bis 6 Signale angeben";for(const s of l){if(!sigDef(s))return"Unbekanntes Signal: "+s;if(!sigArgs(s))return`Ungültige Werte bei ${sigId(s)}: ${s}`}
  if(new Set(l.map(sigId)).size!=l.length)return"Ein Signal ist doppelt";return l.every(s=>sigDef(s).k==2)?`Nur ${l.map(s=>sigDef(s).n).join(" + ")} gibt keine Richtung vor – bitte ein weiteres Signal dazu`:null}
 /** Alle Signale zusammen (UND), je Kerze nur mit Daten bis zu ihrem Schluss: ok 1 = Long, 2 = Short, 3 = beide; ev = frischer Auslöser; sk = Stop (Punkt 0). */
-function sigCalc(K,l,win,per){const n=K.length,ok=new Array(n).fill(3),ev=new Array(n).fill(0),c=K.map(k=>k.c);let sk=null;
+/** Braucht der Bot Käufe/Verkäufe von Spot und Futures? */
+const sigFlow=l=>l.some(s=>sigId(s).startsWith("aio"));
+function sigCalc(K,l,win,per,flow){let aio;const n=K.length,ok=new Array(n).fill(3),ev=new Array(n).fill(0),c=K.map(k=>k.c);let sk=null;
  for(const s of l){const id=sigId(s),d=sigDef(s);if(!d||id=="zone")continue;const a=sigArgs(s)||d.p.map(q=>q[0]),m=new Array(n).fill(0);
   const cross=(x,y)=>{for(let i=1;i<n;i++)m[i]=x[i]>y[i]&&x[i-1]<=y[i-1]?1:x[i]<y[i]&&x[i-1]>=y[i-1]?2:0},side=(x,y)=>{for(let i=0;i<n;i++)m[i]=x[i]>y[i]?1:x[i]<y[i]?2:0};
   if(id=="sk"){sk=new Array(n).fill(0);const r=skCalc(K,a[0],.4,.618,a[1]==1,true);for(const t of r?r.trades:[]){m[t.iTrig]=t.long?1:2;sk[t.iTrig]=t.sl}for(let i=1;i<n;i++)if(!m[i])sk[i]=sk[i-1]}
@@ -1220,6 +1225,7 @@ function sigCalc(K,l,win,per){const n=K.length,ok=new Array(n).fill(3),ev=new Ar
   else if(id=="break"){let old=0;for(let i=a[0];i<n;i++){let hi=-1e300,lo=1e300;for(let j=i-a[0];j<i;j++){hi=Math.max(hi,K[j].h);lo=Math.min(lo,K[j].l)}const now=c[i]>hi?1:c[i]<lo?2:0;if(now!=old)m[i]=now;old=now}}
   else if(id=="vwap"||id=="vwapup")(id=="vwap"?cross:side)(c,vwapDev(K,per>864e5).m);
   else if(id=="engulf")for(let i=1;i<n;i++){const x=K[i-1],y=K[i];m[i]=x.c<x.o&&y.c>y.o&&y.c>=x.o&&y.o<=x.c?1:x.c>x.o&&y.c<y.o&&y.c<=x.o&&y.o>=x.c?2:0}
+  else if(id.startsWith("aio")){aio=aio||aioCalc(K,flow?flow.sp:[],flow?flow.fu:[],[],null,null,null,null);if(aio){if(id=="aio"){for(const g of aio.sg)if(g.score>=a[0])m[g.idx+3]=g.top?2:1}else if(id=="aiow")for(let i=0;i<n;i++)m[i]=aio.wu[i]?1:aio.wd[i]?2:0;else side(aio.wave,aio.sig)}}
   else if(id=="cvd"){const de=K.map(x=>{const r=x.h-x.l;return r<=0?0:x.v*((x.c-x.l)-(x.h-x.c))/r});for(let i=0;i<n;i++){let t=0;for(let j=Math.max(0,i-a[0]+1);j<=i;j++)t+=de[j];m[i]=t>0?1:t<0?2:0}}
   else if(id=="obv"){const o=[0];for(let i=1;i<n;i++)o[i]=o[i-1]+(c[i]>c[i-1]?K[i].v:c[i]<c[i-1]?-K[i].v:0);side(o,ema(o,a[0]))}
   else if(id=="vol")for(let i=20;i<n;i++){let t=0;for(let j=i-20;j<i;j++)t+=K[j].v;if(K[i].v>=a[0]*t/20)m[i]=3}
@@ -1235,7 +1241,7 @@ function sigMk(K,o,g){const out=[];let at=0;for(let i=0;i<K.length;i++){const c=
 /** o.sigs mit „zone“ (Standard): Limit-Order am Plan, weitere Signale filtern. Ohne „zone“: Markt-Einstieg, sobald alle Signale passen.
  * Backtest: Limit-Order am Plan-Einstieg ab der Kerze nach dem Signal, SL/TP/BE/TP1 wie im Demo-Konto. Gleiche Kerze SL+TP → SL (vorsichtig).
  * Dieselbe Zone wird nach einem Trade nicht erneut gehandelt. Ergebnis in R inkl. Gebühren. */
-function btRun(K,o){const sg=o.sigs||["zone"],zone=sg.includes("zone"),g=sg.some(x=>x!="zone")?sigCalc(K,sg,o.win||3,o.per):null,mk=!zone&&g?sigMk(K,o,g):[],fits=(p,i)=>o.side!=(p.long?"short":"long")&&(!g||(g.ok[i]&(p.long?1:2))!=0),P=zone?planSeries(K,o):[],T=[],n=K.length,used=new Set,fm=(o.maker||0)/100,ft=(o.taker||0)/100;let pend=null,ps=null;
+function btRun(K,o){const sg=o.sigs||["zone"],zone=sg.includes("zone"),g=sg.some(x=>x!="zone")?sigCalc(K,sg,o.win||3,o.per,o.flow):null,mk=!zone&&g?sigMk(K,o,g):[],fits=(p,i)=>o.side!=(p.long?"short":"long")&&(!g||(g.ok[i]&(p.long?1:2))!=0),P=zone?planSeries(K,o):[],T=[],n=K.length,used=new Set,fm=(o.maker||0)/100,ft=(o.taker||0)/100;let pend=null,ps=null;
  const close=(i,x,why,fee)=>{const dr_=ps.long?1:-1,rem=ps.part?.5:1,R=ps.R;let r=rem*(x-ps.fx)*dr_/R+(ps.part?.5*(ps.t1-ps.fx)*dr_/R:0);
   r-=(ps.fx*ps.fe+(ps.part?.5*ps.t1*fm:0)+rem*x*fee)/R;T.push({long:ps.long,e:ps.fx,sl:ps.sl0,tp:ps.tp,t0:K[ps.i0].t,t:K[i].t,exit:x,reason:why,r,sc:ps.sc});ps=null};
  for(let i=1;i<n;i++){const k=K[i],m=mk[i-1];
@@ -2284,7 +2290,8 @@ async function botRun(b,force){const now=Date.now(),warm=400*TMS[b.tf];let from,
  const ck=[b.coins.join(),b.tf,b.crv,b.minSc,b.be,b.tp1,botSigs(b).join("+"),b.win,b.side,b.stop,b.slX,b.taker,b.maker,from,b.mode=="back"?to:Math.floor(to/TMS[b.tf])].join("|");if(!force&&BOTR[b.id]&&BOTR[b.id].ck==ck)return BOTR[b.id];
  const old=BOTR[b.id]||{};BOTR[b.id]={busy:true,ck:"",prog:0,prevN:old.prevN,prevOpen:old.prevOpen};botUi();const all=[],per={},open=[];let i=0;
  for(const key of b.coins){const K_=await botHist(key,b.tf,from-warm,to,true);i++;BOTR[b.id].prog=i/b.coins.length;botUi();if(K_.length<60){per[key]={err:"keine Kursdaten"};continue}
-  const r=btRun(K_,{sigs:botSigs(b),win:+b.win||3,side:b.side,stop:b.stop,slX:+b.slX||1.5,crv:+b.crv,minSc:+b.minSc,tp1:!!b.tp1,be:b.be!==false,maker:+b.maker,taker:+b.taker,per:b.tf=="1d"||b.tf=="1w"?6048e5:864e5});const T=r.trades.filter(t=>t.t0>=from).map(t=>({...t,key}));
+  let flow=null;if(sigFlow(botSigs(b))){const fut=key.startsWith("Binance Futures:"),o=await botHist((fut?"Binance:":"Binance Futures:")+split(key)[1],b.tf,from-warm,to,true).catch(e=>{if(/400/.test(e.message))return[];throw e}),me=K_;flow={sp:fut?o:me,fu:fut?me:o}}
+  const r=btRun(K_,{flow,sigs:botSigs(b),win:+b.win||3,side:b.side,stop:b.stop,slX:+b.slX||1.5,crv:+b.crv,minSc:+b.minSc,tp1:!!b.tp1,be:b.be!==false,maker:+b.maker,taker:+b.taker,per:b.tf=="1d"||b.tf=="1w"?6048e5:864e5});const T=r.trades.filter(t=>t.t0>=from).map(t=>({...t,key}));
   all.push(...T);per[key]={n:T.length,sum:T.reduce((s_,t)=>s_+t.r,0)};if(r.open&&r.open.t0>=from)open.push({...r.open,key})}
  const bk=botBook(b,all),res={ck,from,to,trades:bk.trades,bal:bk.bal,dd:bk.dd,stop:bk.stop,per,open,st:btStats(bk.trades),at:now};
  const prev=old.prevN;if(b.mode=="fwd"&&prev!=null&&bk.trades.length>prev){const t=bk.trades[bk.trades.length-1];botNote(b,`${label(t.key).split(" · ")[0]} ${t.long?"Long":"Short"} beendet: ${t.reason} · ${usd(t.pnl)}`)}
@@ -2383,10 +2390,10 @@ Schritte (op): new, edit, on, off, restart (Vorwärtstest neu), del. "bot" = Nam
 "combos" (nur bei new, statt sigs) = Liste von Signal-Listen: legt je Liste einen eigenen Bot an, höchstens 50 je Befehl. Gut, um viele Methoden zu vergleichen.
 Einstellungen: name, coins (Liste, Binance-USDT-Paare), sigs (Liste, 1–6 Signale, siehe unten), win 1–20 (so viele Kerzen dürfen die Auslöser auseinander liegen, Standard 3), side both|long|short, stop auto|atr|swing (auto = bei SK Punkt 0, sonst ATR; gilt nur ohne zone), slX 0.3–10 (ATR-Faktor, Standard 1.5), tf 5m|15m|1h|4h|1d, crv 1–10 (Ziel = Risiko × crv), minSc 1–4 (Mindest-Bewertung, nur für zone), be true/false (Stop auf Einstieg ab ⅓ des Ziels), tp1 true/false (50 % raus bei ⅔ des Ziels), start (Kapital $), size risk%|risk$|margin|auto, riskP (% je Trade), risk$ (max. Verlust $), margin ($), lev 1–125, taker/maker (Gebühr %), brake (Notbremse ab Rückgang %, 0 = aus), mode back|fwd, backDays 1–730, fwdDays 1–365.
 Signale (alle in der Liste müssen passen; Werte nach dem Doppelpunkt sind freiwillig, hier stehen die Standards):
-Auslöser: zone (Limit-Order an Order-Block-Zone, weitere Signale filtern dann nur), sk:10,1 (SK-Sequenz an GKL 50; erste Zahl = Swing-Länge, zweite: 1 = nur geprüfte mit Impuls und Volumen, streng und selten, 0 = alle Sequenzen), macd:12,26,9 (Kreuz), rsi:14,30 (verlässt überverkauft/überkauft), div:14 (RSI-Divergenz), stoch:14,20, ema:20,50 (Kreuz), st:10,3 (Supertrend dreht), bb:20,2 (zurück ins Bollinger-Band), bbout:20,2 (Ausbruch aus dem Band), break:20 (über Hoch/unter Tief der letzten 20), vwap (Kreuz), engulf (Kerzenmuster).
-Filter mit Richtung: trend:200 (Seite der EMA), emaup:20,50, macdup:12,26,9 (über/unter Signallinie), rsiup:14 (über/unter 50), stup:10,3, vwapup, cvd:20 (geschätzt), obv:20.
+Auslöser: zone (Limit-Order an Order-Block-Zone, weitere Signale filtern dann nur), sk:10,1 (SK-Sequenz an GKL 50; erste Zahl = Swing-Länge, zweite: 1 = nur geprüfte mit Impuls und Volumen, streng und selten, 0 = alle Sequenzen), macd:12,26,9 (Kreuz), rsi:14,30 (verlässt überverkauft/überkauft), div:14 (RSI-Divergenz), stoch:14,20, ema:20,50 (Kreuz), st:10,3 (Supertrend dreht), bb:20,2 (zurück ins Bollinger-Band), bbout:20,2 (Ausbruch aus dem Band), break:20 (über Hoch/unter Tief der letzten 20), vwap (Kreuz), engulf (Kerzenmuster), aio:3 (AIO Top/Bottom mit mindestens so vielen von 6 Punkten, 3–6; steht 3 Kerzen nach dem Hoch/Tief fest), aiow (AIO-Welle kreuzt ihre Signallinie).
+Filter mit Richtung: trend:200 (Seite der EMA), emaup:20,50, macdup:12,26,9 (über/unter Signallinie), rsiup:14 (über/unter 50), stup:10,3, vwapup, cvd:20 (geschätzt), obv:20, aioup (AIO-Welle über/unter Signallinie).
 Filter ohne Richtung (nur zusätzlich): vol:1.5 (Volumen ≥ 1,5 × Schnitt), adx:20 (Trendstärke).
-Ohne zone steigt der Bot zum Marktpreis der nächsten Kerze ein. Andere Felder oder Signale gibt es nicht. zone-Bewertung 1–4 = Zone + Volumenknoten + VWAP-Band + Liquidationslevel.
+Ohne zone steigt der Bot zum Marktpreis der nächsten Kerze ein. Die AIO-Signale nutzen echte Käufe/Verkäufe von Binance Spot und Futures, aber kein Open Interest (dafür gibt es nur 30 Tage Verlauf). Andere Felder oder Signale gibt es nicht. zone-Bewertung 1–4 = Zone + Volumenknoten + VWAP-Band + Liquidationslevel.
 Tipp: SK löst im Rücklauf aus, MACD und RSI drehen oft erst danach – bei SK-Kombinationen win 6–12 nehmen.
 Beachte: wenige Trades sagen wenig aus, und viele Varianten auf denselben Zeitraum zu testen führt zu Überanpassung – weise mich darauf hin.`;
 const BCF={tf:{l:"Zeiteinheit",o:["5m","15m","1h","4h","1d"]},crv:{l:"Ziel 1:",a:1,z:10},minSc:{l:"Mindest-Bewertung",a:1,z:4,i:1},win:{l:"Signal-Abstand",a:1,z:20,i:1},side:{l:"Richtung",o:["both","long","short"]},stop:{l:"Stop",o:["auto","atr","swing"]},slX:{l:"ATR-Faktor",a:.3,z:10},be:{l:"Breakeven",b:1},tp1:{l:"Teilgewinn",b:1},start:{l:"Startkapital",a:1,z:1e9},size:{l:"Größe",o:["risk%","risk$","margin","auto"]},riskP:{l:"Risiko %",a:.01,z:100},risk$:{l:"Verlust $",a:.01,z:1e9},margin:{l:"Margin $",a:.01,z:1e9},

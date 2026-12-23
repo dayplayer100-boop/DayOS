@@ -17,6 +17,7 @@ val ksFile = rootProject.file("keystore/dayos.jks")
 val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInt()
 
 android {
+    testOptions { unitTests.isReturnDefaultValues = true }      // AIO-Rechnung nutzt Farben (android.graphics)
     namespace = "com.dayplayer.dayos"
     compileSdk = 34
 

@@ -120,7 +120,7 @@ object Bots {
             if (a.length() == 0) break
             for (i in 0 until a.length()) {
                 val x = a.getJSONArray(i); val t = x.getLong(0)
-                if (t < to && (l.isEmpty() || t > l.last().t)) l.add(Candle(t, x.getDouble(1), x.getDouble(2), x.getDouble(3), x.getDouble(4), x.getDouble(7)))
+                if (t < to && (l.isEmpty() || t > l.last().t)) l.add(Candle(t, x.getDouble(1), x.getDouble(2), x.getDouble(3), x.getDouble(4), x.getDouble(7), 2 * x.getDouble(9) - x.getDouble(5)))
             }
             val nx = a.getJSONArray(a.length() - 1).getLong(0) + step
             if (nx <= f) break
@@ -158,15 +158,19 @@ object Bots {
         if (b.fwd && b.fwdFrom <= 0) save(c, b)
         val to = if (b.fwd) end(b, now) else now
         val from = if (b.fwd) b.fwdFrom else to - b.num("backDays").toLong() * DAY
-        val o = BotEngine.Opt(b.num("crv"), b.num("minSc").toInt(), b.flag("be"), b.flag("tp1"), b.num("maker"), b.num("taker"), if (b.tf == "1d") 7 * DAY else DAY,
-            b.sigs, b.num("win").toInt(), b.side, b.stop, b.num("slX"))
+        fun o(f: BotSig.Flows?) = BotEngine.Opt(b.num("crv"), b.num("minSc").toInt(), b.flag("be"), b.flag("tp1"), b.num("maker"), b.num("taker"), if (b.tf == "1d") 7 * DAY else DAY,
+            b.sigs, b.num("win").toInt(), b.side, b.stop, b.num("slX"), f)
         val all = ArrayList<BotEngine.Trade>(); val open = ArrayList<BotEngine.Open>(); val per = LinkedHashMap<String, Pair<Int, Double>>(); val err = LinkedHashMap<String, String>()
         val cs = b.coins
         cs.forEachIndexed { i, key ->
             try {
                 val k = hist(key, b.tf, from - 400 * step, to, true) { p -> busy[b.id] = ((i + p) * 100 / cs.size).toInt(); ping() }
                 if (k.size < 60) { err[key] = "zu wenig Kursdaten"; return@forEachIndexed }
-                val r = BotEngine.run(k, o, key)
+                // AIO braucht Käufe/Verkäufe von Spot und Futures; gibt es den Coin dort nicht, zählt nur der andere Markt
+                val flow = if (BotSig.needsFlow(b.sigs)) { val fut = key.startsWith("Binance Futures:"); val me = k.toList()
+                    val x = try { hist((if (fut) "Binance:" else "Binance Futures:") + coin(key), b.tf, from - 400 * step, to, true) {} } catch (e: Exception) { if (e.message == "HTTP 400") emptyList() else throw e }
+                    if (fut) BotSig.Flows(x, me) else BotSig.Flows(me, x) } else null
+                val r = BotEngine.run(k, o(flow), key)
                 val t = r.trades.filter { it.t0 >= from }
                 all.addAll(t); per[key] = t.size to t.sumOf { it.r }
                 r.open?.takeIf { it.t0 >= from }?.let { open.add(it) }

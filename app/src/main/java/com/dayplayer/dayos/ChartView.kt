@@ -31,7 +31,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import org.json.JSONObject
 
-data class Candle(val t: Long, val o: Double, val h: Double, val l: Double, val c: Double, val v: Double)
+/** [d] = Käufe − Verkäufe (Taker), nur bei Binance-Kerzen der Bots gefüllt. */
+data class Candle(val t: Long, val o: Double, val h: Double, val l: Double, val c: Double, val v: Double, val d: Double = 0.0)
 
 /**
  * Chart im TradingView-Stil: Kerzen, Zoom/Verschieben, Achsen ziehen, Zeichenwerkzeuge mit Bearbeiten,

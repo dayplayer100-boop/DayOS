@@ -10,7 +10,7 @@ import kotlin.math.min
  */
 object BotEngine {
     class Opt(val crv: Double, val minSc: Int, val be: Boolean, val tp1: Boolean, val maker: Double, val taker: Double, val per: Long,
-        val sigs: List<String> = BotSig.DEFAULT, val win: Int = 3, val side: String = "both", val stop: String = "auto", val slX: Double = 1.5)
+        val sigs: List<String> = BotSig.DEFAULT, val win: Int = 3, val side: String = "both", val stop: String = "auto", val slX: Double = 1.5, val flow: BotSig.Flows? = null)
     class Trade(val long: Boolean, val e: Double, val sl: Double, val tp: Double, val t0: Long, val t: Long, val exit: Double, val reason: String, val r: Double, val key: String = "", val sc: Int = 0) {
         var risk = 0.0; var pnl = 0.0; var bal = 0.0
     }
@@ -43,7 +43,7 @@ object BotEngine {
      */
     fun run(k: List<Candle>, o: Opt, key: String = ""): Run {
         val zone = "zone" in o.sigs; val plans = if (zone) Plan.series(k, o.crv, o.minSc, o.per) else null
-        val g = if (o.sigs.any { it != "zone" }) BotSig.calc(k, o.sigs, o.win, o.per) else null
+        val g = if (o.sigs.any { it != "zone" }) BotSig.calc(k, o.sigs, o.win, o.per, o.flow) else null
         val mk = if (!zone && g != null) markets(k, o, g) else null
         fun fits(p: Plan.Res, i: Int) = o.side != (if (p.long) "short" else "long") && (g == null || g.ok[i] and (if (p.long) 1 else 2) != 0)
         val out = ArrayList<Trade>(); val used = HashSet<Pair<Double, Double>>()

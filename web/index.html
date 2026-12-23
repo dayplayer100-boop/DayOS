@@ -908,9 +908,9 @@ const PLUG={};
 // ==/IND-LIB==
 
 const IV=()=>{const o={...S.ind},t=S.indTf||{};for(const k in t)if(t[k]&&t[k].length&&!t[k].includes(S.tf))o[k]=false;return o};
-const IND={ema:"EMA",vwap:"VWAP",lor:"ML",rsi:"RSI",macd:"MACD",stoch:"Stoch",bb:"BB",sma:"SMA",vol:"Vol",zones:"Zonen",lux:"Lux",aio:"AIO",sk:"SK",plan:"Plan",liq:"🔥 Heat",book:"Book",liqlive:"● Liq",sf:"S/F",fp:"Footprint"};
+const IND={ema:"EMA",vwap:"VWAP",lor:"ML",rsi:"RSI",macd:"MACD",stoch:"Stoch",bb:"BB",sma:"SMA",vol:"Vol",zones:"Zonen",lux:"Lux",aio:"AIO",sk:"SK",plan:"Plan",brk:"🚀 Ausbruch",liq:"🔥 Heat",book:"Book",liqlive:"● Liq",sf:"S/F",fp:"Footprint"};
 const INDT={ema:"EMA 20 / 50",vwap:"VWAP-Bänder ±1/2/3 (Hoss-Prinzip, Tages-Reset)",lor:"Lorentzian ML – Kauf/Verkauf-Signale (nach jdehorty)",rsi:"RSI 14",macd:"MACD 12/26/9",stoch:"Stochastik 14/3",bb:"Bollinger 20/2",sma:"SMA 50 / 200",vol:"Volumen",
- zones:"Zonen-Score: Order Blocks, Volumenprofil, Vector Candles",lux:"LuxAlgo-Stil: Order Blocks + Cluster",aio:"AIO + Spot/Futures + Wellenanker",sk:"SK-Sequenzen · GKL 50",plan:"Trade-Plan an Zonen ★★☆+",liq:"Liq-Heatmap (Schätzung aus Open Interest)",book:"Orderbuch-Heatmap live (Börse des Charts, Wände)",liqlive:"Liquidationen live (OKX)",sf:"Spot gegen Futures (CVD)",fp:"Footprint – Käufe × Verkäufe je Preis (Binance-Trades live)"};
+ zones:"Zonen-Score: Order Blocks, Volumenprofil, Vector Candles",lux:"LuxAlgo-Stil: Order Blocks + Cluster",aio:"AIO + Spot/Futures + Wellenanker",sk:"SK-Sequenzen · GKL 50",plan:"Trade-Plan an Zonen ★★☆+",brk:"4h Ausbruch: Einstieg, Stop, Teilgewinn und Ausstieg (wie der Bot)",liq:"Liq-Heatmap (Schätzung aus Open Interest)",book:"Orderbuch-Heatmap live (Börse des Charts, Wände)",liqlive:"Liquidationen live (OKX)",sf:"Spot gegen Futures (CVD)",fp:"Footprint – Käufe × Verkäufe je Preis (Binance-Trades live)"};
 $("tfs").innerHTML=TFS.map(t=>`<button data-tf="${t}">${t}</button>`).join(" ");
 const mark=()=>{document.querySelectorAll("#tfs [data-tf]").forEach(b=>b.classList.toggle("on",b.dataset.tf==S.tf));document.querySelectorAll("[data-ind]").forEach(b=>b.classList.toggle("on",!!S.ind[b.dataset.ind]))};
 document.querySelectorAll("#tfs [data-tf]").forEach(b=>b.onclick=()=>{S.tf=b.dataset.tf;save();mark();load()});
@@ -920,9 +920,9 @@ function plugAdd(d){PLUG[d.id]=d;IND[d.id]=d.short;INDT[d.id]=d.name+(d.desc?" �
 function plugDel(id){delete PLUG[id];delete IND[id];delete INDT[id];delete S.ind[id]}
 LIBSRC.forEach(s=>{try{plugAdd(parseInd(s,"lib"))}catch(e){console.error("Bibliothek:",e.message)}});
 S.cust=S.cust||[];S.pin=S.pin||{};S.cust.forEach(s=>{try{plugAdd(parseInd(s,"c"))}catch(e){console.warn("Eigener Indikator fehlerhaft:",e.message)}});
-const BCAT={ema:"Trend",sma:"Trend",lor:"DayOS-Analyse",vwap:"Volumen",rsi:"Momentum",macd:"Momentum",stoch:"Momentum",bb:"Volatilität",vol:"Volumen",zones:"DayOS-Analyse",lux:"DayOS-Analyse",aio:"Krypto & Derivate",sk:"DayOS-Analyse",plan:"DayOS-Analyse",liq:"Krypto & Derivate",book:"Krypto & Derivate",liqlive:"Krypto & Derivate",sf:"Krypto & Derivate",fp:"Volumen"};
+const BCAT={ema:"Trend",sma:"Trend",lor:"DayOS-Analyse",vwap:"Volumen",rsi:"Momentum",macd:"Momentum",stoch:"Momentum",bb:"Volatilität",vol:"Volumen",zones:"DayOS-Analyse",lux:"DayOS-Analyse",aio:"Krypto & Derivate",sk:"DayOS-Analyse",plan:"DayOS-Analyse",brk:"DayOS-Analyse",liq:"Krypto & Derivate",book:"Krypto & Derivate",liqlive:"Krypto & Derivate",sf:"Krypto & Derivate",fp:"Volumen"};
 const ICATS=["Favoriten","Aktiv","Trend","Momentum","Volatilität","Volumen","Krypto & Derivate","DayOS-Analyse","Eigene"];
-const IFAV0=["ema","vwap","lor","rsi","macd","stoch","bb","sma","vol","zones","lux","aio","sk","plan","liq","book","liqlive","sf"];
+const IFAV0=["ema","vwap","lor","rsi","macd","stoch","bb","sma","vol","zones","lux","aio","sk","plan","brk","liq","book","liqlive","sf"];
 const icat=k=>PLUG[k]?PLUG[k].cat:BCAT[k]||"Trend",ifav=()=>S.indFav||(S.indFav=IFAV0.slice());
 function indBar(){document.body.classList.toggle("noChips",S.indChips!==true);const fav=ifav(),act=Object.keys(IND).filter(k=>S.ind[k]&&!fav.includes(k));
  $("inds").innerHTML=`<button id="ipkB" title="Indikatoren suchen und hinzufügen (Taste /)">ƒx Indikatoren</button> `+fav.concat(act).filter(k=>IND[k]).map(k=>`<button data-ind="${k}">${IND[k]}${PLUG[k]&&PLUG[k].err?" ⚠":""}</button>`).join(" ")+
@@ -937,7 +937,7 @@ const IPK={cat:"Favoriten",q:"",open:null,ed:null};
 function ipkOpen(cat){if(cat)IPK.cat=cat;IPK.ed=null;$("ipk").style.display="flex";ipkUi();setTimeout(()=>{const q=$("ipkQ");if(q)q.focus()},0)}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
 /** Kurzhilfe beim Überfahren: was zeigt der Indikator, worauf achten. Rückblickend – keine Signale mit Garantie. */
-const ITIP={fp:"Footprint: in jeder Kerze stehen je Preisstufe Verkäufe × Käufe (aggressive Market-Orders von Binance). Unten Delta (Käufe − Verkäufe). Achten auf: grüne/rote Ungleichgewichte (≥3:1) an Hochs/Tiefs, Delta gegen die Kerzenfarbe = Absorption. Daten ab Einschalten + letzte Kerzen nachgeladen; Zahlen erst beim Hineinzoomen.",ema:"Gleitende Durchschnitte (schnell/langsam). Achten auf: Kurs über/unter beiden Linien = Trendrichtung; Kreuzungen kommen spät – im Seitwärtsmarkt viele Fehlsignale.",
+const ITIP={brk:"4h Ausbruch (nur Long), gleiche Regeln wie der Bot: Eine Kerze schließt über dem Hoch der letzten 55 Kerzen, Volumen ≥ 1,5 × Schnitt und ADX ≥ 20 → Einstieg zur nächsten Kerze. Stop 2 × ATR. Bei 0,35 × Risiko geht die Hälfte raus und der Stop auf Einstieg, der Rest läuft bis 1:4. Geprüft für BTC und ETH auf 4h; andere Märkte und Zeiteinheiten sind nur zum Testen. Keine Garantie.",fp:"Footprint: in jeder Kerze stehen je Preisstufe Verkäufe × Käufe (aggressive Market-Orders von Binance). Unten Delta (Käufe − Verkäufe). Achten auf: grüne/rote Ungleichgewichte (≥3:1) an Hochs/Tiefs, Delta gegen die Kerzenfarbe = Absorption. Daten ab Einschalten + letzte Kerzen nachgeladen; Zahlen erst beim Hineinzoomen.",ema:"Gleitende Durchschnitte (schnell/langsam). Achten auf: Kurs über/unter beiden Linien = Trendrichtung; Kreuzungen kommen spät – im Seitwärtsmarkt viele Fehlsignale.",
  sma:"Einfacher Durchschnitt. Achten auf: Steigung der Linie und ob der Kurs sie als Unterstützung/Widerstand respektiert. Reagiert langsamer als EMA.",
  vwap:"Volumengewichteter Durchschnittspreis (Tag/Woche) mit ±σ-Bändern. Achten auf: Kurs über VWAP = Käufer im Vorteil; ±2σ sind gedehnte Zonen, oft Reaktion.",
  lor:"Machine-Learning-Klassifikation (Lorentz). Achten auf: Signal nur mit Trendfilter/Struktur kombinieren; nachträgliche Färbung ist rückblickend.",
@@ -1091,7 +1091,7 @@ setInterval(extra,5e3);
 // ---------- Schwere Berechnungen gebündelt (neue Kerze, neue Daten, Schalter) ----------
 let hvT=0;function heavy(){clearTimeout(hvT);hvT=setTimeout(()=>{if(!K.length||!cs)return;const I=IV(),t=f=>{try{return f()}catch(e){console.error(e);return null}};
  H.z=I.zones&&K.length>=30?t(()=>zonesCalc(K)):null;H.lor=I.lor&&K.length>60?t(()=>lorCalc(K)):null;H.lux=I.lux&&K.length>20?t(()=>luxCalc(K)):null;
- H.sk=I.sk?t(()=>skCalc(K,S.sk.len,.4,S.sk.tgt,S.sk.good)):null;H.liq=I.liq?t(()=>liqCalc(K,X.oi)):null;H.aio=I.aio&&(X.sp.length||X.fu.length)?t(()=>aioCalc(K,X.sp,X.fu,X.oi,X.fr,X.cb,X.bfx,X.dom)):null;
+ H.brk=I.brk?t(()=>brkCalc(K)):null;H.sk=I.sk?t(()=>skCalc(K,S.sk.len,.4,S.sk.tgt,S.sk.good)):null;H.liq=I.liq?t(()=>liqCalc(K,X.oi)):null;H.aio=I.aio&&(X.sp.length||X.fu.length)?t(()=>aioCalc(K,X.sp,X.fu,X.oi,X.fr,X.cb,X.bfx,X.dom)):null;
  heavySeries();checkSignals();legend();rq()},140)}
  /** Spot- und Futures-CVD (Käufer minus Verkäufer, aufsummiert), je auf ±100 normiert: Richtung und Abweichung gut vergleichbar. Balken = Spot-Delta je Kerze. */
 function sfSeries(){const F=O.sf;if(!F)return;if(!X.sp.length&&!X.fu.length){[F.d,F.sp,F.fu].forEach(s=>s.setData([]));return}const T=i=>K[i].t/1e3,sm=new Map(X.sp.map(b=>[b.t,b.d])),fm=new Map(X.fu.map(b=>[b.t,b.d]));
@@ -1111,6 +1111,8 @@ function heavySeries(){if(!cs)return;const T=i=>K[i].t/1e3,m=[];
    if(a.dBe[i])am.push({time:T(i),position:"aboveBar",shape:"arrowDown",color:"#EF4444",text:"D",size:.4});if(a.dBu[i])am.push({time:T(i),position:"belowBar",shape:"arrowUp",color:"#22C55E",text:"D",size:.4})});A.mk.setMarkers(am)}}
 const SIG=new Set();function checkSignals(){const n=K.length;if(n<30)return;const fire=(k,t)=>{if(SIG.has(k))return;SIG.add(k);toast("🔔 "+t);try{new Notification("DayOS · "+label(S.key),{body:t})}catch(e){}};
  const t=H.sk&&H.sk.trades[H.sk.trades.length-1];if(t&&t.iTrig>=n-2&&t.ok)fire("sk"+S.key+K[t.iTrig].t,`SK ${t.long?"LONG":"SHORT"} ✓ an GKL 50 · Einstieg ${fmt(t.entry)} · SL ${fmt(t.sl)} · Ziel ${fmt(t.tp)}`);
+ if(H.brk){const o=H.brk.open,c=H.brk.T[H.brk.T.length-1],z=K[n-1].t,id="brk"+S.key+S.tf;if(o&&o.t0==z)fire(id+o.t0,`🚀 Ausbruch LONG · Einstieg ${fmt(o.e)} · Stop ${fmt(o.sl)} · ½ raus ${fmt(o.t1)} · Ziel ${fmt(o.tp)}`);
+  if(o&&o.pt==z)fire(id+"p"+o.t0,`🚀 Ausbruch: Hälfte raus bei ${fmt(o.t1)}, Stop auf Einstieg ${fmt(o.e)}`);if(c&&c.t==z)fire(id+"x"+c.t0,`🚀 Ausbruch: Ausstieg ${fmt(c.exit)} · ${c.reason} ${rr(c.r)}`)}
  if(H.z){const k=K[n-1];for(const o of H.z.obs){const sc=score(o.lo,o.hi,[]);if(sc>=3&&k.l<=o.hi&&k.h>=o.lo)fire("zone"+S.key+o.idx+o.lo,`Kurs in Zone ${stars(sc)} (${o.bull?"Unterstützung":"Widerstand"}) ${fmt(o.lo)} – ${fmt(o.hi)}`)}}}
 
 // ---------- Zeichenebene unter den Kerzen ----------
@@ -1245,15 +1247,15 @@ function sigMk(K,o,g){const out=[];let at=0;for(let i=0;i<K.length;i++){const c=
 function btRun(K,o){const sg=o.sigs||["zone"],zone=sg.includes("zone"),g=sg.some(x=>x!="zone")?sigCalc(K,sg,o.win||3,o.per,o.flow):null,mk=!zone&&g?sigMk(K,o,g):[],fits=(p,i)=>o.side!=(p.long?"short":"long")&&(!g||(g.ok[i]&(p.long?1:2))!=0),P=zone?planSeries(K,o):[],T=[],n=K.length,used=new Set,fm=(o.maker||0)/100,ft=(o.taker||0)/100;let pend=null,ps=null;
  /* Teilgewinn bei fester R-Zahl; mit be geht der Stop dann (statt ab ⅓ des Ziels) auf Einstieg */const fr=o.tp1&&o.tp1R>0?o.tp1R:0,set=()=>{if(fr)ps.t1=ps.e+(ps.long?1:-1)*ps.R*Math.min(fr,o.crv)};
  const close=(i,x,why,fee)=>{const dr_=ps.long?1:-1,rem=ps.part?.5:1,R=ps.R;let r=rem*(x-ps.fx)*dr_/R+(ps.part?.5*(ps.t1-ps.fx)*dr_/R:0);
-  r-=(ps.fx*ps.fe+(ps.part?.5*ps.t1*fm:0)+rem*x*fee)/R;T.push({long:ps.long,e:ps.fx,sl:ps.sl0,tp:ps.tp,t0:K[ps.i0].t,t:K[i].t,exit:x,reason:why,r,sc:ps.sc});ps=null};
+  r-=(ps.fx*ps.fe+(ps.part?.5*ps.t1*fm:0)+rem*x*fee)/R;T.push({pt:ps.pt,t1:ps.t1,long:ps.long,e:ps.fx,sl:ps.sl0,tp:ps.tp,t0:K[ps.i0].t,t:K[i].t,exit:x,reason:why,r,sc:ps.sc});ps=null};
  for(let i=1;i<n;i++){const k=K[i],m=mk[i-1];
   if(!ps&&m){const d=m.long?1:-1,fx=k.o,R=(fx-m.sl)*d;if(R>=fx*.0005)ps={long:m.long,e:fx,sl:m.sl,sl0:m.sl,R,sc:0,be:fx+d*R*o.crv/3,t1:fx+d*R*o.crv*2/3,tp:fx+d*R*o.crv,fx,i0:i,part:0,beOn:false,fe:ft};if(ps)set()}
   if(ps){const L=ps.long;if(L?k.l<=ps.sl:k.h>=ps.sl)close(i,L?Math.min(ps.sl,k.o):Math.max(ps.sl,k.o),ps.beOn?(ps.part?"Teilgewinn":"Breakeven"):"Stop-Loss",ft);
-   else{if(o.tp1&&!ps.part&&(L?k.h>=ps.t1:k.l<=ps.t1))ps.part=1;if(L?k.h>=ps.tp:k.l<=ps.tp)close(i,ps.tp,"Ziel",fm);else if(o.be!==false&&!ps.beOn&&(fr?ps.part:L?k.h>=ps.be:k.l<=ps.be)){ps.beOn=true;ps.sl=ps.fx}}}
+   else{if(o.tp1&&!ps.part&&(L?k.h>=ps.t1:k.l<=ps.t1)){ps.part=1;ps.pt=k.t}if(L?k.h>=ps.tp:k.l<=ps.tp)close(i,ps.tp,"Ziel",fm);else if(o.be!==false&&!ps.beOn&&(fr?ps.part:L?k.h>=ps.be:k.l<=ps.be)){ps.beOn=true;ps.sl=ps.fx}}}
   else if(pend){const p=pend,L=p.long;if(L?k.l<=p.e:k.h>=p.e){ps={...p,fx:L?Math.min(k.o,p.e):Math.max(k.o,p.e),sl0:p.sl,i0:i,part:0,beOn:false,fe:fm};set();used.add(p.pk);pend=null;
     if(L?k.l<=ps.sl:k.h>=ps.sl)close(i,L?Math.min(ps.sl,ps.fx):Math.max(ps.sl,ps.fx),"Stop-Loss",ft)}}
   if(!ps){const q=P[i];pend=q&&!used.has(q.pk)&&fits(q,i)?q:null}}
- return{trades:T,open:ps?{long:ps.long,e:ps.fx,t0:K[ps.i0].t,sl:ps.sl0,tp:ps.tp,sc:ps.sc,beOn:ps.beOn}:null,from:K.length?K[0].t:0,to:K.length?K[n-1].t:0,bars:n}}
+ return{trades:T,open:ps?{long:ps.long,e:ps.fx,t0:K[ps.i0].t,sl:ps.sl0,tp:ps.tp,sc:ps.sc,beOn:ps.beOn,t1:ps.t1,pt:ps.pt}:null,from:K.length?K[0].t:0,to:K.length?K[n-1].t:0,bars:n}}
 function btStats(T){const r=T.map(t=>t.r),w=r.filter(v=>v>.05),l=r.filter(v=>v<-.05),gp=w.reduce((a,b)=>a+b,0),gl=-l.reduce((a,b)=>a+b,0);let eq=0,pk=0,dd=0;
  for(const v of r){eq+=v;pk=Math.max(pk,eq);dd=Math.max(dd,pk-eq)}return{n:r.length,w:w.length,l:l.length,b:r.length-w.length-l.length,wr:r.length?w.length/r.length*100:0,sum:eq,avg:r.length?eq/r.length:0,pf:gl>0?gp/gl:gp>0?Infinity:0,dd}}
 const BT={res:null,key:"",tf:"",show:true,busy:false,bars:0};
@@ -1334,6 +1336,20 @@ function drawSk(x,g){const r=H.sk;if(!r)return;const n=g.n,GN="#22C55E",RD="#EF4
   dash(x,xs,Y(t.sl),xe,Y(t.sl),rgba(RD,.8));dash(x,xs,Y(t.tp),xe,Y(t.tp),rgba(GN,.8));dash(x,xs,Y(t.entry),xe,Y(t.entry),"rgba(255,255,255,.67)");const k=K[t.iTrig];
   tag("SK",xs,t.long?Y(k.l)+16:Y(k.h)-8,c);if(t.iEnd>=0)tag(t.res==1?"✓":t.res==-1?"✗":"⏱",xe,Y(t.res==1?t.tp:t.sl)-6,t.res==1?GN:t.res==-1?RD:GR);
   else{x.font=FB;x.fillStyle=c;x.textAlign="right";x.fillText(`SK ${t.long?"LONG":"SHORT"} läuft · Ziel ${fmt(t.tp)} · SL ${fmt(t.sl)}`,g.W-4,Y(t.tp)-3);x.textAlign="left"}}}
+/** Indikator „4h Ausbruch“: rechnet mit btRun, also genau wie der Bot. Die laufende Kerze zählt nur für Einstieg (Eröffnung), Stop und Ziele – Signale kommen aus fertigen Kerzen. */
+const BRK={sigs:["break:55","vol:1.5","adx:20"],win:3,side:"long",stop:"atr",slX:2,crv:4,tp1:true,tp1R:.35,be:true,maker:.02,taker:.05,per:864e5};
+function brkCalc(K){const n=K.length;if(n<60)return null;const r=btRun(K,BRK),j=n-2;let hi=-1e300,v=0;for(let i=n-56;i<n-1;i++)hi=Math.max(hi,K[i].h);for(let i=j-20;i<j;i++)v+=K[i].v/20;
+ return{T:r.trades,open:r.open,hi,vol:v?K[j].v/v:0,adx:adxCalc(K,14)[j]}}
+const brkHit=(o,k)=>o&&(k.l<=(o.pt?o.e:o.sl)&&k.t!=o.pt||k.h>=o.tp||!o.pt&&k.h>=o.t1);
+function drawBrk(x,g){if(!H.brk)return;if(brkHit(H.brk.open,K[g.n-1])){H.brk=brkCalc(K);checkSignals()}const r=H.brk,GN="#22C55E",RD="#EF4444",BL="#2E9BFF",OR="#F7931A",Y=g.Y,ix=t=>Math.round((t-K[0].t)/TMS[S.tf]),at=t=>{let i=clamp(ix(t),0,g.n-1);while(i>0&&K[i].t>t)i--;while(i<g.n-1&&K[i].t<t)i++;return i};
+ const tag=(t,xx,yy,c)=>{x.font="10px Roboto,Segoe UI,sans-serif";const tw=x.measureText(t).width+8;x.fillStyle=c;rrect(x,xx-tw/2,yy-9,tw,13,4);x.fill();x.fillStyle="#fff";x.textAlign="center";x.fillText(t,xx,yy+1);x.textAlign="left"};
+ for(const t of r.T.concat(r.open||[])){const op=t.exit==null,a=at(t.t0),b=op?g.n-1:at(t.t);if(b<g.i0-2||a>g.i1+2)continue;const xs=g.X(a),xe=op?g.W:Math.max(g.X(b),xs+g.cw),y=Y(t.e),p=t.pt?g.X(at(t.pt)):xe;
+  x.fillStyle=rgba(GN,.09);x.fillRect(xs,Y(t.tp),xe-xs,y-Y(t.tp));x.fillStyle=rgba(RD,.13);x.fillRect(xs,y,p-xs,Y(t.sl)-y);
+  dash(x,xs,Y(t.sl),p,Y(t.sl),rgba(RD,.9));dash(x,xs,Y(t.tp),xe,Y(t.tp),rgba(GN,.9));dash(x,xs,Y(t.t1),p,Y(t.t1),rgba(BL,.9));dash(x,xs,y,xe,y,"rgba(255,255,255,.7)");
+  tag("▲ Long",xs,Y(K[a].l)+16,GN);if(t.pt)tag("½ raus",p,Y(t.t1)-6,BL);
+  if(!op)tag((t.reason=="Ziel"?"✓ Ziel ":t.reason=="Stop-Loss"?"✗ Stop ":"● Rest raus ")+rr(t.r),xe,t.reason=="Ziel"?Y(t.tp)-6:Y(t.exit)+16,t.r>.05?GN:RD);
+  else{x.font=FB;x.textAlign="right";for(const[v,n,c]of[[t.tp,"Ziel",GN],...(t.pt?[]:[[t.t1,"½ raus",BL]]),[t.e,t.pt?"Einstieg = Stop":"Einstieg","#fff"],...(t.pt?[]:[[t.sl,"Stop",RD]])]){x.fillStyle=c;x.fillText(n+" "+fmt(v),g.W-4,Y(v)-3)}x.textAlign="left"}}
+ if(!r.open){const y=Y(r.hi);dash(x,g.X(Math.max(0,g.n-56)),y,g.W,y,OR);x.font=FB;x.fillStyle=OR;x.textAlign="right";x.fillText(`Long, wenn Kerze über ${fmt(r.hi)} schließt · Volumen ${n2(r.vol,1)}/1,5 ${r.vol>=1.5?"✓":"✗"} · ADX ${n2(r.adx,0)}/20 ${r.adx>=20?"✓":"✗"}`,g.W-4,y-4);x.textAlign="left"}}
 function drawHeatSide(x,g){const h=H.liq;if(!h)return;const R=h.prof.length,last=K[g.n-1].c,ly=g.Y(last),hs=S.heat,pw=g.W*.17,yr=r=>g.Y(h.hi-r*(h.hi-h.lo)/R);if(ly==null)return;
  if(hs.side){const x0=hs.left?0:g.W-pw;x.fillStyle="rgba(18,8,31,.8)";x.fillRect(x0,0,pw,g.H);
   for(let r=0;r<R;r++){const v=h.prof[r];if(v<.02)continue;const y1=yr(r),y2=yr(r+1);if(y2<0||y1>g.H)continue;x.fillStyle=heat(Math.min(1,Math.pow(v,.6)*hs.gain/10));x.fillRect(x0,y1,v*pw*.85,Math.max(y2-y1,1.5))}
@@ -1374,7 +1390,7 @@ function drawFp(x,g){if(!FP.step||!FP.bars.size)return;const cw=g.cw,y1=g.Y(0)??
    if(txt){x.fillStyle=imb<0?"#FF8A9A":"#C8D2DC";x.textAlign="right";x.fillText(qf(c[0]),X-3,top+h/2);x.fillStyle=imb>0?"#7CF5B4":"#C8D2DC";x.textAlign="left";x.fillText(qf(c[1]),X+3,top+h/2)}});
   const lo=Math.min(...b.c.keys()),yl=g.Y(lo);if(yl!=null&&cw>=22){x.textAlign="center";x.font="bold 10px Roboto,sans-serif";x.fillStyle=b.d>=0?"#00E676":"#FF1744";x.fillText((b.d>=0?"+":"−")+qf(Math.abs(b.d)),X,yl+10);x.font=(hs>=13?"11px":"9px")+" Roboto Mono,monospace"}}
  x.restore()}
-const OVT=prim("top",(x,W,Hh)=>{const g=G(W,Hh);if(!g)return;const I=IV();if(I.liqlive)drawLiqEv(x,g);if(I.book)drawWalls(x,g);if(I.sk)drawSk(x,g);if(I.liq)drawHeatSide(x,g);
+const OVT=prim("top",(x,W,Hh)=>{const g=G(W,Hh);if(!g)return;const I=IV();if(I.liqlive)drawLiqEv(x,g);if(I.book)drawWalls(x,g);if(I.sk)drawSk(x,g);if(I.brk)drawBrk(x,g);if(I.liq)drawHeatSide(x,g);
  if(I.fp)drawFp(x,g);for(const d of dr().filter(dvis)){drawD(x,g,d);if(d.al&&d.pts.length){const q=d.pts[d.pts.length>1?1:0];x.font="13px sans-serif";x.globalAlpha=d.alF?.45:1;x.fillText(d.alF?"🔔✓":"🔔",xt(q[0])+6,yp(q[1])-6);x.globalAlpha=1}}drawPending(x,g);drawHiLo(x,g);if(I.aio)drawDash(x,g)});
 
 // ---------- Zeichenwerkzeuge (wie am Handy: Anker ziehen, verschieben, Farbe, Stil, Beschriftung, Kopie, Rückgängig) ----------
@@ -1689,7 +1705,7 @@ function ohlc(d){const k=d?{o:d.open,h:d.high,l:d.low,c:d.close}:K[K.length-1];i
 function legend(){const I=IV(),it=[];if(I.ema)it.push(["EMA "+PP().e1,IC("e20")],["EMA "+PP().e2,IC("e50")]);if(I.sma)it.push(["SMA "+PP().s1,IC("s50")],["SMA "+PP().s2,IC("s200")]);if(I.bb)it.push([`BB ${PP().bbL}/${PP().bbK}`,IC("bb")]);if(I.vwap)it.push(["VWAP ±1/2/3","#E8EEF4"]);
  if(I.lor)it.push(["Lorentzian ML","#00E5A0"]);if(I.rsi)it.push(["RSI "+PP().rsiL,IC("rsi")]);if(I.stoch)it.push([`Stoch ${PP().stL}/${PP().stS}`,IC("stK")]);if(I.macd)it.push([`MACD ${PP().mF}/${PP().mS}/${PP().mG}`,IC("macd")]);
  if(I.liq)it.push([`Liq-Heatmap wenig <i style="display:inline-block;width:70px;height:9px;border-radius:4px;vertical-align:middle;background:linear-gradient(90deg,${heat(.15)},${heat(.55)},${heat(1)})"></i> viel`+(H.liq?"":X.oi.length?" (rechnet …)":" (lädt Daten …)"),"#7F8C9B"]);
- if(I.book)it.push(["▮ Orderbuch live"+(X.lastBook?" · "+X.lastBook.src:" (lädt …)"),"#2EC4B6"]);if(I.sk&&H.sk){const s=H.sk;it.push([`SK ${s.w}✓ ${s.ls}✗`+(s.w+s.ls?` (${Math.round(s.w*100/(s.w+s.ls))} %)`:""),"#22C55E"])}
+ if(I.book)it.push(["▮ Orderbuch live"+(X.lastBook?" · "+X.lastBook.src:" (lädt …)"),"#2EC4B6"]);if(I.brk&&H.brk){const s=btStats(H.brk.T);it.push([`🚀 Ausbruch ${s.w}✓ ${s.n-s.w}✗`+(s.n?` (${Math.round(s.wr)} %) ${rr(s.sum)}`:"")+(S.tf=="4h"?"":" · geprüft nur auf 4h"),"#F7931A"])}if(I.sk&&H.sk){const s=H.sk;it.push([`SK ${s.w}✓ ${s.ls}✗`+(s.w+s.ls?` (${Math.round(s.w*100/(s.w+s.ls))} %)`:""),"#22C55E"])}
  if(I.liqlive)it.push(["● Long liq.","#EF4444"],["● Short liq.","#22C55E"]);if(I.sf){const d=X.sfDir||[0,0],w=v=>v>0?"▲ kauft":v<0?"▼ verkauft":"–";it.push([`Spot ${w(d[0])}`,"#38BDF8"],[`Futures ${w(d[1])}`,"#F59E0B"]);if(d[0]&&d[1]&&d[0]!=d[1])it.push(["⚠ Spot/Futures uneinig","#FACC15"])}if(I.aio)it.push(["AIO: Spot grün · Futures orange · Welle weiß · Signal gelb"+(H.aio?"":" (lädt …)"),"#7F8C9B"]);for(const id in PLUG)if(I[id]){const d=PLUG[id],pi=S.pin&&S.pin[id]||{};it.push([d.short+(d.inputs.length?" "+d.inputs.map(x=>pi[x.k]??x.v).join(" "):"")+(d.err?" ⚠":""),d.plots[0].c])}
  {const mm=typeof MAG!="undefined"&&MAG.k?MAG.k:S.magnet?1:0;if(mm)it.push([mm==2?"🧲 stark (Strg)":MAG.k?"🧲 schwach (Alt)":"🧲","#7F8C9B"])}
  if(I.fp)it.push([FP.step?`Footprint ${FP.src} · Stufe ${fmt(FP.step)} · Verkauf×Kauf, gelb = POC`:"Footprint (verbindet …)","#7F8C9B"]);if(fcoin()==null&&(I.liq||I.aio||I.book||I.liqlive||I.sf||I.fp))it.push(["(Heatmap/AIO/Orderbuch nur für Krypto & TradFi-Perps)","#FACC15"]);

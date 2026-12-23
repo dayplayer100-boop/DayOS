@@ -18,6 +18,7 @@ class BotSigTest {
             val r = BotEngine.run(k, BotEngine.Opt(f[5].toDouble(), 1, true, f[6] == "true", .02, .05, 86_400_000L, f[0].split(" "), f[1].toInt(), f[2], f[3], f[4].toDouble(), fl, f[11].toDouble()), "Binance:BTC")
             assertEquals(z, f[7].toInt(), r.trades.size); assertEquals(z, f[8].toDouble(), r.trades.sumOf { it.r }, 1e-6); assertEquals(z, f[9].toInt(), r.trades.count { it.long }); assertEquals(z, f[10].toLong(), r.open?.t0 ?: 0L)
             BotEval.context(k, r.trades); fun sum(n: Int, g: (BotEval.Ctx) -> Double) = assertEquals(z, f[n].toDouble(), r.trades.sumOf { g(it.x!!) }, 1e-5)
+            assertEquals(z, f[19].toDouble(), r.trades.sumOf { it.pt / 1e9 }, 1e-3)
             sum(12) { it.m }; sum(13) { if (it.trend) 1.0 else 0.0 }; sum(14) { it.adx }; sum(15) { it.rsi }; sum(16) { it.vol }
             val v = BotEval.of(.07, r.trades, k[0].t, k.last().t); assertEquals(z, f[17].toDouble(), v?.fee ?: 0.0, 1e-9); assertEquals(z, f[18], v?.sec?.joinToString(";") { s -> s.second.joinToString(",") { "${it.st.n}" } } ?: "")
         }

@@ -256,6 +256,7 @@ class TradingActivity : Activity() {
         chart.setSk(prefs.getInt("skLen", 10), prefs.getFloat("skTgt", 0.618f).toDouble(), prefs.getBoolean("skGood", true))
         chart.showSk = prefs.getBoolean("sk", true)
         chart.showPlan = prefs.getBoolean("plan", false)
+        chart.showBrk = prefs.getBoolean("brk", false)
         chart.planCrv = prefs.getFloat("crv", 3f).toDouble(); chart.planTp1 = prefs.getBoolean("tp1", false)
         chart.loupeOn = prefs.getBoolean("loupe", true); chart.loupeZoom = prefs.getFloat("loupeZ", 2.4f)
         chart.showLiqLive = prefs.getBoolean("liqlive", false)
@@ -646,6 +647,7 @@ class TradingActivity : Activity() {
                 prefs.edit().putFloat("skTgt", tg[i]).apply(); applySk()
             }
             Sheet.toggle(skBox, "Nur geprüfte Sequenzen", "impulsiv + CVD in Trade-Richtung", prefs.getBoolean("skGood", true)) { prefs.edit().putBoolean("skGood", it).apply(); applySk() }
+            t("brk", "🚀 4h Ausbruch", "Einstieg, Stop, Teilgewinn und Ausstieg wie der Bot · geprüft für BTC + ETH auf 4h") { chart.showBrk = it }
             val planBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             t("plan", "Trade-Plan an Zonen ★★☆+", "Einstieg, SL, BE und Ziel an der nächsten starken Zone") { on ->
                 chart.showPlan = on; planBox.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
@@ -1016,7 +1018,7 @@ class TradingActivity : Activity() {
 
     // ---------- Chart-Vorlagen ----------
 
-    private val tplKeys = listOf("ema", "vwap", "lor", "rsi", "vol", "zones", "lux", "aio", "sk", "plan", "liq", "book", "liqlive", "sf", "bookMulti", "walls",
+    private val tplKeys = listOf("ema", "vwap", "lor", "rsi", "vol", "zones", "lux", "aio", "sk", "plan", "brk", "liq", "book", "liqlive", "sf", "bookMulti", "walls",
         "hpal", "hmin", "hgain", "hbg", "hside", "hlbl", "hwin", "hl10", "hl25", "hl50", "hl100", "skLen", "skTgt", "skGood", "crv", "tp1",
         "chTheme", "chStyle", "chCd", "chOhlc", "chWm", "chGrid", "chSessBg", "chSessLbl", "chFollow", "favs", "favBar", "showTools", "tf")
 
@@ -1042,7 +1044,7 @@ class TradingActivity : Activity() {
 
     private fun preset(vararg on: String, extra: Map<String, Any> = emptyMap()): org.json.JSONObject {
         val o = org.json.JSONObject()
-        for (k in listOf("ema", "vwap", "lor", "rsi", "vol", "zones", "lux", "aio", "sk", "plan", "liq", "book", "liqlive"))
+        for (k in listOf("ema", "vwap", "lor", "rsi", "vol", "zones", "lux", "aio", "sk", "plan", "brk", "liq", "book", "liqlive"))
             o.put(k, org.json.JSONObject().put("t", "b").put("v", k in on))
         for ((k, v) in extra) o.put(k, org.json.JSONObject().put("t", when (v) { is Boolean -> "b"; is Int -> "i"; else -> "s" }).put("v", v))
         return o
@@ -1087,7 +1089,7 @@ class TradingActivity : Activity() {
         Triple("rsi", "RSI", "RSI 14"), Triple("macd", "MACD", "MACD 12/26/9"), Triple("stoch", "Stoch", "Stochastik 14/3"),
         Triple("bb", "BB", "Bollinger 20/2"), Triple("sma", "SMA", "SMA 50 / 200"), Triple("vol", "Vol", "Volumen"),
         Triple("zones", "Zonen", "Zonen-Score"), Triple("lux", "Lux", "LuxAlgo-Stil"), Triple("aio", "AIO", "AIO + Wellenanker"),
-        Triple("sk", "SK", "SK-Sequenzen GKL 50"), Triple("plan", "Plan", "Trade-Plan"), Triple("liq", "🔥 Heat", "Liq-Heatmap"),
+        Triple("sk", "SK", "SK-Sequenzen GKL 50"), Triple("plan", "Plan", "Trade-Plan"), Triple("brk", "🚀 Ausbruch", "4h Ausbruch wie der Bot"), Triple("liq", "🔥 Heat", "Liq-Heatmap"),
         Triple("book", "Book", "Orderbuch-Heatmap"), Triple("liqlive", "● Liq", "Liquidationen live"), Triple("sf", "S/F", "Spot gegen Futures")
     )
     private fun indDef(k: String) = k == "ema" || k == "vol"
@@ -1108,6 +1110,7 @@ class TradingActivity : Activity() {
             "zones" -> { chart.zones = on; prefs.edit().putBoolean("zonesAuto", false).apply() }; "lux" -> chart.showLux = on
             "aio" -> { chart.showAio = on; aioKey = ""; if (on) loadAio() }
             "sk" -> chart.showSk = on
+            "brk" -> chart.showBrk = on
             "plan" -> { chart.showPlan = on; planDep(on) }
             "liq" -> { chart.liqOn = on; if (on) { oiKey = ""; loadOi() } }
             "book" -> { chart.showBook = on; liveBook = 0L; loadLive() }

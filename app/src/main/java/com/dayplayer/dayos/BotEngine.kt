@@ -12,12 +12,12 @@ object BotEngine {
     class Opt(val crv: Double, val minSc: Int, val be: Boolean, val tp1: Boolean, val maker: Double, val taker: Double, val per: Long,
         val sigs: List<String> = BotSig.DEFAULT, val win: Int = 3, val side: String = "both", val stop: String = "auto", val slX: Double = 1.5, val flow: BotSig.Flows? = null, val tp1R: Double = 0.0)
     class Trade(val long: Boolean, val e: Double, val sl: Double, val tp: Double, val t0: Long, val t: Long, val exit: Double, val reason: String, val r: Double, val key: String = "", val sc: Int = 0) {
-        var risk = 0.0; var pnl = 0.0; var bal = 0.0; var x: BotEval.Ctx? = null
+        var risk = 0.0; var pnl = 0.0; var bal = 0.0; var x: BotEval.Ctx? = null; var t1 = 0.0; var pt = 0L
     }
-    class Open(val long: Boolean, val e: Double, val t0: Long, val key: String, val sl: Double, val tp: Double, val sc: Int, val beOn: Boolean)
+    class Open(val long: Boolean, val e: Double, val t0: Long, val key: String, val sl: Double, val tp: Double, val sc: Int, val beOn: Boolean, val t1: Double = 0.0, val pt: Long = 0L)
     class Run(val trades: List<Trade>, val open: Open?)
 
-    private class Ps(val p: Plan.Res, val fx: Double, val i0: Int, val fe: Double, val t1: Double) { var sl = p.sl; var part = false; var beOn = false }
+    private class Ps(val p: Plan.Res, val fx: Double, val i0: Int, val fe: Double, val t1: Double) { var sl = p.sl; var part = false; var beOn = false; var pt = 0L }
 
     /** Markt-Signale: Richtung und Stop je Kerze; Einstieg zum Eröffnungskurs der nächsten. Gleiche Lage zählt einmal, bis sie neu entsteht oder ein Auslöser neu feuert. */
     private class Mk(val long: Boolean, val sl: Double)
@@ -55,7 +55,7 @@ object BotEngine {
             val d = if (s.p.long) 1 else -1; val rem = if (s.part) .5 else 1.0; val r1 = s.p.r
             var r = rem * (x - s.fx) * d / r1 + (if (s.part) .5 * (s.t1 - s.fx) * d / r1 else 0.0)
             r -= (s.fx * s.fe + (if (s.part) .5 * s.t1 * fm else 0.0) + rem * x * fee) / r1
-            out.add(Trade(s.p.long, s.fx, s.p.sl, s.p.tp, k[s.i0].t, k[i].t, x, why, r, key, s.p.sc)); ps = null
+            out.add(Trade(s.p.long, s.fx, s.p.sl, s.p.tp, k[s.i0].t, k[i].t, x, why, r, key, s.p.sc).also { it.t1 = s.t1; it.pt = s.pt }); ps = null
         }
         for (i in 1 until k.size) {
             val c = k[i]; val q = pend; val m = mk?.get(i - 1)
@@ -68,7 +68,7 @@ object BotEngine {
                 val l = s.p.long
                 if (if (l) c.l <= s.sl else c.h >= s.sl) close(s, i, if (l) min(s.sl, c.o) else max(s.sl, c.o), if (s.beOn) (if (s.part) "Teilgewinn" else "Breakeven") else "Stop-Loss", ft)
                 else {
-                    if (o.tp1 && !s.part && (if (l) c.h >= s.t1 else c.l <= s.t1)) s.part = true
+                    if (o.tp1 && !s.part && (if (l) c.h >= s.t1 else c.l <= s.t1)) { s.part = true; s.pt = c.t }
                     if (if (l) c.h >= s.p.tp else c.l <= s.p.tp) close(s, i, s.p.tp, "Ziel", fm)
                     else if (o.be && !s.beOn && (if (fr > 0) s.part else if (l) c.h >= s.p.be else c.l <= s.p.be)) { s.beOn = true; s.sl = s.fx }
                 }
@@ -81,7 +81,7 @@ object BotEngine {
             }
             if (ps == null) pend = plans?.get(i)?.takeIf { (it.e to it.sl) !in used && fits(it, i) }
         }
-        return Run(out, ps?.let { Open(it.p.long, it.fx, k[it.i0].t, key, it.p.sl, it.p.tp, it.p.sc, it.beOn) })
+        return Run(out, ps?.let { Open(it.p.long, it.fx, k[it.i0].t, key, it.p.sl, it.p.tp, it.p.sc, it.beOn, it.t1, it.pt) })
     }
 
     class Size(val rule: String, val riskP: Double, val riskUsd: Double, val margin: Double, val lev: Double)

@@ -399,16 +399,17 @@ class ChartView(ctx: Context) : View(ctx) {
         val gen = ++heavyGen
         val cs = candles; val oi = oiPts
         val wLor = showLor; val wLux = showLux; val wLiq = liqOn
-        val wSk = showSk; val sLen = skLen; val sTgt = skTgt; val sGood = skOnlyGood
+        val wBrk = showBrk; val wSk = showSk; val sLen = skLen; val sTgt = skTgt; val sGood = skOnlyGood
         val pal = heatPal; val mnV = heatMin; val gain = heatGain; val lev = heatLev.copyOf()
         bg.execute {
             val l = if (wLor && cs.size > 60) try { Ind.lorentzian(cs) } catch (e: Exception) { null } else null
             val x = if (wLux && cs.size > 20) try { Lux.compute(cs) } catch (e: Exception) { null } else null
             val skr = if (wSk) try { Sk.compute(cs, sLen, 0.4, sTgt, sGood) } catch (e: Exception) { null } else null
+            val br = if (wBrk) try { Breakout.calc(cs) } catch (e: Exception) { null } else null
             val h = if (wLiq) try { buildLiq(cs, oi, lev, pal, mnV, gain) } catch (e: Exception) { null } else null
             post {
                 if (gen != heavyGen) return@post
-                lor = l; lux = x; sk = skr
+                lor = l; lux = x; sk = skr; brk = br
                 checkSignals(cs)
                 if (h != null) { heatBmp = h.bmp; heatLo = h.lo; heatHi = h.hi; heatProf = h.prof; heatClusters = h.clusters; heatOpen = h.open; heatSegs = h.segs } else heatBmp = null
                 invalidate()
@@ -792,6 +793,12 @@ class ChartView(ctx: Context) : View(ctx) {
             if (t.iTrig >= n - 2 && t.ok) onSignal?.invoke("sk", "sk${cs[t.iTrig].t}",
                 "SK ${if (t.long) "LONG" else "SHORT"} ✓ an GKL 50 · Einstieg ${Ui.price(t.entry)} · SL ${Ui.price(t.sl)} · Ziel ${Ui.price(t.tp)}")
         }
+        brk?.let { b ->
+            val z = cs[n - 1].t; val o = b.open; val id = "brk${cs[1].t - cs[0].t}"
+            if (o != null && o.t0 == z) onSignal?.invoke("brk", "$id${o.t0}", "🚀 Ausbruch LONG · Einstieg ${Ui.price(o.e)} · Stop ${Ui.price(o.sl)} · ½ raus ${Ui.price(o.t1)} · Ziel ${Ui.price(o.tp)}")
+            if (o != null && o.pt == z) onSignal?.invoke("brk", "${id}p${o.t0}", "🚀 Ausbruch: Hälfte raus bei ${Ui.price(o.t1)}, Stop auf Einstieg ${Ui.price(o.e)}")
+            b.trades.lastOrNull()?.let { t -> if (t.t == z) onSignal?.invoke("brk", "${id}x${t.t0}", "🚀 Ausbruch: Ausstieg ${Ui.price(t.exit)} · ${t.reason} ${rTxt(t.r)}") }
+        }
         if (zones) {
             val k = cs[n - 1]
             for (o in obs) {
@@ -807,6 +814,46 @@ class ChartView(ctx: Context) : View(ctx) {
 
     var showSk = false
         set(v) { if (field == v) return; field = v; if (!v) sk = null; requestHeavy(); invalidate() }
+    /** Indikator „4h Ausbruch“ (Breakout.kt): Einstieg, Stop, Teilgewinn und Ausstieg wie der Bot. */
+    var showBrk = false
+        set(v) { if (field == v) return; field = v; if (!v) brk = null; requestHeavy(); invalidate() }
+    private var brk: Breakout.Res? = null
+    private fun rTxt(r: Double) = String.format(java.util.Locale.GERMANY, "%+.2f R", r)
+
+    private fun drawBrk(cv: Canvas, i0: Int, i1: Int) {
+        val n = candles.size; if (n < 60) return
+        if (Breakout.hit((brk ?: return).open, candles[n - 1])) { brk = try { Breakout.calc(candles) } catch (e: Exception) { null }; val cs = candles; post { checkSignals(cs) } }
+        val r = brk ?: return
+        val green = 0xFF22C55E.toInt(); val red = 0xFFEF4444.toInt(); val blue = 0xFF2E9BFF.toInt(); val orange = 0xFFF7931A.toInt()
+        fun x(i: Int) = xOfIdx(i.toFloat())
+        fun at(t: Long): Int { var i = idxOfTime(t).toInt().coerceIn(0, n - 1); while (i > 0 && candles[i].t > t) i--; while (i < n - 1 && candles[i].t < t) i++; return i }
+        fun line(a: Float, b: Float, p: Double, col: Int) { dashP.color = col; path.reset(); path.moveTo(a, yOf(p)); path.lineTo(b, yOf(p)); cv.drawPath(path, dashP) }
+        fun tag(t: String, xx: Float, yy: Float, col: Int) {
+            lblP.textAlign = Paint.Align.CENTER; val tw = lblP.measureText(t) + dp(8f)
+            fillP.color = col; cv.drawRoundRect(xx - tw / 2, yy - dp(9f), xx + tw / 2, yy + dp(4f), dp(4f), dp(4f), fillP)
+            lblP.color = 0xFFFFFFFF.toInt(); cv.drawText(t, xx, yy + dp(1f), lblP); lblP.textAlign = Paint.Align.LEFT
+        }
+        fun note(t: String, p: Double, col: Int) { zoneTxt.color = col; zoneTxt.textAlign = Paint.Align.RIGHT; cv.drawText(t, plotW - dp(4f), yOf(p) - dp(3f), zoneTxt); zoneTxt.textAlign = Paint.Align.LEFT }
+        /** Ein Trade; t = null: läuft noch. */
+        fun trade(t: BotEngine.Trade?, t0: Long, e: Double, sl: Double, tp: Double, t1: Double, pt: Long) {
+            val a = at(t0); val b = if (t == null) n - 1 else at(t.t); if (b < i0 - 2 || a > i1 + 2) return
+            val xs = x(a); val xe = if (t == null) plotW else max(x(b), xs + cw); val p = if (pt > 0) x(at(pt)) else xe
+            zoneP.color = 0x1722C55E; cv.drawRect(xs, yOf(tp), xe, yOf(e), zoneP); zoneP.color = 0x21EF4444; cv.drawRect(xs, yOf(e), p, yOf(sl), zoneP)
+            line(xs, p, sl, red); line(xs, xe, tp, green); line(xs, p, t1, blue); line(xs, xe, e, 0xB3FFFFFF.toInt())
+            tag("▲ Long", xs, yOf(candles[a].l) + dp(16f), green)
+            if (pt > 0) tag("½ raus", p, yOf(t1) - dp(6f), blue)
+            if (t != null) tag((if (t.reason == "Ziel") "✓ Ziel " else if (t.reason == "Stop-Loss") "✗ Stop " else "● Rest raus ") + rTxt(t.r), xe, if (t.reason == "Ziel") yOf(tp) - dp(6f) else yOf(t.exit) + dp(16f), if (t.r > .05) green else red)
+            else { note("Ziel ${Ui.price(tp)}", tp, green); if (pt == 0L) { note("½ raus ${Ui.price(t1)}", t1, blue); note("Stop ${Ui.price(sl)}", sl, red) }; note((if (pt > 0) "Einstieg = Stop " else "Einstieg ") + Ui.price(e), e, 0xFFFFFFFF.toInt()) }
+        }
+        for (t in r.trades) trade(t, t.t0, t.e, t.sl, t.tp, t.t1, t.pt)
+        val o = r.open
+        if (o != null) trade(null, o.t0, o.e, o.sl, o.tp, o.t1, o.pt)
+        else {
+            line(x(max(0, n - 56)), plotW, r.hi, orange)
+            note(String.format(java.util.Locale.GERMANY, "Long über %s · Vol %.1f/1,5 %s · ADX %.0f/20 %s", Ui.price(r.hi), r.vol, if (r.vol >= 1.5) "✓" else "✗", r.adx, if (r.adx >= 20) "✓" else "✗"), r.hi, orange)
+        }
+    }
+
     /** SK-Sequenzen auch im kompakten Chart zeichnen (z. B. Bildschirmschoner). */
     var skCompact = false
     var skLen = 10
@@ -2061,6 +2108,7 @@ class ChartView(ctx: Context) : View(ctx) {
         if (showBook && !compact) drawWalls(cv)
         if (showSf && !compact) drawSf(cv, i0, i1)
         if (showSk && (!compact || skCompact)) drawSk(cv, i0, i1)
+        if (showBrk && !compact) drawBrk(cv, i0, i1)
         if (liqOn && heatBmp != null && !compact) drawHeatSide(cv)
 
         // AIO Top/Bottom-Signale
@@ -2183,6 +2231,8 @@ class ChartView(ctx: Context) : View(ctx) {
                 if (heatBmp == null) leg(if (oiPts.size < 2) "(lädt Daten …)" else "(rechnet …)", Ui.ACC)
             }
             if (showBook) leg("▮ Orderbuch live", 0xFF2EC4B6.toInt())
+            brk?.let { if (showBrk) { val s = BotEngine.stats(it.trades); val w = it.trades.count { t -> t.r > .05 }
+                leg("🚀 Ausbruch $w✓ ${s.n - w}✗" + (if (s.n > 0) String.format(java.util.Locale.GERMANY, " (%.0f %%) ", s.wr) + rTxt(it.trades.sumOf { t -> t.r }) else "") + (if (interval() == 14_400_000L) "" else " · geprüft nur auf 4h"), 0xFFF7931A.toInt()) } }
             sk?.let { if (showSk) leg("SK ${it.wins}✓ ${it.losses}✗" + if (it.wins + it.losses > 0) " (${it.wins * 100 / (it.wins + it.losses)} %)" else "", 0xFF22C55E.toInt()) }
             if (showLiqLive) { leg("● Long liq.", 0xFFEF4444.toInt()); leg("● Short liq.", 0xFF22C55E.toInt()) }
         }

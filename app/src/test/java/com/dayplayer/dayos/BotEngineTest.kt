@@ -19,7 +19,7 @@ class BotEngineTest {
     private fun check(seed: Long, o: BotEngine.Opt, start: Double, z: BotEngine.Size, brake: Double, soll: List<Double>) {
         val r = BotEngine.run(candles(seed, 4000), o); val b = BotEngine.book(start, z, brake, r.trades); val s = BotEngine.stats(b.trades)
         val ist = listOf(r.trades.size.toDouble(), b.trades.size.toDouble(), b.bal, b.dd, b.stopT.toDouble(), s.wr, s.avg, s.pf, r.trades.sumOf { it.r },
-            (r.open?.t0 ?: 0L).toDouble(), r.trades.count { it.reason == "Breakeven" }.toDouble(), r.trades.count { it.reason == "Ziel" }.toDouble())
+            (r.open?.t0 ?: 0L).toDouble(), r.trades.count { it.reason == "Breakeven" || it.reason == "Teilgewinn" }.toDouble(), r.trades.count { it.reason == "Ziel" }.toDouble())
         soll.forEachIndexed { i, v -> assertEquals("Wert $i, Lauf $seed", v, ist[i], 1e-6) }
     }
 

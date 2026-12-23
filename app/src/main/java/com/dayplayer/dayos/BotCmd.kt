@@ -15,10 +15,10 @@ object BotCmd {
     private val TFS = listOf("5m", "15m", "1h", "4h", "1d")
     private val FIELDS = linkedMapOf(
         "tf" to F("Zeiteinheit", opts = TFS), "crv" to F("Ziel 1:", 1.0, 10.0), "minSc" to F("Mindest-Bewertung", 1.0, 4.0, true), "win" to F("Signal-Abstand", 1.0, 20.0, true), "side" to F("Richtung", opts = listOf("both", "long", "short")), "stop" to F("Stop", opts = listOf("auto", "atr", "swing")), "slX" to F("ATR-Faktor", .3, 10.0),
-        "be" to F("Breakeven", bool = true), "tp1" to F("Teilgewinn", bool = true),
+        "be" to F("Breakeven", bool = true), "tp1" to F("Teilgewinn", bool = true), "tp1R" to F("Teilgewinn bei × Risiko", 0.0, 9.0),
         "start" to F("Startkapital", 1.0, 1e9), "size" to F("Größe", opts = listOf("risk%", "risk$", "margin", "auto")), "riskP" to F("Risiko %", .01, 100.0), "risk$" to F("Verlust $", .01, 1e9), "margin" to F("Margin $", .01, 1e9),
         "lev" to F("Hebel", 1.0, 125.0), "taker" to F("Gebühr Markt %", 0.0, 1.0), "maker" to F("Gebühr Limit %", 0.0, 1.0), "brake" to F("Notbremse %", 0.0, 100.0),
-        "mode" to F("Modus", opts = listOf("back", "fwd")), "backDays" to F("Backtest Tage", 1.0, 730.0, true), "fwdDays" to F("Vorwärts Tage", 1.0, 365.0, true), "on" to F("An", bool = true))
+        "mode" to F("Modus", opts = listOf("back", "fwd")), "backDays" to F("Backtest Tage", 1.0, 1825.0, true), "fwdDays" to F("Vorwärts Tage", 1.0, 365.0, true), "on" to F("An", bool = true))
 
     /** Ergebnis der Prüfung. [save] = fertige Bots, [restart] = Vorwärtstest neu beginnen, [del] = IDs. Bei [err] ist alles andere leer. */
     class Plan(val lines: List<String>, val save: List<JSONObject>, val restart: Set<String>, val del: List<String>, val err: String?)
@@ -115,8 +115,12 @@ object BotCmd {
                 else -> throw Bad("Unbekannter Schritt: ${op.ifEmpty { "(leer)" }}")
             }
         }
+        for (id in touched) { val b = cur.getValue(id); tooLong(b.optString("tf"), b.optDouble("backDays", 90.0))?.let { throw Bad("${nm(b)}: $it") } }
         Plan(lines, touched.map { cur.getValue(it).put("braked", false) }, restart, del, null)
     } catch (e: Bad) { Plan(emptyList(), emptyList(), emptySet(), emptyList(), e.message) }
+
+    /** 5m/15m: mehr als 2 Jahre wären zu viele Kerzen. */
+    fun tooLong(tf: String, days: Double) = if (tf in listOf("5m", "15m") && days > 730) "Über 730 Tage Backtest geht erst ab 1h" else null
 
     fun risk(b: JSONObject): String = when (b.optString("size")) { "risk$" -> "${show(b.opt("risk$"))} $ Verlust"; "margin" -> "${show(b.opt("margin"))} $ × ${show(b.opt("lev"))}"; "auto" -> "Auto 1 %"; else -> "${show(b.opt("riskP"))} % Risiko" }
 
@@ -134,20 +138,21 @@ DAYOS-BOTS
 
 Schritte (op): new, edit, on, off, restart (Vorwärtstest neu), del. "bot" = Name oder ID; bei edit/on/off/restart auch "alle".
 "combos" (nur bei new, statt sigs) = Liste von Signal-Listen: legt je Liste einen eigenen Bot an, höchstens 50 je Befehl. Gut, um viele Methoden zu vergleichen.
-Einstellungen: name, coins (Liste, Binance-USDT-Paare), sigs (Liste, 1–6 Signale, siehe unten), win 1–20 (so viele Kerzen dürfen die Auslöser auseinander liegen, Standard 3), side both|long|short, stop auto|atr|swing (auto = bei SK Punkt 0, sonst ATR; gilt nur ohne zone), slX 0.3–10 (ATR-Faktor, Standard 1.5), tf 5m|15m|1h|4h|1d, crv 1–10 (Ziel = Risiko × crv), minSc 1–4 (Mindest-Bewertung, nur für zone), be true/false (Stop auf Einstieg ab ⅓ des Ziels), tp1 true/false (50 % raus bei ⅔ des Ziels), start (Kapital $), size risk%|risk$|margin|auto, riskP (% je Trade), risk$ (max. Verlust $), margin ($), lev 1–125, taker/maker (Gebühr %), brake (Notbremse ab Rückgang %, 0 = aus), mode back|fwd, backDays 1–730, fwdDays 1–365.
+Einstellungen: name, coins (Liste, Binance-USDT-Paare), sigs (Liste, 1–6 Signale, siehe unten), win 1–20 (so viele Kerzen dürfen die Auslöser auseinander liegen, Standard 3), side both|long|short, stop auto|atr|swing (auto = bei SK Punkt 0, sonst ATR; gilt nur ohne zone), slX 0.3–10 (ATR-Faktor, Standard 1.5), tf 5m|15m|1h|4h|1d, crv 1–10 (Ziel = Risiko × crv), minSc 1–4 (Mindest-Bewertung, nur für zone), be true/false (Stop auf Einstieg ab ⅓ des Ziels), tp1 true/false (50 % raus bei ⅔ des Ziels), tp1R 0–9 (nur mit tp1: Teilgewinn stattdessen bei so viel × Risiko, z. B. 0.35; mit be wandert der Stop erst dann auf Einstieg; 0 = aus), start (Kapital $), size risk%|risk$|margin|auto, riskP (% je Trade), risk$ (max. Verlust $), margin ($), lev 1–125, taker/maker (Gebühr %), brake (Notbremse ab Rückgang %, 0 = aus), mode back|fwd, backDays 1–730, fwdDays 1–365.
 Signale (alle in der Liste müssen passen; Werte nach dem Doppelpunkt sind freiwillig, hier stehen die Standards):
 Auslöser: zone (Limit-Order an Order-Block-Zone, weitere Signale filtern dann nur), sk:10,1 (SK-Sequenz an GKL 50; erste Zahl = Swing-Länge, zweite: 1 = nur geprüfte mit Impuls und Volumen, streng und selten, 0 = alle Sequenzen), macd:12,26,9 (Kreuz), rsi:14,30 (verlässt überverkauft/überkauft), div:14 (RSI-Divergenz), stoch:14,20, ema:20,50 (Kreuz), st:10,3 (Supertrend dreht), bb:20,2 (zurück ins Bollinger-Band), bbout:20,2 (Ausbruch aus dem Band), break:20 (über Hoch/unter Tief der letzten 20), vwap (Kreuz), engulf (Kerzenmuster), aio:3 (AIO Top/Bottom mit mindestens so vielen von 6 Punkten, 3–6; steht 3 Kerzen nach dem Hoch/Tief fest), aiow (AIO-Welle kreuzt ihre Signallinie).
 Filter mit Richtung: trend:200 (Seite der EMA), emaup:20,50, macdup:12,26,9 (über/unter Signallinie), rsiup:14 (über/unter 50), stup:10,3, vwapup, cvd:20 (geschätzt), obv:20, aioup (AIO-Welle über/unter Signallinie).
 Filter ohne Richtung (nur zusätzlich): vol:1.5 (Volumen ≥ 1,5 × Schnitt), adx:20 (Trendstärke).
 Ohne zone steigt der Bot zum Marktpreis der nächsten Kerze ein. Die AIO-Signale nutzen echte Käufe/Verkäufe von Binance Spot und Futures, aber kein Open Interest (dafür gibt es nur 30 Tage Verlauf). Andere Felder oder Signale gibt es nicht. zone-Bewertung 1–4 = Zone + Volumenknoten + VWAP-Band + Liquidationslevel.
 Tipp: SK löst im Rücklauf aus, MACD und RSI drehen oft erst danach – bei SK-Kombinationen win 6–12 nehmen.
+Auswertung je Bot: „Zielkurve“ = wie oft der Kurs dieses Ziel vor dem ursprünglichen Stop erreicht hat, daneben die nötige Quote inkl. Gebühren; nur wo erreicht deutlich über nötig liegt, gibt es einen Vorteil. Hohe Trefferquote allein reicht nicht, entscheidend ist Ø R und Profit-Faktor. Gruppen unter 30 Trades sind Zufall.
 Beachte: wenige Trades sagen wenig aus, und viele Varianten auf denselben Zeitraum zu testen führt zu Überanpassung – weise mich darauf hin."""
 
     /** Stand eines Bots für Claude: Einstellungen, Ergebnis, letzte Trades. */
-    fun export(b: JSONObject, r: String?, trades: List<BotEngine.Trade>): String {
+    fun export(b: JSONObject, r: String?, trades: List<BotEngine.Trade>, eval: String = ""): String {
         val s = JSONObject(); s.put("id", b.optString("id")).put("name", b.optString("name")).put("coins", b.opt("coins")).put("sigs", JSONArray(sigs(b))); for (k in FIELDS.keys) if (b.has(k)) s.put(k, b.get(k))
         val df = SimpleDateFormat("dd.MM.yy HH:mm", Locale.GERMANY)
-        return s.toString() + "\nErgebnis: ${r ?: "noch nicht gerechnet"}" + (if (trades.isEmpty()) "" else "\nLetzte Trades:\n" + trades.takeLast(20).joinToString("\n") {
+        return s.toString() + "\nErgebnis: ${r ?: "noch nicht gerechnet"}" + (if (trades.isEmpty()) "" else (if (eval.isEmpty()) "" else "\n$eval") + "\nLetzte Trades:\n" + trades.takeLast(20).joinToString("\n") {
             String.format(Locale.US, "%s %s %s → %s | Einstieg %s Stop %s Ziel %s Ausstieg %s | %s | %+.2fR", it.key.substringAfter(':'), if (it.long) "Long" else "Short", df.format(Date(it.t0)), df.format(Date(it.t)), p(it.e), p(it.sl), p(it.tp), p(it.exit), it.reason, it.r) })
     }
     private fun p(v: Double) = java.math.BigDecimal(v).round(java.math.MathContext(7)).stripTrailingZeros().toPlainString()

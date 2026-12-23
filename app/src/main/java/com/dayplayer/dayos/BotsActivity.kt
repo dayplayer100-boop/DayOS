@@ -61,7 +61,7 @@ class BotsActivity : Activity() {
         })
         box.addView(head)
         box.addView(LinearLayout(this).apply {
-            listOf<Pair<String, () -> Unit>>("⌨ Befehl einfügen" to { command() }, "📋 Für Claude kopieren" to { copyFor(null) }).forEachIndexed { i, (t, act) ->
+            listOf<Pair<String, () -> Unit>>("⌨ Befehl einfügen" to { command() }, "📊 Auswertung für Claude kopieren" to { copyFor(null) }).forEachIndexed { i, (t, act) ->
                 addView(tv(14f, Ui.INK, t, true).apply { gravity = Gravity.CENTER; background = Ui.bg(0x33000000, dpf(10f), Ui.LINE, 2); setPadding(dp(4), dp(11), dp(4), dp(11)); setOnClickListener { act() } },
                     LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { if (i > 0) leftMargin = dp(8) }) }
         }, full())
@@ -110,7 +110,7 @@ class BotsActivity : Activity() {
         l.addView(tv(13f, Ui.MUT, "${mode(b)} · ${b.coins.joinToString(", ") { Bots.coin(it) }} · ${b.tf} · 1:${num(b.num("crv"))} · ${BotCmd.risk(b.o)}"))
         if (r != null) {
             l.addView(tv(14f, Ui.INK, if (r.st.n == 0) (if (r.err.isNotEmpty()) "⚠ ${r.err.values.first()}" else if (r.open.isNotEmpty()) "Noch kein Trade beendet" else "Noch kein Trade")
-                else "${r.st.n} Trades · ${n(r.st.wr, 0)} % Treffer · PF ${pf(r.st.pf)} · Rückgang ${n(r.book.dd, 1)} %").apply { setPadding(0, dp(4), 0, 0) })
+                else "${r.st.n} Trades${if (r.st.n < 30) " (wenig)" else ""} · ${n(r.st.wr, 0)} % Treffer · PF ${pf(r.st.pf)} · Rückgang ${n(r.book.dd, 1)} %").apply { setPadding(0, dp(4), 0, 0) })
             if (r.st.n > 1) l.addView(LineView(context).apply { values = listOf(b.num("start")) + r.book.trades.map { it.bal }; color = col(r.book.bal - b.num("start")) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(56)))
             for (o in r.open.take(3)) l.addView(tv(13f, Ui.ACC, "● Offen: ${Bots.coin(o.key)} ${Bots.side(o.long)} @ ${Ui.price(o.e)}"))
             r.book.trades.lastOrNull()?.let { t -> l.addView(tv(13f, col(t.pnl), "Zuletzt: ${Bots.coin(t.key)} ${Bots.side(t.long)} · ${t.reason} · ${Demo.money(t.pnl, true)}")) }
@@ -131,7 +131,7 @@ class BotsActivity : Activity() {
         l.add("⟳  Neu rechnen" to { Bots.run(this, b.id) })
         if (b.fwd) l.add("↺  Vorwärtstest neu starten" to { again(b) })
         l.add("⧉  Kopie anlegen" to { val c = b.copy(); c.o.put("id", "b" + System.currentTimeMillis()).put("braked", false); c.o.remove("fwdFrom"); c.name = b.name.take(32) + " Kopie"; Bots.save(this, c); draw(); Bots.refresh(this) })
-        l.add("📋  Für Claude kopieren" to { copyFor(b.id) })
+        l.add("📊  Auswertung für Claude kopieren" to { copyFor(b.id) })
         AlertDialog.Builder(this, R.style.DayDialog).setTitle("🤖 ${b.name}").setItems(l.map { it.first }.toTypedArray()) { _, i -> l[i].second() }.show()
     }
     private fun again(b: Bots.Bot) = ask("Vorwärtstest neu starten?", "Er zählt ab jetzt wieder bei ${Demo.money(b.num("start"))}.", "Neu starten") { Bots.restart(this, b); draw() }
@@ -139,12 +139,12 @@ class BotsActivity : Activity() {
     // ---------- Befehl von Claude ----------
     private fun copyFor(id: String?) {
         getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("DayOS Bots", Bots.forClaude(this, id)))
-        toast("📋 Kopiert. In Claude einfügen, Wunsch dazuschreiben und die Antwort hier unter „Befehl einfügen“ einsetzen.")
+        toast("📊 Auswertung kopiert. In Claude einfügen, Wunsch dazuschreiben und die Antwort hier unter „Befehl einfügen“ einsetzen.")
     }
 
     private fun command() {
         Sheet.open(this, "⌨ Bot-Befehl", widthDp = 460, solid = true) { p, d ->
-            Sheet.note(p, "1. „Für Claude kopieren“ antippen, in Claude einfügen und dazuschreiben, was du willst.\n2. Den Befehl aus der Antwort kopieren und hier einfügen.\n3. Vorschau prüfen, übernehmen.")
+            Sheet.note(p, "1. „Auswertung für Claude kopieren“ antippen, in Claude einfügen und dazuschreiben, was du willst.\n2. Den Befehl aus der Antwort kopieren und hier einfügen.\n3. Vorschau prüfen, übernehmen.")
             val e = EditText(this).apply { hint = "DAYOS-BOTS\n{ … }"; textSize = 13f; typeface = Typeface.MONOSPACE; setTextColor(Ui.INK); setHintTextColor(Ui.MUT); gravity = Gravity.TOP; minLines = 5; maxLines = 9
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; background = Ui.bg(0x33000000, dpf(10f), Ui.LINE, 2); setPadding(dp(10), dp(10), dp(10), dp(10)) }
             Sheet.button(p, "📋 Aus Zwischenablage einfügen") {
@@ -220,7 +220,7 @@ class BotsActivity : Activity() {
         fun facts(vararg l: Pair<String, String>) = l.toList().chunked(4).forEach { row -> p.addView(LinearLayout(this).apply { row.forEach { (a, c) -> addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(tv(11f, Ui.MUT, a)); addView(tv(13f, Ui.INK, c, true).apply { maxLines = 1 }) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) } }, full(6)) }
         if (t != null) {
             facts("Einstieg" to Ui.price(t.e), "Stop" to Ui.price(t.sl), "Ziel" to Ui.price(t.tp), "Ausstieg" to Ui.price(t.exit), "Risiko" to Demo.money(t.risk), "Ergebnis" to Demo.money(t.pnl, true), "Dauer" to dur(t.t - t.t0), "Konto danach" to Demo.money(t.bal))
-            Sheet.note(p, "${dt(t.t0)}: ${why(b, t.long, t.sc)}\n${dt(t.t)}: " + when (t.reason) { "Ziel" -> "Ziel erreicht."; "Breakeven" -> "Stop lag schon auf dem Einstieg, Kurs kam zurück → ohne großen Verlust raus."; else -> "Stop-Loss erreicht." })
+            Sheet.note(p, "${dt(t.t0)}: ${why(b, t.long, t.sc)}\n${dt(t.t)}: " + when (t.reason) { "Ziel" -> "Ziel erreicht."; "Teilgewinn" -> "Hälfte war schon mit Gewinn raus, der Rest ging am Einstieg raus."; "Breakeven" -> "Stop lag schon auf dem Einstieg, Kurs kam zurück → ohne großen Verlust raus."; else -> "Stop-Loss erreicht." })
         } else if (o != null) {
             facts("Einstieg" to Ui.price(o.e), "Stop" to Ui.price(if (o.beOn) o.e else o.sl), "Ziel" to Ui.price(o.tp), "Seit" to dt(o.t0))
             Sheet.note(p, "${why(b, o.long, o.sc)}${if (o.beOn) " Stop liegt schon auf dem Einstieg." else ""}")
@@ -256,6 +256,15 @@ class BotsActivity : Activity() {
         if (r.st.n > 0) p.addView(LineView(this).apply { values = listOf(b.num("start")) + r.book.trades.map { it.bal }; color = col(d) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(130)).apply { topMargin = dp(6) })
         Sheet.section(p, "Chart & Trades"); chartPart(b, r, p)
         fun to(x: String) { pick = x; retry(); draw(); chart?.let { c -> c.post { c.requestRectangleOnScreen(android.graphics.Rect(0, -dp(60), c.width, c.height)) } } }
+        BotEval.of(b.num("taker") + b.num("maker"), r.book.trades, r.from, r.to)?.let { v ->
+            Sheet.section(p, "📊 Auswertung")
+            Sheet.note(p, "Welches Ziel hätte wie oft vor dem Stop geklappt? Strich = nötige Quote inkl. Gebühren (Ø ${n(v.fee, 2)} R je Trade). Grün = darüber.")
+            p.addView(LinearLayout(this).apply { for (g in v.goal) addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; val c = if (g.hit >= g.need) Ui.UP else Ui.DN
+                addView(tv(11f, c, n(g.hit, 0) + " %", true).apply { gravity = Gravity.CENTER }); addView(GoalBar(context, g.hit, g.need, c), LinearLayout.LayoutParams(MATCH_PARENT, dp(80))); addView(tv(11f, Ui.MUT, num(g.r) + " R").apply { gravity = Gravity.CENTER })
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(3) }) }, full(6))
+            for ((t, l) in v.sec) { p.addView(tv(12f, Ui.MUT, t, true), full(8)); for (x in l) line(p, x.name, "${x.st.n} Trades${if (x.st.n < 30) " (wenig)" else ""} · ${n(x.st.wr, 0)} % · PF ${pf(x.st.pf)}", String.format(Locale.GERMANY, "Ø %+.2f R", x.st.avg), col(x.st.avg)) }
+            btns("📊 Auswertung für Claude kopieren" to { copyFor(id) })
+        }
         Sheet.section(p, "Nach Coin · antippen = Chart")
         for ((k, v) in r.per) line(p, Bots.coin(k), "${v.first} Trades", String.format(Locale.GERMANY, "%+.1f R", v.second), col(v.second)) { to(r.book.trades.lastOrNull { it.key == k }?.let { tid(k, it.t0) } ?: r.open.firstOrNull { it.key == k }?.let { tid(k, it.t0) } ?: tid(k, 0)) }
         for ((k, e) in r.err) line(p, Bots.coin(k), "⚠ $e", "", Ui.DN)
@@ -329,7 +338,8 @@ class BotsActivity : Activity() {
             pick("Ziel (Risiko × …)", (listOf(2.0, 3.0, 4.0, 5.0) + b.num("crv")).distinct().sorted(), { "1:${num(it)}" }, b.num("crv")) { b.o.put("crv", it) }
             pick("Mindest-Bewertung (nur bei Signal „Zone“)", listOf(1, 2, 3, 4), { "$it ★" }, b.num("minSc").toInt()) { b.o.put("minSc", it) }
             Sheet.toggle(p, "Breakeven", "Stop auf Einstieg ab ⅓ des Ziels", b.flag("be")) { b.o.put("be", it) }
-            Sheet.toggle(p, "Teilgewinn", "50 % raus bei ⅔ des Ziels", b.flag("tp1")) { b.o.put("tp1", it) }
+            Sheet.toggle(p, "Teilgewinn", "50 % früher raus = höhere Trefferquote", b.flag("tp1")) { b.o.put("tp1", it) }
+            pick("Teilgewinn bei (danach Stop auf Einstieg, wenn Breakeven an)", (listOf(0.0, .35, .5, .75, 1.0) + b.num("tp1R")).distinct().sorted(), { if (it == 0.0) "⅔ Ziel" else "${num(it)} R" }, b.num("tp1R")) { b.o.put("tp1R", it) }
 
             Sheet.section(p, "Geld")
             val nums = LinkedHashMap<String, EditText>()
@@ -351,7 +361,7 @@ class BotsActivity : Activity() {
             fun spans() {
                 span.removeAllViews()
                 val k = if (b.fwd) "fwdDays" else "backDays"
-                val v = ((if (b.fwd) listOf(7, 14, 35, 70, 180) else listOf(30, 90, 180, 365, 730)) + b.num(k).toInt()).distinct().sorted()
+                val v = ((if (b.fwd) listOf(7, 14, 35, 70, 180) else listOf(30, 90, 180, 365, 730, 1825)) + b.num(k).toInt()).distinct().sorted()
                 Sheet.chips(span, v.map { if (b.fwd && it % 7 == 0) "${it / 7} Wo" else if (it % 365 == 0) "${it / 365} J" else "$it T" }, v.indexOf(b.num(k).toInt())) { b.o.put(k, v[it]) }
                 Sheet.note(span, if (b.fwd) "Läuft ab jetzt mit. War das Gerät aus, wird die Zeit nachgerechnet." else "Rechnet die Vergangenheit durch. Lange Zeiträume auf 5m laden viele Daten – am besten im WLAN.")
             }
@@ -370,6 +380,7 @@ class BotsActivity : Activity() {
                 }
                 BotSig.check(sigs.toList())?.let { toast(it); return@button }; b.sigs = sigs.toList()
                 if (sel.isEmpty()) { toast("Mindestens einen Coin wählen"); return@button }
+                if (!b.fwd) BotCmd.tooLong(b.tf, b.num("backDays"))?.let { toast(it); return@button }
                 b.name = name.text.toString().trim().ifEmpty { "Bot" }; b.coins = sel.toList(); b.o.put("braked", false)
                 Bots.save(this, b); d.dismiss(); Bots.run(this, b.id); draw()
             }
@@ -398,5 +409,15 @@ class BotsActivity : Activity() {
         }
         row.addView(e, LinearLayout.LayoutParams(dp(150), WRAP_CONTENT)); p.addView(row)
         return e
+    }
+}
+
+/** Säule der Zielkurve: erreichte Quote, gestrichelt die nötige. */
+private class GoalBar(c: android.content.Context, val hit: Double, val need: Double, val color: Int) : View(c) {
+    private val p = android.graphics.Paint(1)
+    override fun onDraw(c: android.graphics.Canvas) {
+        val w = width.toFloat(); val h = height.toFloat(); p.color = 0x1F7F8C9B; c.drawRoundRect(0f, 0f, w, h, 8f, 8f, p)
+        p.color = color; p.alpha = 190; c.drawRoundRect(0f, h * (1 - hit.toFloat() / 100), w, h, 8f, 8f, p)
+        p.color = Ui.INK; val y = h * (1 - need.toFloat() / 100); val s = w / 5; for (i in 0 until 3) c.drawRect(i * 2 * s, y - 2, i * 2 * s + s, y + 2, p)
     }
 }

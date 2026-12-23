@@ -10,14 +10,14 @@ import kotlin.math.min
  */
 object BotEngine {
     class Opt(val crv: Double, val minSc: Int, val be: Boolean, val tp1: Boolean, val maker: Double, val taker: Double, val per: Long,
-        val sigs: List<String> = BotSig.DEFAULT, val win: Int = 3, val side: String = "both", val stop: String = "auto", val slX: Double = 1.5, val flow: BotSig.Flows? = null)
+        val sigs: List<String> = BotSig.DEFAULT, val win: Int = 3, val side: String = "both", val stop: String = "auto", val slX: Double = 1.5, val flow: BotSig.Flows? = null, val tp1R: Double = 0.0)
     class Trade(val long: Boolean, val e: Double, val sl: Double, val tp: Double, val t0: Long, val t: Long, val exit: Double, val reason: String, val r: Double, val key: String = "", val sc: Int = 0) {
-        var risk = 0.0; var pnl = 0.0; var bal = 0.0
+        var risk = 0.0; var pnl = 0.0; var bal = 0.0; var x: BotEval.Ctx? = null
     }
     class Open(val long: Boolean, val e: Double, val t0: Long, val key: String, val sl: Double, val tp: Double, val sc: Int, val beOn: Boolean)
     class Run(val trades: List<Trade>, val open: Open?)
 
-    private class Ps(val p: Plan.Res, val fx: Double, val i0: Int, val fe: Double) { var sl = p.sl; var part = false; var beOn = false }
+    private class Ps(val p: Plan.Res, val fx: Double, val i0: Int, val fe: Double, val t1: Double) { var sl = p.sl; var part = false; var beOn = false }
 
     /** Markt-Signale: Richtung und Stop je Kerze; Einstieg zum Eröffnungskurs der nächsten. Gleiche Lage zählt einmal, bis sie neu entsteht oder ein Auslöser neu feuert. */
     private class Mk(val long: Boolean, val sl: Double)
@@ -48,32 +48,34 @@ object BotEngine {
         fun fits(p: Plan.Res, i: Int) = o.side != (if (p.long) "short" else "long") && (g == null || g.ok[i] and (if (p.long) 1 else 2) != 0)
         val out = ArrayList<Trade>(); val used = HashSet<Pair<Double, Double>>()
         val fm = o.maker / 100; val ft = o.taker / 100
+        // Teilgewinn bei fester R-Zahl; mit be geht der Stop dann (statt ab ⅓ des Ziels) auf Einstieg
+        val fr = if (o.tp1 && o.tp1R > 0) min(o.tp1R, o.crv) else 0.0; fun t1(p: Plan.Res) = if (fr > 0) p.e + (if (p.long) 1 else -1) * p.r * fr else p.t1
         var pend: Plan.Res? = null; var ps: Ps? = null
         fun close(s: Ps, i: Int, x: Double, why: String, fee: Double) {
             val d = if (s.p.long) 1 else -1; val rem = if (s.part) .5 else 1.0; val r1 = s.p.r
-            var r = rem * (x - s.fx) * d / r1 + (if (s.part) .5 * (s.p.t1 - s.fx) * d / r1 else 0.0)
-            r -= (s.fx * s.fe + (if (s.part) .5 * s.p.t1 * fm else 0.0) + rem * x * fee) / r1
+            var r = rem * (x - s.fx) * d / r1 + (if (s.part) .5 * (s.t1 - s.fx) * d / r1 else 0.0)
+            r -= (s.fx * s.fe + (if (s.part) .5 * s.t1 * fm else 0.0) + rem * x * fee) / r1
             out.add(Trade(s.p.long, s.fx, s.p.sl, s.p.tp, k[s.i0].t, k[i].t, x, why, r, key, s.p.sc)); ps = null
         }
         for (i in 1 until k.size) {
             val c = k[i]; val q = pend; val m = mk?.get(i - 1)
             if (ps == null && m != null) {
                 val d = if (m.long) 1 else -1; val fx = c.o; val r = (fx - m.sl) * d
-                if (r >= fx * .0005) ps = Ps(Plan.Res(m.long, fx, m.sl, r, 0, fx + d * r * o.crv / 3, fx + d * r * o.crv * 2 / 3, fx + d * r * o.crv, i), fx, i, ft)
+                if (r >= fx * .0005) ps = Plan.Res(m.long, fx, m.sl, r, 0, fx + d * r * o.crv / 3, fx + d * r * o.crv * 2 / 3, fx + d * r * o.crv, i).let { Ps(it, fx, i, ft, t1(it)) }
             }
             val s = ps
             if (s != null) {
                 val l = s.p.long
-                if (if (l) c.l <= s.sl else c.h >= s.sl) close(s, i, if (l) min(s.sl, c.o) else max(s.sl, c.o), if (s.beOn) "Breakeven" else "Stop-Loss", ft)
+                if (if (l) c.l <= s.sl else c.h >= s.sl) close(s, i, if (l) min(s.sl, c.o) else max(s.sl, c.o), if (s.beOn) (if (s.part) "Teilgewinn" else "Breakeven") else "Stop-Loss", ft)
                 else {
-                    if (o.tp1 && !s.part && (if (l) c.h >= s.p.t1 else c.l <= s.p.t1)) s.part = true
+                    if (o.tp1 && !s.part && (if (l) c.h >= s.t1 else c.l <= s.t1)) s.part = true
                     if (if (l) c.h >= s.p.tp else c.l <= s.p.tp) close(s, i, s.p.tp, "Ziel", fm)
-                    else if (o.be && !s.beOn && (if (l) c.h >= s.p.be else c.l <= s.p.be)) { s.beOn = true; s.sl = s.fx }
+                    else if (o.be && !s.beOn && (if (fr > 0) s.part else if (l) c.h >= s.p.be else c.l <= s.p.be)) { s.beOn = true; s.sl = s.fx }
                 }
             } else if (q != null) {
                 val l = q.long
                 if (if (l) c.l <= q.e else c.h >= q.e) {
-                    val n = Ps(q, if (l) min(c.o, q.e) else max(c.o, q.e), i, fm); ps = n; used.add(q.e to q.sl); pend = null
+                    val n = Ps(q, if (l) min(c.o, q.e) else max(c.o, q.e), i, fm, t1(q)); ps = n; used.add(q.e to q.sl); pend = null
                     if (if (l) c.l <= n.sl else c.h >= n.sl) close(n, i, if (l) min(n.sl, n.fx) else max(n.sl, n.fx), "Stop-Loss", ft)
                 }
             }

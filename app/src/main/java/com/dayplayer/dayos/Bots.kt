@@ -3,6 +3,7 @@ package com.dayplayer.dayos
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import com.dayplayer.dayos.BotEval.text
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -41,7 +42,7 @@ object Bots {
     }
 
     val DEF = mapOf("start" to 1000.0, "taker" to .05, "maker" to .02, "crv" to 3.0, "minSc" to 3.0, "margin" to 100.0, "lev" to 10.0,
-        "risk$" to 10.0, "riskP" to 1.0, "backDays" to 90.0, "fwdDays" to 35.0, "brake" to 25.0, "win" to 3.0, "slX" to 1.5)
+        "risk$" to 10.0, "riskP" to 1.0, "backDays" to 90.0, "fwdDays" to 35.0, "brake" to 25.0, "win" to 3.0, "slX" to 1.5, "tp1R" to 0.0)
 
     class Res(val sig: String, val from: Long, val to: Long, val book: BotEngine.Book, val st: BotEngine.Stats, val open: List<BotEngine.Open>,
               val per: Map<String, Pair<Int, Double>>, val err: Map<String, String>)
@@ -95,7 +96,7 @@ object Bots {
 
     /** Text für Claude: Anleitung + aktueller Stand. */
     fun forClaude(c: Context, only: String? = null): String = BotCmd.HELP + "\n\nMeine Bots:\n" + load(c).filter { only == null || it.id == only }.joinToString("\n\n") { b ->
-        val r = res[b.id]; BotCmd.export(b.o, r?.let { String.format(Locale.US, "%d Trades, Treffer %.0f %%, Profit-Faktor %.2f, Ergebnis %+.2f $, max. Rückgang %.1f %%, offen %d", it.st.n, it.st.wr, it.st.pf, it.book.bal - b.num("start"), it.book.dd, it.open.size) }, r?.book?.trades ?: emptyList())
+        val r = res[b.id]; BotCmd.export(b.o, r?.let { String.format(Locale.US, "%d Trades, Treffer %.0f %%, Profit-Faktor %.2f, Ergebnis %+.2f $, max. Rückgang %.1f %%, offen %d", it.st.n, it.st.wr, it.st.pf, it.book.bal - b.num("start"), it.book.dd, it.open.size) }, r?.book?.trades ?: emptyList(), r?.let { BotEval.of(b.num("taker") + b.num("maker"), it.book.trades, it.from, it.to) }?.text() ?: "")
     }.ifEmpty { "(noch keine)" }
 
     /** Vorwärtstest ab jetzt neu beginnen. */
@@ -159,7 +160,7 @@ object Bots {
         val to = if (b.fwd) end(b, now) else now
         val from = if (b.fwd) b.fwdFrom else to - b.num("backDays").toLong() * DAY
         fun o(f: BotSig.Flows?) = BotEngine.Opt(b.num("crv"), b.num("minSc").toInt(), b.flag("be"), b.flag("tp1"), b.num("maker"), b.num("taker"), if (b.tf == "1d") 7 * DAY else DAY,
-            b.sigs, b.num("win").toInt(), b.side, b.stop, b.num("slX"), f)
+            b.sigs, b.num("win").toInt(), b.side, b.stop, b.num("slX"), f, b.num("tp1R"))
         val all = ArrayList<BotEngine.Trade>(); val open = ArrayList<BotEngine.Open>(); val per = LinkedHashMap<String, Pair<Int, Double>>(); val err = LinkedHashMap<String, String>()
         val cs = b.coins
         cs.forEachIndexed { i, key ->
@@ -172,7 +173,7 @@ object Bots {
                     if (fut) BotSig.Flows(x, me) else BotSig.Flows(me, x) } else null
                 val r = BotEngine.run(k, o(flow), key)
                 val t = r.trades.filter { it.t0 >= from }
-                all.addAll(t); per[key] = t.size to t.sumOf { it.r }
+                BotEval.context(k, t); all.addAll(t); per[key] = t.size to t.sumOf { it.r }
                 r.open?.takeIf { it.t0 >= from }?.let { open.add(it) }
             } catch (e: Exception) { err[key] = if (e.message == "HTTP 400") "gibt es bei Binance nicht" else "Kurse nicht erreichbar" }
         }

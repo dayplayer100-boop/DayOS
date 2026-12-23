@@ -256,7 +256,7 @@ class TradingActivity : Activity() {
         chart.setSk(prefs.getInt("skLen", 10), prefs.getFloat("skTgt", 0.618f).toDouble(), prefs.getBoolean("skGood", true))
         chart.showSk = prefs.getBoolean("sk", true)
         chart.showPlan = prefs.getBoolean("plan", false)
-        chart.showBrk = prefs.getBoolean("brk", false)
+        applySig()
         chart.planCrv = prefs.getFloat("crv", 3f).toDouble(); chart.planTp1 = prefs.getBoolean("tp1", false)
         chart.loupeOn = prefs.getBoolean("loupe", true); chart.loupeZoom = prefs.getFloat("loupeZ", 2.4f)
         chart.showLiqLive = prefs.getBoolean("liqlive", false)
@@ -647,7 +647,9 @@ class TradingActivity : Activity() {
                 prefs.edit().putFloat("skTgt", tg[i]).apply(); applySk()
             }
             Sheet.toggle(skBox, "Nur geprüfte Sequenzen", "impulsiv + CVD in Trade-Richtung", prefs.getBoolean("skGood", true)) { prefs.edit().putBoolean("skGood", it).apply(); applySk() }
-            t("brk", "🚀 4h Ausbruch", "Einstieg, Stop, Teilgewinn und Ausstieg wie der Bot · geprüft für BTC + ETH auf 4h") { chart.showBrk = it }
+            t("brk", "🚀 4h Ausbruch", "Einstieg, Stop, Teilgewinn und Ausstieg wie der Bot · geprüft für BTC + ETH auf 4h") { applySig() }
+            t("btc15", "🎯 BTC 15m Signale", "nur BTC auf 15m · Long + Short · 2018–2026 geprüft: 81 % Treffer, keine Garantie") { applySig() }
+            t("eth15", "🎯 ETH 15m Signale", "nur ETH auf 15m · nur Long · 2018–2026 geprüft: 80 % Treffer, keine Garantie") { applySig() }
             val planBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             t("plan", "Trade-Plan an Zonen ★★☆+", "Einstieg, SL, BE und Ziel an der nächsten starken Zone") { on ->
                 chart.showPlan = on; planBox.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
@@ -1018,7 +1020,7 @@ class TradingActivity : Activity() {
 
     // ---------- Chart-Vorlagen ----------
 
-    private val tplKeys = listOf("ema", "vwap", "lor", "rsi", "vol", "zones", "lux", "aio", "sk", "plan", "brk", "liq", "book", "liqlive", "sf", "bookMulti", "walls",
+    private val tplKeys = listOf("ema", "vwap", "lor", "rsi", "vol", "zones", "lux", "aio", "sk", "plan", "brk", "btc15", "eth15", "liq", "book", "liqlive", "sf", "bookMulti", "walls",
         "hpal", "hmin", "hgain", "hbg", "hside", "hlbl", "hwin", "hl10", "hl25", "hl50", "hl100", "skLen", "skTgt", "skGood", "crv", "tp1",
         "chTheme", "chStyle", "chCd", "chOhlc", "chWm", "chGrid", "chSessBg", "chSessLbl", "chFollow", "favs", "favBar", "showTools", "tf")
 
@@ -1044,7 +1046,7 @@ class TradingActivity : Activity() {
 
     private fun preset(vararg on: String, extra: Map<String, Any> = emptyMap()): org.json.JSONObject {
         val o = org.json.JSONObject()
-        for (k in listOf("ema", "vwap", "lor", "rsi", "vol", "zones", "lux", "aio", "sk", "plan", "brk", "liq", "book", "liqlive"))
+        for (k in listOf("ema", "vwap", "lor", "rsi", "vol", "zones", "lux", "aio", "sk", "plan", "brk", "btc15", "eth15", "liq", "book", "liqlive"))
             o.put(k, org.json.JSONObject().put("t", "b").put("v", k in on))
         for ((k, v) in extra) o.put(k, org.json.JSONObject().put("t", when (v) { is Boolean -> "b"; is Int -> "i"; else -> "s" }).put("v", v))
         return o
@@ -1089,7 +1091,7 @@ class TradingActivity : Activity() {
         Triple("rsi", "RSI", "RSI 14"), Triple("macd", "MACD", "MACD 12/26/9"), Triple("stoch", "Stoch", "Stochastik 14/3"),
         Triple("bb", "BB", "Bollinger 20/2"), Triple("sma", "SMA", "SMA 50 / 200"), Triple("vol", "Vol", "Volumen"),
         Triple("zones", "Zonen", "Zonen-Score"), Triple("lux", "Lux", "LuxAlgo-Stil"), Triple("aio", "AIO", "AIO + Wellenanker"),
-        Triple("sk", "SK", "SK-Sequenzen GKL 50"), Triple("plan", "Plan", "Trade-Plan"), Triple("brk", "🚀 Ausbruch", "4h Ausbruch wie der Bot"), Triple("liq", "🔥 Heat", "Liq-Heatmap"),
+        Triple("sk", "SK", "SK-Sequenzen GKL 50"), Triple("plan", "Plan", "Trade-Plan"), Triple("brk", "🚀 Ausbruch", "4h Ausbruch wie der Bot"), Triple("btc15", "🎯 BTC 15m", "BTC 15m Signale"), Triple("eth15", "🎯 ETH 15m", "ETH 15m Signale"), Triple("liq", "🔥 Heat", "Liq-Heatmap"),
         Triple("book", "Book", "Orderbuch-Heatmap"), Triple("liqlive", "● Liq", "Liquidationen live"), Triple("sf", "S/F", "Spot gegen Futures")
     )
     private fun indDef(k: String) = k == "ema" || k == "vol"
@@ -1102,6 +1104,20 @@ class TradingActivity : Activity() {
         else if (!on && prefs.getBoolean("zonesAuto", false)) { chart.zones = false; prefs.edit().putBoolean("zones", false).putBoolean("zonesAuto", false).apply() }
     }
 
+    /** Signal-Indikatoren für den aktuellen Coin und die Zeiteinheit; lädt für die 15m-Signale 90 Tage ältere Kerzen dazu. */
+    private var sigKey = ""
+    private fun applySig() {
+        val on = Breakout.DEFS.filter { prefs.getBoolean(it.id, false) }; val ok = on.filter { it.coin.isEmpty() || it.coin == sel && it.tf == tf && ex != "CME" && ex != "TradFi" }
+        chart.sigNote = (on - ok.toSet()).joinToString(" · ") { "${it.name}: nur für ${it.coin} auf ${it.tf}" }
+        val key = "$ex:$sel"; if (sigKey != key || tf != "15m") { sigKey = ""; chart.sigPre = emptyList() }
+        chart.sigs = ok; val c0 = chart.candles.firstOrNull()?.t ?: return
+        if (ok.none { it.coin.isNotEmpty() } || sigKey == key || loadedKey != ex + sel + tf) return
+        sigKey = key
+        Bots.candles((if (ex == "Binance Futures") "Binance Futures:" else "Binance:") + sel, "15m", c0 - 90 * 86_400_000L, c0) { l ->
+            if (sigKey == key) { if (l.isNullOrEmpty()) sigKey = "" else chart.sigPre = l }
+        }
+    }
+
     private fun applyInd(k: String, on: Boolean) {
         when (k) {
             "ema" -> chart.showEma = on; "vwap" -> chart.showVwap = on; "lor" -> chart.showLor = on
@@ -1110,7 +1126,7 @@ class TradingActivity : Activity() {
             "zones" -> { chart.zones = on; prefs.edit().putBoolean("zonesAuto", false).apply() }; "lux" -> chart.showLux = on
             "aio" -> { chart.showAio = on; aioKey = ""; if (on) loadAio() }
             "sk" -> chart.showSk = on
-            "brk" -> chart.showBrk = on
+            "brk", "btc15", "eth15" -> applySig()
             "plan" -> { chart.showPlan = on; planDep(on) }
             "liq" -> { chart.liqOn = on; if (on) { oiKey = ""; loadOi() } }
             "book" -> { chart.showBook = on; liveBook = 0L; loadLive() }
@@ -1757,7 +1773,7 @@ class TradingActivity : Activity() {
                     if (Api.isInstr(exNow) || ticks[s] == null) main.post { updMain() }
                     if (full) {
                         chart.set(cf, t == "4h" || t == "1T" || t == "1W", true)
-                        loadedKey = key; needFull = false
+                        loadedKey = key; needFull = false; sigKey = ""; applySig()
                     } else if (loadedKey == key) chart.merge(cf)
                 }
                 dot.setTextColor(if (ok) Ui.UP else Ui.DN)

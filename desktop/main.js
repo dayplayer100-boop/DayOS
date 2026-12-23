@@ -111,16 +111,31 @@ function create() {
 
 /** Vela (LuxAlgo) läuft als eigenes DayOS-Fenster. Dort dürfen nur LuxAlgo und die Anmelde-Anbieter geladen werden, alles andere öffnet der Browser. */
 const velaWcs = new WeakSet()
-const LOGIN = /^(accounts\.google\.[a-z.]+|accounts\.youtube\.com|appleid\.apple\.com|(www|m)\.facebook\.com|discord\.com)$/
+const LOGIN = /^(appleid\.apple\.com|(www|m)\.facebook\.com|discord\.com)$/
 const velaOk = url => { try { const u = new URL(url); return u.protocol === 'https:' && (u.hostname === 'vela.luxalgo.com' || u.hostname === 'app.luxalgo.com' || LOGIN.test(u.hostname)) } catch { return false } }
 const isVela = url => { try { return new URL(url).origin === 'https://vela.luxalgo.com' } catch { return false } }
 const velaOpts = (width, height) => ({ width, height, backgroundColor: '#000000', autoHideMenuBar: true, title: 'Vela', webPreferences: { contextIsolation: true, sandbox: true } })
-const chromeUa = wc => wc.setUserAgent(wc.getUserAgent().replace(/ (Electron|dayos-pc|DayOS)\/\S+/gi, ''))   // sonst lehnt Google die Anmeldung ab
+const isGoogle = url => { try { return /^accounts\.google\./.test(new URL(url).hostname) } catch { return false } }
+const velaExt = () => path.join(dir(), 'vela-im-browser')          // gemerkt: Vela im normalen Browser statt im DayOS-Fenster
+/** Google erlaubt Anmeldungen nur in echten Browsern, nicht in eingebauten → Vela auf Wunsch dort öffnen. */
+async function googleLogin(wc) {
+  const main = velaWin && !velaWin.isDestroyed() ? velaWin : null, w = BrowserWindow.fromWebContents(wc)
+  if (w && w !== main && !w.isDestroyed()) w.close()               // leeres Anmelde-Fenster
+  const r = await dialog.showMessageBox(main || win, { type: 'info', title: 'Vela', buttons: ['Vela im Browser öffnen', 'Zurück'], defaultId: 0, cancelId: 1, checkboxLabel: 'Vela künftig immer im Browser öffnen', checkboxChecked: true,
+    message: 'Google-Anmeldung geht hier nicht', detail: 'Google lässt das nur in echten Browsern wie Chrome oder Edge zu.\n\nAlternative: zurück und mit „Continue with email“ und derselben E-Mail anmelden.' })
+  if (r.response !== 0) return
+  if (r.checkboxChecked) try { fs.writeFileSync(velaExt(), '1') } catch {}
+  shell.openExternal('https://vela.luxalgo.com/chart'); if (main && !main.isDestroyed()) main.close()
+}
 let velaWin
 function openVela(url) {
+  const w = url.split('#')[1]; url = url.split('#')[0]
+  if (w === 'fenster') { try { fs.unlinkSync(velaExt()) } catch {} }
+  if (w === 'browser') { try { fs.writeFileSync(velaExt(), '1') } catch {} }
+  if (fs.existsSync(velaExt())) { shell.openExternal(url); return }
   if (velaWin && !velaWin.isDestroyed()) { if (velaWin.isMinimized()) velaWin.restore(); velaWin.focus(); return }
   velaWin = new BrowserWindow(velaOpts(1400, 880))
-  velaWcs.add(velaWin.webContents); chromeUa(velaWin.webContents)
+  velaWcs.add(velaWin.webContents)
   velaWin.loadURL(url).catch(() => {})
 }
 
@@ -134,13 +149,15 @@ app.on('web-contents-created', (_, wc) => {
       if (f.left != null && f.top != null) { o.x = f.left; o.y = f.top }
       return { action: 'allow', overrideBrowserWindowOptions: o }
     }
+    if (velaWcs.has(wc) && isGoogle(url)) { googleLogin(wc); return { action: 'deny' } }
     if (velaWcs.has(wc) && (velaOk(url) || url === 'about:blank')) return { action: 'allow', overrideBrowserWindowOptions: velaOpts(560, 760) }   // Anmelde-Fenster
     if (isVela(url) && wc.getURL().startsWith('file:')) { openVela(url); return { action: 'deny' } }
     if (/^https?:/.test(url)) shell.openExternal(url)
     return { action: 'deny' }
   })
-  wc.on('did-create-window', w => { if (velaWcs.has(wc)) { velaWcs.add(w.webContents); chromeUa(w.webContents) } })
-  wc.on('will-navigate', (e, url) => { if (velaWcs.has(wc) && velaOk(url)) return; if (/^https?:/.test(url)) { e.preventDefault(); shell.openExternal(url) } })
+  wc.on('did-create-window', w => { if (velaWcs.has(wc)) velaWcs.add(w.webContents) })
+  wc.on('will-redirect', (e, url, _, mainFrame) => { if (mainFrame && velaWcs.has(wc) && isGoogle(url)) { e.preventDefault(); googleLogin(wc) } })
+  wc.on('will-navigate', (e, url) => { if (velaWcs.has(wc) && isGoogle(url)) { e.preventDefault(); googleLogin(wc); return } if (velaWcs.has(wc) && velaOk(url)) return; if (/^https?:/.test(url)) { e.preventDefault(); shell.openExternal(url) } })
   wc.on('before-input-event', (e, i) => {
     const w = BrowserWindow.fromWebContents(wc)
     if (i.type !== 'keyDown' || !w) return

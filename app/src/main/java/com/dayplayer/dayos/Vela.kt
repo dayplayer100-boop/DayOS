@@ -59,6 +59,15 @@ class VelaActivity : Activity() {
         if (w != null && w.canGoBack()) w.goBack() else if (views.size > 1) drop(w!!) else { @Suppress("DEPRECATION") super.onBackPressed() }
     }
 
+    /** Google erlaubt Anmeldungen nur in echten Browsern, nicht in eingebauten → passende Wege anbieten. */
+    private fun google(v: WebView) {
+        if (views.size > 1 && v !== views.first()) v.post { if (v in views) drop(v) }
+        android.app.AlertDialog.Builder(this, R.style.DayDialog).setTitle("Google-Anmeldung geht hier nicht")
+            .setMessage("Google lässt das nur in echten Browsern oder in der Vela-App zu.\n\n• Vela-App (empfohlen): einmal installieren, danach öffnet die Kachel „Vela“ direkt die App.\n• Browser: Vela in Chrome öffnen.\n• Oder hier zurück und mit „Continue with email“ und derselben E-Mail anmelden.")
+            .setPositiveButton("Vela-App holen") { _, _ -> extern(Uri.parse("https://play.google.com/store/apps/details?id=com.luxalgo.vela")) }
+            .setNeutralButton("Im Browser") { _, _ -> extern(Uri.parse(Vela.URL)) }.setNegativeButton("Zurück", null).show()
+    }
+
     private fun say(t: String?) { status.text = t ?: ""; status.visibility = if (t == null) android.view.View.GONE else android.view.View.VISIBLE }
     private fun drop(w: WebView) { holder.removeView(w); views.remove(w); w.destroy() }
     private fun extern(u: Uri) = try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (e: Exception) { say("✗ Keine App zum Öffnen gefunden") }
@@ -68,7 +77,6 @@ class VelaActivity : Activity() {
         setBackgroundColor(Ui.BG)
         settings.apply {
             javaScriptEnabled = true; domStorageEnabled = true; javaScriptCanOpenWindowsAutomatically = true; setSupportMultipleWindows(true)
-            userAgentString = userAgentString.replace("; wv", "").replace(Regex("Version/[\\d.]+ "), "")      // wie bei X: sonst lehnt Google die Anmeldung ab
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
         webViewClient = object : WebViewClient() {
@@ -76,6 +84,7 @@ class VelaActivity : Activity() {
             override fun onPageFinished(v: WebView, u: String) { if (!status.text.startsWith("✗")) say(null) }
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) { if (r.isForMainFrame) say("✗ Vela nicht erreichbar: ${e.description} – hier tippen zum Neuladen") }
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                if (r.isForMainFrame && r.url.host.orEmpty().startsWith("accounts.google.")) { google(v); return true }
                 if (r.url.scheme == "https" && r.url.host != "play.google.com") return false
                 extern(r.url); return true
             }

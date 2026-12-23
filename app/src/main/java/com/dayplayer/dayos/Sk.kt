@@ -8,6 +8,7 @@ import kotlin.math.min
  * SK-Sequenzen wie im AIO (Pine v5.6, Abschnitt ⑯):
  * Impulsive Bewegung 0→A (Swing-Pivots), Einstieg zum Schluss der Kerze, die GKL 50 berührt,
  * nur mit CVD in Trade-Richtung seit A. SL = Punkt 0, Ziel = GKL 50 + X × (A−0).
+ * [all] = jede Sequenz melden, auch wenn eine frühere noch läuft (für die Bots).
  * CVD wird aus den Kerzen geschätzt (Schlusskurs-Lage × Volumen).
  */
 object Sk {
@@ -18,7 +19,7 @@ object Sk {
     class Armed(val long: Boolean, val i0: Int, val p0: Double, val iA: Int, val pA: Double, val cvdOk: Boolean, val impOk: Boolean)
     class Res(val trades: List<Trade>, val armedL: Armed?, val armedS: Armed?, val wins: Int, val losses: Int)
 
-    fun compute(c: List<Candle>, len: Int, impMin: Double, tgtR: Double, onlyGood: Boolean): Res {
+    fun compute(c: List<Candle>, len: Int, impMin: Double, tgtR: Double, onlyGood: Boolean, all: Boolean = false): Res {
         val n = c.size
         if (n < len * 2 + 20) return Res(emptyList(), null, null, 0, 0)
         val delta = DoubleArray(n) { i -> val k = c[i]; val r = k.h - k.l; if (r <= 0) 0.0 else k.v * ((k.c - k.l) - (k.h - k.c)) / r }
@@ -94,7 +95,7 @@ object Sk {
                 if (k.l <= el) {
                     sLArm = false
                     val q = impOk(sL0, sLA, sLImp, i) && sLCvd > 0
-                    if (cur == null && (q || !onlyGood) && k.c < el + tgtR * x && k.c > sL0) {
+                    if ((all || cur == null) && (q || !onlyGood) && k.c < el + tgtR * x && k.c > sL0) {
                         val t = Trade(true, sL0B, sL0, sLAB, sLA, i, k.c, sL0, el + tgtR * x, q)
                         trades.add(t); cur = t
                     }
@@ -110,7 +111,7 @@ object Sk {
                 if (k.h >= es) {
                     sSArm = false
                     val q = impOk(sS0, sSA, sSImp, i) && sSCvd < 0
-                    if (cur == null && (q || !onlyGood) && k.c > es - tgtR * x && k.c < sS0) {
+                    if ((all || cur == null) && (q || !onlyGood) && k.c > es - tgtR * x && k.c < sS0) {
                         val t = Trade(false, sS0B, sS0, sSAB, sSA, i, k.c, sS0, es - tgtR * x, q)
                         trades.add(t); cur = t
                     }
@@ -120,6 +121,6 @@ object Sk {
         val last = n - 1
         val aL = if (sLArm) Armed(true, sL0B, sL0, sLAB, sLA, sLCvd > 0, impOk(sL0, sLA, sLImp, last)) else null
         val aS = if (sSArm) Armed(false, sS0B, sS0, sSAB, sSA, sSCvd < 0, impOk(sS0, sSA, sSImp, last)) else null
-        return Res(trades.takeLast(25), aL, aS, wins, losses)
+        return Res(if (all) trades else trades.takeLast(25), aL, aS, wins, losses)
     }
 }

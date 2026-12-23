@@ -60,6 +60,11 @@ class BotsActivity : Activity() {
             background = Ui.bg(Ui.ACC, dpf(10f)); setPadding(dp(12), dp(10), dp(12), dp(10)); setOnClickListener { form(null) }
         })
         box.addView(head)
+        box.addView(LinearLayout(this).apply {
+            listOf<Pair<String, () -> Unit>>("⌨ Befehl einfügen" to { command() }, "📋 Für Claude kopieren" to { copyFor(null) }).forEachIndexed { i, (t, act) ->
+                addView(tv(14f, Ui.INK, t, true).apply { gravity = Gravity.CENTER; background = Ui.bg(0x33000000, dpf(10f), Ui.LINE, 2); setPadding(dp(4), dp(11), dp(4), dp(11)); setOnClickListener { act() } },
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { if (i > 0) leftMargin = dp(8) }) }
+        }, full())
         box.addView(tv(13f, Ui.MUT, "Nur Simulation mit Spielgeld, keine echten Orders. Ergebnisse sind rückblickend und keine Prognose; Slippage und Liquidation fehlen.").apply { setPadding(0, dp(4), 0, dp(4)) })
         val bots = Bots.load(this)
         if (bots.isEmpty()) {
@@ -87,30 +92,143 @@ class BotsActivity : Activity() {
 
     private fun mode(b: Bots.Bot) = if (b.fwd) "⏩ Vorwärts ${b.num("fwdDays").toInt()} T" else "📜 Backtest ${b.num("backDays").toInt()} T"
 
+    /** Zahl ohne überflüssige Nullen: 3 → „3“, 2.5 → „2,5“. */
+    private fun num(v: Double) = BotCmd.show(v)
+
+    private fun icon(t: String, hint: String, act: () -> Unit) = tv(17f, Ui.INK, t).apply { gravity = Gravity.CENTER; contentDescription = hint; background = Ui.bg(0x33000000, dpf(10f), Ui.LINE, 2); setOnClickListener { act() } }
+
     private fun botCard(b: Bots.Bot): View = card().apply {
         val r = Bots.res[b.id]; val p = Bots.busy[b.id]
+        orientation = LinearLayout.HORIZONTAL
+        val l = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val top = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        top.addView(tv(17f, if (b.on) Ui.INK else Ui.MUT, b.name + (if (b.on) "" else " (aus)") + (if ((r?.book?.stopT ?: 0L) > 0) " ⛔" else ""), true).apply { maxLines = 1 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        top.addView(tv(17f, if (b.on) Ui.INK else Ui.MUT, b.name + (if (b.on) "" else " (aus)") + (if ((r?.book?.stopT ?: 0L) > 0) " ⛔" else ""), true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         if (p != null) top.addView(tv(13f, Ui.ACC, "rechnet … $p %", true))
         else if (r != null) { val d = r.book.bal - b.num("start"); top.addView(tv(16f, col(d), Ui.pct(d / b.num("start") * 100), true)) }
-        addView(top)
-        addView(tv(13f, Ui.MUT, "${mode(b)} · ${b.coins.joinToString(", ") { Bots.coin(it) }} · ${b.tf} · 1:${b.num("crv").toInt()}"))
-        if (r != null) addView(tv(14f, Ui.INK, if (r.st.n == 0) (if (r.err.isNotEmpty()) "⚠ ${r.err.values.first()}" else if (r.open.isNotEmpty()) "${r.open.size} Trade offen" else "Noch kein Trade")
-            else "${r.st.n} Trades · ${n(r.st.wr, 0)} % Treffer · PF ${pf(r.st.pf)} · Rückgang ${n(r.book.dd, 1)} %").apply { setPadding(0, dp(4), 0, 0) })
+        l.addView(top)
+        l.addView(tv(13f, Ui.ACC, BotSig.label(b.sigs) + (if (b.side == "long") " · nur Long" else if (b.side == "short") " · nur Short" else ""), true))
+        l.addView(tv(13f, Ui.MUT, "${mode(b)} · ${b.coins.joinToString(", ") { Bots.coin(it) }} · ${b.tf} · 1:${num(b.num("crv"))} · ${BotCmd.risk(b.o)}"))
+        if (r != null) {
+            l.addView(tv(14f, Ui.INK, if (r.st.n == 0) (if (r.err.isNotEmpty()) "⚠ ${r.err.values.first()}" else if (r.open.isNotEmpty()) "Noch kein Trade beendet" else "Noch kein Trade")
+                else "${r.st.n} Trades · ${n(r.st.wr, 0)} % Treffer · PF ${pf(r.st.pf)} · Rückgang ${n(r.book.dd, 1)} %").apply { setPadding(0, dp(4), 0, 0) })
+            if (r.st.n > 1) l.addView(LineView(context).apply { values = listOf(b.num("start")) + r.book.trades.map { it.bal }; color = col(r.book.bal - b.num("start")) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(56)))
+            for (o in r.open.take(3)) l.addView(tv(13f, Ui.ACC, "● Offen: ${Bots.coin(o.key)} ${Bots.side(o.long)} @ ${Ui.price(o.e)}"))
+            r.book.trades.lastOrNull()?.let { t -> l.addView(tv(13f, col(t.pnl), "Zuletzt: ${Bots.coin(t.key)} ${Bots.side(t.long)} · ${t.reason} · ${Demo.money(t.pnl, true)}")) }
+        }
+        addView(l, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL
+            for ((i, x) in listOf(icon("✎", "Bearbeiten") { form(b) }, icon("⚙", "Mehr") { more(b) }, icon("🗑", "Löschen") { remove(b) {} }).withIndex()) addView(x, LinearLayout.LayoutParams(dp(42), dp(40)).apply { if (i > 0) topMargin = dp(6) })
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(10) })
         setOnClickListener { show(b.id) }
+    }
+
+    private fun remove(b: Bots.Bot, then: () -> Unit) = ask("Bot „${b.name}“ löschen?", "Er verschwindet auf allen Geräten der Sync-Gruppe.", "Löschen") { Bots.delete(this, b.id); then(); draw() }
+
+    /** ⚙ am Bot: alles außer Einstellen und Löschen. */
+    private fun more(b: Bots.Bot) {
+        val l = ArrayList<Pair<String, () -> Unit>>()
+        l.add((if (b.on) "⏸  Ausschalten" else "▶  Einschalten") to { b.on = !b.on; Bots.save(this, b); draw(); if (b.on) Bots.refresh(this) })
+        l.add("⟳  Neu rechnen" to { Bots.run(this, b.id) })
+        if (b.fwd) l.add("↺  Vorwärtstest neu starten" to { again(b) })
+        l.add("⧉  Kopie anlegen" to { val c = b.copy(); c.o.put("id", "b" + System.currentTimeMillis()).put("braked", false); c.o.remove("fwdFrom"); c.name = b.name.take(32) + " Kopie"; Bots.save(this, c); draw(); Bots.refresh(this) })
+        l.add("📋  Für Claude kopieren" to { copyFor(b.id) })
+        AlertDialog.Builder(this, R.style.DayDialog).setTitle("🤖 ${b.name}").setItems(l.map { it.first }.toTypedArray()) { _, i -> l[i].second() }.show()
+    }
+    private fun again(b: Bots.Bot) = ask("Vorwärtstest neu starten?", "Er zählt ab jetzt wieder bei ${Demo.money(b.num("start"))}.", "Neu starten") { Bots.restart(this, b); draw() }
+
+    // ---------- Befehl von Claude ----------
+    private fun copyFor(id: String?) {
+        getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("DayOS Bots", Bots.forClaude(this, id)))
+        toast("📋 Kopiert. In Claude einfügen, Wunsch dazuschreiben und die Antwort hier unter „Befehl einfügen“ einsetzen.")
+    }
+
+    private fun command() {
+        Sheet.open(this, "⌨ Bot-Befehl", widthDp = 460, solid = true) { p, d ->
+            Sheet.note(p, "1. „Für Claude kopieren“ antippen, in Claude einfügen und dazuschreiben, was du willst.\n2. Den Befehl aus der Antwort kopieren und hier einfügen.\n3. Vorschau prüfen, übernehmen.")
+            val e = EditText(this).apply { hint = "DAYOS-BOTS\n{ … }"; textSize = 13f; typeface = Typeface.MONOSPACE; setTextColor(Ui.INK); setHintTextColor(Ui.MUT); gravity = Gravity.TOP; minLines = 5; maxLines = 9
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; background = Ui.bg(0x33000000, dpf(10f), Ui.LINE, 2); setPadding(dp(10), dp(10), dp(10), dp(10)) }
+            Sheet.button(p, "📋 Aus Zwischenablage einfügen") {
+                val t = getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)
+                if (t.isNullOrBlank()) toast("Zwischenablage ist leer") else e.setText(t)
+            }
+            p.addView(e, full())
+            val out = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; p.addView(out)
+            fun check() {
+                out.removeAllViews(); val t = e.text.toString(); if (t.isBlank()) return
+                val r = Bots.parse(this, t)
+                if (r.err != null) { out.addView(tv(14f, Ui.DN, "✗ ${r.err}\nEs wird nichts geändert.", true), full(10)); return }
+                Sheet.section(out, "Vorschau")
+                for (x in r.lines) out.addView(tv(14f, if (x.startsWith("🗑")) Ui.DN else Ui.INK, x).apply { setPadding(0, dp(4), 0, dp(4)) })
+                // beim Übernehmen neu prüfen: inzwischen kann ein Sync etwas geändert haben
+                Sheet.button(out, "✓ Übernehmen & rechnen", true) { val q = Bots.parse(this, t); if (q.lines != r.lines) { check(); toast("Die Bots haben sich inzwischen geändert – bitte Vorschau noch einmal prüfen.") } else { Bots.apply(this, q); d.dismiss(); draw(); toast("✓ ${q.lines.size} Änderung${if (q.lines.size == 1) "" else "en"} übernommen") } }
+            }
+            e.addTextChangedListener(object : android.text.TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}; override fun afterTextChanged(s: android.text.Editable?) = check() })
+        }
     }
 
     // ---------- Ergebnis ----------
     private fun show(id: String) {
         val b = Bots.load(this).firstOrNull { it.id == id } ?: return
-        Sheet.open(this, "🤖 " + b.name, widthDp = 460, solid = true) { p, d ->
+        val sw = resources.configuration.screenWidthDp
+        chart = BotChart(this); shown = 50; win = null; pick = null
+        Sheet.open(this, "🤖 " + b.name, widthDp = if (sw >= 900) 720 else if (sw >= 700) 620 else 460, solid = true) { p, d ->
             openId = id; openBox = p; detail(id, p)
-            d.setOnDismissListener { openId = null; openBox = null }
+            d.setOnDismissListener { openId = null; openBox = null; chart = null }
             dlg = d
         }
         if (Bots.res[id] == null) Bots.run(this, id)
     }
     private var dlg: Dialog? = null
+
+    // ---------- Trade-Chart ----------
+    private var chart: BotChart? = null
+    /** Gewählter Trade („Coin@Einstiegszeit“) bzw. nur Coin („Coin@0“); null = neuester. */
+    private var pick: String? = null
+    /** Geladener Ausschnitt: Coin|Zeiteinheit, von, bis, Kerzen. */
+    private class Win(val key: String, val from: Long, val to: Long, val k: List<Candle>?)
+    private var win: Win? = null; private var loading: String? = null
+    /** Fehlgeschlagenen Abruf vergessen, damit Antippen neu lädt. */
+    private fun retry() { if (win?.k.isNullOrEmpty()) win = null }
+    private fun tid(k: String, t: Long) = "$k@$t"
+
+    private fun chartPart(b: Bots.Bot, r: Bots.Res, p: LinearLayout) {
+        val v = chart ?: return; val ts = r.book.trades; val ids = ts.map { tid(it.key, it.t0) } + r.open.map { tid(it.key, it.t0) }
+        if (pick == null || pick !in ids && !pick!!.endsWith("@0")) pick = ids.lastOrNull() ?: b.coins.firstOrNull { it in r.per }?.let { tid(it, 0) } ?: return
+        val i = ids.indexOf(pick); val t = ts.getOrNull(i); val o = if (t == null && i >= 0) r.open.getOrNull(i - ts.size) else null
+        val key = pick!!.substringBeforeLast('@'); val step = Bots.TF.getValue(b.tf)
+        fun go(j: Int) { pick = ids[j]; retry(); draw() }
+        p.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            fun nav(s: String, j: Int) = addView(icon(s, if (s == "◀") "Trade davor" else "Trade danach") { if (j in ids.indices) go(j) }.apply { alpha = if (j in ids.indices) 1f else .3f }, LinearLayout.LayoutParams(dp(46), dp(40)))
+            nav("◀", if (i < 0) -1 else i - 1)
+            addView(tv(15f, if (t != null) col(t.pnl) else Ui.ACC, when { t != null -> "${Bots.coin(key)} ${Bots.side(t.long)} · ${String.format(Locale.GERMANY, "%+.1f R", t.r)}\nTrade ${i + 1} von ${ids.size}"; o != null -> "${Bots.coin(key)} ${Bots.side(o.long)} · offen\nTrade ${i + 1} von ${ids.size}"; else -> "${Bots.coin(key)} · wartet auf Einstieg" }, true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            nav("▶", if (i < 0) -1 else i + 1)
+        }, full(10))
+        p.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, dp(300)).apply { topMargin = dp(6) })
+        // Kerzen passend zum Trade; Ausschnitt nur neu laden, wenn der Trade außerhalb liegt
+        val t0 = t?.t0 ?: o?.t0 ?: (r.to - 200 * step); val t1 = t?.t ?: r.to; val wk = "$key|${b.tf}"
+        val marks = ts.filter { it.key == key }.map { it to BotChart.Mark(it.long, it.e, it.sl, it.tp, it.t0, it.t, it.exit, it.pnl >= 0) } + r.open.filter { it.key == key }.map { it to BotChart.Mark(it.long, it.e, it.sl, it.tp, it.t0, 0L, 0.0, true) }
+        val sel = marks.firstOrNull { it.first === t || it.first === o }?.second
+        val w = win?.takeIf { it.key == wk && it.from <= t0 - 30 * step && it.to >= t1 }
+        if (w != null) { if (w.k.isNullOrEmpty()) v.msg = "Kurse nicht erreichbar – Trade noch einmal antippen" else if (v.tag != "$pick|${ts.size}|${w.to}") { v.tag = "$pick|${ts.size}|${w.to}"; v.show(w.k, marks.map { it.second }, sel) } }
+        else {
+            val from = t0 - 250 * step; val to = minOf(maxOf(t1 + 120 * step, from + 900 * step), System.currentTimeMillis()); val job = "$wk|$from"
+            v.msg = "Lade Kerzen …"; v.tag = null
+            if (loading != job) { loading = job; Bots.candles(key, b.tf, from, to) { k -> if (loading == job) { loading = null; win = Win(wk, from, maxOf(to, t1), k); if (chart === v) draw() } } }
+        }
+        val dt = { x: Long -> df.format(Date(x)) }
+        fun facts(vararg l: Pair<String, String>) = l.toList().chunked(4).forEach { row -> p.addView(LinearLayout(this).apply { row.forEach { (a, c) -> addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(tv(11f, Ui.MUT, a)); addView(tv(13f, Ui.INK, c, true).apply { maxLines = 1 }) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) } }, full(6)) }
+        if (t != null) {
+            facts("Einstieg" to Ui.price(t.e), "Stop" to Ui.price(t.sl), "Ziel" to Ui.price(t.tp), "Ausstieg" to Ui.price(t.exit), "Risiko" to Demo.money(t.risk), "Ergebnis" to Demo.money(t.pnl, true), "Dauer" to dur(t.t - t.t0), "Konto danach" to Demo.money(t.bal))
+            Sheet.note(p, "${dt(t.t0)}: ${why(b, t.long, t.sc)}\n${dt(t.t)}: " + when (t.reason) { "Ziel" -> "Ziel erreicht."; "Breakeven" -> "Stop lag schon auf dem Einstieg, Kurs kam zurück → ohne großen Verlust raus."; else -> "Stop-Loss erreicht." })
+        } else if (o != null) {
+            facts("Einstieg" to Ui.price(o.e), "Stop" to Ui.price(if (o.beOn) o.e else o.sl), "Ziel" to Ui.price(o.tp), "Seit" to dt(o.t0))
+            Sheet.note(p, "${why(b, o.long, o.sc)}${if (o.beOn) " Stop liegt schon auf dem Einstieg." else ""}")
+        } else Sheet.note(p, "Noch kein Trade. Der Bot wartet auf: ${BotSig.label(b.sigs)}")
+    }
+    private fun why(b: Bots.Bot, long: Boolean, sc: Int) = if (sc == 0) "Signal ${BotSig.label(b.sigs)} → ${Bots.side(long)} zum Marktpreis der nächsten Kerze."
+        else "Kurs lief in die ${if (long) "Kauf" else "Verkauf"}szone (Bewertung $sc von 4)${(b.sigs - "zone").let { if (it.isEmpty()) "" else ", bestätigt durch " + BotSig.label(it) }} → ${Bots.side(long)} per Limit-Order."
+    private fun dur(ms: Long): String { val m = ms / 60_000; return if (m < 60) "$m min" else if (m < 2880) "${m / 60} h ${m % 60} min" else "${m / 1440} T ${m / 60 % 24} h" }
 
     private fun detail(id: String, p: LinearLayout) {
         val b = Bots.load(this).firstOrNull { it.id == id } ?: run { dlg?.dismiss(); return }
@@ -119,9 +237,7 @@ class BotsActivity : Activity() {
             l.forEachIndexed { i, (t, act) -> addView(tv(14f, Ui.INK, t, true).apply { gravity = Gravity.CENTER; background = Ui.bg(0x33000000, dpf(10f), Ui.LINE, 2); setPadding(dp(4), dp(11), dp(4), dp(11)); setOnClickListener { act() } },
                 LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { if (i > 0) leftMargin = dp(6) }) }
         }, full(6))
-        btns("✎ Einstellen" to { dlg?.dismiss(); form(b) }, "⟳ Rechnen" to { Bots.run(this, id) },
-            (if (b.on) "⏸ Aus" else "▶ An") to { b.on = !b.on; Bots.save(this, b); draw(); if (b.on) Bots.refresh(this) })
-        if (b.fwd) btns("↺ Vorwärtstest neu starten" to { ask("Vorwärtstest neu starten?", "Er zählt ab jetzt wieder bei ${Demo.money(b.num("start"))}.", "Neu starten") { Bots.restart(this, b); draw() } })
+        btns("✎ Bearbeiten" to { dlg?.dismiss(); form(b) }, "⚙ Mehr" to { more(b) }, "🗑 Löschen" to { remove(b) { dlg?.dismiss() } })
         if (r != null && r.book.stopT > 0) {
             p.addView(tv(14f, Ui.DN, "⛔ Notbremse ${if (b.fwd) "ausgelöst" else "hätte gestoppt"} am ${df.format(Date(r.book.stopT))} (Rückgang ${n(r.book.stopDd, 1)} %)", true), full(10))
             if (b.fwd) btns("Notbremse lösen (abschalten)" to { b.o.put("brake", 0).put("braked", false); Bots.save(this, b); Bots.run(this, id) })
@@ -138,17 +254,22 @@ class BotsActivity : Activity() {
         }, full(6))
         if (r.st.n in 1 until DemoEngine.GOAL) p.addView(tv(12f, Ui.MUT, "Unter ${DemoEngine.GOAL} Trades ist das nur eine Tendenz."), full(4))
         if (r.st.n > 0) p.addView(LineView(this).apply { values = listOf(b.num("start")) + r.book.trades.map { it.bal }; color = col(d) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(130)).apply { topMargin = dp(6) })
-        Sheet.section(p, "Nach Coin")
-        for ((k, v) in r.per) line(p, Bots.coin(k), "${v.first} Trades", String.format(Locale.GERMANY, "%+.1f R", v.second), col(v.second))
+        Sheet.section(p, "Chart & Trades"); chartPart(b, r, p)
+        fun to(x: String) { pick = x; retry(); draw(); chart?.let { c -> c.post { c.requestRectangleOnScreen(android.graphics.Rect(0, -dp(60), c.width, c.height)) } } }
+        Sheet.section(p, "Nach Coin · antippen = Chart")
+        for ((k, v) in r.per) line(p, Bots.coin(k), "${v.first} Trades", String.format(Locale.GERMANY, "%+.1f R", v.second), col(v.second)) { to(r.book.trades.lastOrNull { it.key == k }?.let { tid(k, it.t0) } ?: r.open.firstOrNull { it.key == k }?.let { tid(k, it.t0) } ?: tid(k, 0)) }
         for ((k, e) in r.err) line(p, Bots.coin(k), "⚠ $e", "", Ui.DN)
-        if (r.open.isNotEmpty()) { Sheet.section(p, "Offen"); for (o in r.open) line(p, "${Bots.coin(o.key)} ${Bots.side(o.long)}", "seit ${df.format(Date(o.t0))}", "@ ${Ui.price(o.e)}", Ui.INK) }
+        if (r.open.isNotEmpty()) { Sheet.section(p, "Offen"); for (o in r.open) line(p, "${Bots.coin(o.key)} ${Bots.side(o.long)}", "seit ${df.format(Date(o.t0))}", "@ ${Ui.price(o.e)}", Ui.INK) { to(tid(o.key, o.t0)) } }
         if (r.st.n > 0) {
-            Sheet.section(p, "Letzte Trades")
-            for (t in r.book.trades.takeLast(50).reversed()) line(p, "${Bots.coin(t.key)} ${Bots.side(t.long)}", "${df.format(Date(t.t))} · ${t.reason}", String.format(Locale.GERMANY, "%+.1f R · %s", t.r, Demo.money(t.pnl, true)), col(t.pnl))
+            Sheet.section(p, "Alle Trades · antippen = Chart")
+            for (t in r.book.trades.takeLast(shown).reversed()) line(p, "${Bots.coin(t.key)} ${Bots.side(t.long)}", "${df.format(Date(t.t))} · ${t.reason}", String.format(Locale.GERMANY, "%+.1f R · %s", t.r, Demo.money(t.pnl, true)), col(t.pnl)) { to(tid(t.key, t.t0)) }
+            if (r.st.n > shown) btns("Ältere Trades zeigen (${r.st.n - shown})" to { shown += 100; draw() })
         }
     }
 
-    private fun line(p: LinearLayout, a: String, m: String, e: String, c: Int) = p.addView(LinearLayout(this).apply {
+    private var shown = 50
+    private fun line(p: LinearLayout, a: String, m: String, e: String, c: Int, tap: (() -> Unit)? = null) = p.addView(LinearLayout(this).apply {
+        if (tap != null) setOnClickListener { tap() }
         gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5))
         addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(tv(14f, Ui.INK, a, true)); addView(tv(12f, Ui.MUT, m)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         addView(tv(14f, c, e, true))
@@ -181,10 +302,32 @@ class BotsActivity : Activity() {
             fun <T> pick(t: String, vals: List<T>, lbl: (T) -> String, cur: T, set: (T) -> Unit) {
                 p.addView(tv(14f, Ui.MUT, t), full(6)); Sheet.chips(p, vals.map(lbl), vals.indexOf(cur)) { set(vals[it]) }
             }
-            Sheet.section(p, "Strategie (Trade-Plan)")
+            Sheet.section(p, "Signale · alle gewählten müssen passen")
+            val sigs = LinkedHashSet(b.sigs); val sg = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; p.addView(sg)
+            fun signals(info: String?) {
+                sg.removeAllViews()
+                for ((t, l) in listOf("Einstieg" to BotSig.ALL.filter { it.kind == 0 }, "Filter" to BotSig.ALL.filter { it.kind > 0 })) {
+                    sg.addView(tv(14f, Ui.MUT, t), full(6))
+                    for (row in l.chunked(3)) sg.addView(LinearLayout(this).apply {
+                        for (i in 0 until 3) { val s = row.getOrNull(i); val cur = s?.let { x -> sigs.firstOrNull { it.substringBefore(':') == x.id } }
+                            addView(if (s == null) View(context) else tv(13f, if (cur != null) Ui.BG else Ui.INK, BotSig.name(cur ?: s.id), cur != null).apply {
+                                gravity = Gravity.CENTER; background = Ui.bg(if (cur != null) Ui.ACC else 0x33000000, dpf(10f), if (cur != null) Ui.ACC else Ui.LINE, 2); setPadding(dp(3), dp(9), dp(3), dp(9))
+                                setOnClickListener { if (cur != null) sigs.remove(cur) else sigs.add(s.id); signals("${s.name}: ${s.info}") }
+                            }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { marginEnd = dp(5); bottomMargin = dp(5) }) }
+                    })
+                }
+                Sheet.note(sg, info ?: "Antippen = an/aus mit Erklärung. Eigene Werte (z. B. RSI 7/25) gehen per Befehl.")
+            }
+            signals(null)
+            pick("Signale dürfen auseinander liegen (Kerzen)", (listOf(1, 2, 3, 5, 8) + b.num("win").toInt()).distinct().sorted(), { "$it" }, b.num("win").toInt()) { b.o.put("win", it) }
+            pick("Richtung", listOf("both", "long", "short"), { mapOf("both" to "Beide", "long" to "Nur Long", "short" to "Nur Short").getValue(it) }, b.side) { b.o.put("side", it) }
+            pick("Stop (bei Zone: hinter der Zone)", listOf("auto", "atr", "swing"), { mapOf("auto" to "Auto", "atr" to "ATR", "swing" to "Tief / Hoch").getValue(it) }, b.stop) { b.o.put("stop", it) }
+            pick("ATR-Faktor (nur Stop über ATR)", (listOf(1.0, 1.5, 2.0, 3.0) + b.num("slX")).distinct().sorted(), { "× ${num(it)}" }, b.num("slX")) { b.o.put("slX", it) }
+
+            Sheet.section(p, "Ziel & Verwaltung")
             pick("Zeiteinheit", Bots.TF.keys.toList(), { it }, b.tf) { b.tf = it }
-            pick("Ziel (Risiko × …)", listOf(2, 3, 4, 5), { "1:$it" }, b.num("crv").toInt()) { b.o.put("crv", it) }
-            pick("Mindest-Bewertung der Zone", listOf(1, 2, 3, 4), { "$it ★" }, b.num("minSc").toInt()) { b.o.put("minSc", it) }
+            pick("Ziel (Risiko × …)", (listOf(2.0, 3.0, 4.0, 5.0) + b.num("crv")).distinct().sorted(), { "1:${num(it)}" }, b.num("crv")) { b.o.put("crv", it) }
+            pick("Mindest-Bewertung (nur bei Signal „Zone“)", listOf(1, 2, 3, 4), { "$it ★" }, b.num("minSc").toInt()) { b.o.put("minSc", it) }
             Sheet.toggle(p, "Breakeven", "Stop auf Einstieg ab ⅓ des Ziels", b.flag("be")) { b.o.put("be", it) }
             Sheet.toggle(p, "Teilgewinn", "50 % raus bei ⅔ des Ziels", b.flag("tp1")) { b.o.put("tp1", it) }
 
@@ -208,8 +351,8 @@ class BotsActivity : Activity() {
             fun spans() {
                 span.removeAllViews()
                 val k = if (b.fwd) "fwdDays" else "backDays"
-                val v = if (b.fwd) listOf(7, 14, 35, 70, 180) else listOf(30, 90, 180, 365, 730)
-                Sheet.chips(span, v.map { if (b.fwd && it % 7 == 0) "${it / 7} Wo" else if (it >= 365) "${it / 365} J" else "$it T" }, v.indexOf(b.num(k).toInt())) { b.o.put(k, v[it]) }
+                val v = ((if (b.fwd) listOf(7, 14, 35, 70, 180) else listOf(30, 90, 180, 365, 730)) + b.num(k).toInt()).distinct().sorted()
+                Sheet.chips(span, v.map { if (b.fwd && it % 7 == 0) "${it / 7} Wo" else if (it % 365 == 0) "${it / 365} J" else "$it T" }, v.indexOf(b.num(k).toInt())) { b.o.put(k, v[it]) }
                 Sheet.note(span, if (b.fwd) "Läuft ab jetzt mit. War das Gerät aus, wird die Zeit nachgerechnet." else "Rechnet die Vergangenheit durch. Lange Zeiträume auf 5m laden viele Daten – am besten im WLAN.")
             }
             Sheet.chips(p, listOf("📜 Backtest", "⏩ Vorwärtstest"), if (b.fwd) 1 else 0) { b.fwd = it == 1; spans() }
@@ -225,12 +368,13 @@ class BotsActivity : Activity() {
                     }
                     b.o.put(k, v)
                 }
+                BotSig.check(sigs.toList())?.let { toast(it); return@button }; b.sigs = sigs.toList()
                 if (sel.isEmpty()) { toast("Mindestens einen Coin wählen"); return@button }
                 b.name = name.text.toString().trim().ifEmpty { "Bot" }; b.coins = sel.toList(); b.o.put("braked", false)
                 Bots.save(this, b); d.dismiss(); Bots.run(this, b.id); draw()
             }
             if (edit != null) Sheet.button(p, "🗑 Bot löschen") {
-                ask("Bot „${b.name}“ löschen?", "Er verschwindet auf allen Geräten der Sync-Gruppe.", "Löschen") { Bots.delete(this, b.id); d.dismiss(); draw() }
+                remove(b) { d.dismiss() }
             }
         }
     }

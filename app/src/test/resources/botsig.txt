@@ -1,0 +1,39 @@
+zone|3|both|auto|1.5|2|false|192|-21.650068913094067|113|0
+sk|3|both|auto|1.5|2|false|2|0.2930917040743446|1|0
+macd|3|both|auto|1.5|2|false|232|1.627587412102355|110|0
+rsi|3|both|auto|1.5|2|false|108|-8.421552022206038|62|0
+div|3|both|auto|1.5|2|false|50|1.233492652947566|22|0
+stoch|3|both|auto|1.5|2|false|322|-33.14079782455149|166|0
+ema|3|both|auto|1.5|2|false|73|-0.15855002691024245|37|0
+st|3|both|auto|1.5|2|false|115|11.628452457095515|57|0
+bb|3|both|auto|1.5|2|false|205|-5.852857826590437|115|0
+bbout|3|both|auto|1.5|2|false|178|7.357719636502857|82|0
+break|3|both|auto|1.5|2|false|233|-4.852382625788977|112|0
+vwap|3|both|auto|1.5|2|false|173|-6.521106569596581|86|0
+engulf|3|both|auto|1.5|2|false|357|5.6473204353891715|171|0
+trend|3|both|auto|1.5|2|false|99|-13.999569258402623|50|0
+emaup|3|both|auto|1.5|2|false|73|-0.15855002691024245|37|0
+macdup|3|both|auto|1.5|2|false|232|1.627587412102355|110|0
+rsiup|3|both|auto|1.5|2|false|198|-0.3935204501752043|96|0
+stup|3|both|auto|1.5|2|false|115|11.628452457095515|57|0
+vwapup|3|both|auto|1.5|2|false|173|-6.521106569596581|86|0
+cvd|3|both|auto|1.5|2|false|193|6.552240747982629|96|0
+obv|3|both|auto|1.5|2|false|233|-5.871422865314409|114|0
+sk:10,0|3|both|auto|1.5|2|false|23|-7.452190748364735|11|1763596800000
+sk:5,0|3|both|auto|1.5|2|false|46|-7.554846012996086|23|1763595000000
+sk:10,0 macdup|3|both|auto|1.5|2|false|0|0|0|0
+sk:10,0 macd|8|both|auto|1.5|2|false|3|-1.059208816351344|1|0
+sk:10,0 rsiup|6|both|auto|1.5|2|false|9|-1.2787456463788818|3|0
+sk:10,0 rsi:14,40|12|both|auto|1.5|2|false|21|-6.9169618774287684|9|1763596800000
+sk macd|8|both|auto|1.5|2|false|0|0|0|0
+sk rsi:14,40|12|both|auto|1.5|2|false|2|-3.998531586091438|2|0
+sk macdup|3|both|auto|1.5|2|false|0|0|0|0
+sk vol:1.2|3|both|auto|1.5|2|false|1|1.9596992758529033|0|0
+sk adx:20|3|both|atr|2|2|false|1|-0.06108376370128817|1|0
+zone rsiup|3|both|auto|1.5|2|false|44|2.9444831107532767|20|0
+zone vol:1|3|long|auto|1.5|2|false|80|-6.36589594969925|80|0
+macd vol:1.5|1|both|swing|1.5|2|false|32|-4.1178466517503605|11|0
+ema:9,21 trend adx:15|3|short|swing|1.5|3|true|17|3.8412621188990776|0|1763591400000
+rsi:7,25 cvd bb|6|both|auto|1.5|2|false|45|-13.548395423607316|19|0
+break:55 obv stup:7,2.5|3|both|auto|1.5|2|false|141|6.121370062759849|64|0
+macdup rsiup vwapup|1|both|atr|1|2|false|308|-26.300076495474464|156|0

@@ -647,7 +647,7 @@ class TradingActivity : Activity() {
                 prefs.edit().putFloat("skTgt", tg[i]).apply(); applySk()
             }
             Sheet.toggle(skBox, "Nur geprüfte Sequenzen", "impulsiv + CVD in Trade-Richtung", prefs.getBoolean("skGood", true)) { prefs.edit().putBoolean("skGood", it).apply(); applySk() }
-            t("brk", "🚀 4h Ausbruch", "Einstieg, Stop, Teilgewinn und Ausstieg wie der Bot · geprüft für BTC + ETH auf 4h") { applySig() }
+            t("brk", "🚀 4h Ausbruch", "Einstieg, Stop, Teilgewinn und Ausstieg · nur Long, Regeln je Coin · auf 4h 2018–2026 geprüft: BTC 81 %, ETH 76 % Treffer, keine Garantie") { applySig() }
             t("btc15", "🎯 BTC 15m Signale", "nur BTC auf 15m · Long + Short · 2018–2026 geprüft: 81 % Treffer, keine Garantie") { applySig() }
             t("eth15", "🎯 ETH 15m Signale", "nur ETH auf 15m · nur Long · 2018–2026 geprüft: 80 % Treffer, keine Garantie") { applySig() }
             val planBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1110,7 +1110,7 @@ class TradingActivity : Activity() {
         val on = Breakout.DEFS.filter { prefs.getBoolean(it.id, false) }; val ok = on.filter { it.coin.isEmpty() || it.coin == sel && it.tf == tf && ex != "CME" && ex != "TradFi" }
         chart.sigNote = (on - ok.toSet()).joinToString(" · ") { "${it.name}: nur für ${it.coin} auf ${it.tf}" }
         val key = "$ex:$sel"; if (sigKey != key || tf != "15m") { sigKey = ""; chart.sigPre = emptyList() }
-        chart.sigs = ok; val c0 = chart.candles.firstOrNull()?.t ?: return
+        chart.sigs = ok.map { Breakout.def(it, sel) }; val c0 = chart.candles.firstOrNull()?.t ?: return
         if (ok.none { it.coin.isNotEmpty() } || sigKey == key || loadedKey != ex + sel + tf) return
         sigKey = key
         Bots.candles((if (ex == "Binance Futures") "Binance Futures:" else "Binance:") + sel, "15m", c0 - 90 * 86_400_000L, c0) { l ->

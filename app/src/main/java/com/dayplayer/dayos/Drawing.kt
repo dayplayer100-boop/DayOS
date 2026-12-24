@@ -33,10 +33,12 @@ class Drawing(val type: String, val pts: MutableList<Pair<Long, Double>>, var co
     }
 
     companion object {
-        val FIB_ALL = doubleArrayOf(-0.272, 0.0, 0.236, 0.382, 0.5, 0.618, 0.65, 0.705, 0.786, 0.886, 1.0, 1.272, 1.618, 2.0, 2.618)
-        val FIB_DEF = doubleArrayOf(0.0, 0.236, 0.382, 0.5, 0.618, 0.65, 0.786, 1.0)
-        val EXT_ALL = doubleArrayOf(0.0, 0.382, 0.5, 0.618, 0.786, 1.0, 1.272, 1.414, 1.618, 2.0, 2.618, 3.618)
-        val EXT_DEF = doubleArrayOf(0.0, 0.618, 1.0, 1.272, 1.618, 2.0, 2.618)
+        /** SK-System: 0 = A, 1 = Punkt 0 (Stop), dazwischen die vier Einstiege der GKL-Zone; Extension ab B: Zielzone für C. Gleich in web/index.html. */
+        val GKL = doubleArrayOf(0.5, 0.559, 0.618, 0.667)
+        val FIB_DEF = doubleArrayOf(0.0, *GKL, 1.0)
+        val FIB_ALL = doubleArrayOf(0.0, *GKL, 0.786, 1.0)
+        val EXT_DEF = doubleArrayOf(1.618, 1.809, 2.0)
+        val EXT_ALL = EXT_DEF
 
         /** Standardfarben je Werkzeug. */
         fun defColor(type: String): Int = when (type) {

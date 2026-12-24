@@ -1138,7 +1138,7 @@ class ChartView(ctx: Context) : View(ctx) {
         val fibHit = drawings.any { dr ->
             dr.type == "fib" && dr.pts.size >= 2 && run {
                 val p1 = dr.pts[0].second; val p2 = dr.pts[1].second
-                listOf(0.5, 0.618, 0.65).any { r -> (p2 + (p1 - p2) * r) in a..b }
+                Drawing.GKL.any { r -> (p2 + (p1 - p2) * r) in a..b }
             }
         }
         if (fibHit) s++
@@ -1786,8 +1786,8 @@ class ChartView(ctx: Context) : View(ctx) {
     private fun specialSettings(d: Drawing) {
         when (d.type) {
             "fib", "ext" -> {
-                val all = if (d.type == "fib") Drawing.FIB_ALL else Drawing.EXT_ALL
                 val cur = d.levelList(if (d.type == "fib") Drawing.FIB_DEF else Drawing.EXT_DEF)
+                val all = ((if (d.type == "fib") Drawing.FIB_ALL else Drawing.EXT_ALL) + cur).distinct().sorted()
                 val checked = BooleanArray(all.size) { i -> cur.any { abs(it - all[i]) < 1e-6 } }
                 AlertDialog.Builder(context, R.style.DayDialog)
                     .setTitle(if (d.type == "fib") "Fibonacci-Stufen" else "Extension-Stufen")
@@ -2601,8 +2601,8 @@ class ChartView(ctx: Context) : View(ctx) {
     }
 
     private val FIBC = mapOf(0.0 to 0xFF7F8C9B.toInt(), 0.236 to 0xFFEA3943.toInt(), 0.382 to 0xFFF7931A.toInt(), 0.5 to 0xFF16C784.toInt(),
-        0.618 to 0xFF00BCD4.toInt(), 0.65 to 0xFF00BCD4.toInt(), 0.705 to 0xFF26A69A.toInt(), 0.786 to 0xFF5C8DFF.toInt(), 1.0 to 0xFF7F8C9B.toInt(),
-        1.272 to 0xFFF7931A.toInt(), 1.618 to 0xFFB388FF.toInt(), 2.0 to 0xFFEA3943.toInt(), 2.618 to 0xFFFF5C8A.toInt())
+        0.559 to 0xFF26A69A.toInt(), 0.618 to 0xFF00BCD4.toInt(), 0.65 to 0xFF00BCD4.toInt(), 0.667 to 0xFFFACC15.toInt(), 0.705 to 0xFF26A69A.toInt(), 0.786 to 0xFF5C8DFF.toInt(), 1.0 to 0xFF7F8C9B.toInt(),
+        1.272 to 0xFFF7931A.toInt(), 1.618 to 0xFFB388FF.toInt(), 1.809 to 0xFFFF6B9A.toInt(), 2.0 to 0xFFEA3943.toInt(), 2.618 to 0xFFFF5C8A.toInt())
 
     private val textDrP = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
     private val dashFx by lazy { DashPathEffect(floatArrayOf(dp(6f), dp(4f)), 0f) }
@@ -2693,7 +2693,7 @@ class ChartView(ctx: Context) : View(ctx) {
                 val x0 = xOfT(if (d.type == "fib") min(d.pts[0].first, d.pts.last().first) else d.pts.last().first)
                 val lv = levelPrices(d)
                 if (d.type == "fib") {
-                    val gp = lv.filter { abs(it.first - 0.618) < 1e-6 || abs(it.first - 0.65) < 1e-6 }
+                    val gp = lv.filter { abs(it.first - 0.5) < 1e-6 || abs(it.first - 0.667) < 1e-6 }
                     if (gp.size == 2) {
                         fillP.color = 0x3300BCD4
                         cv.drawRect(max(0f, x0), min(yOf(gp[0].second), yOf(gp[1].second)), plotW, max(yOf(gp[0].second), yOf(gp[1].second)), fillP)

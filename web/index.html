@@ -489,7 +489,7 @@ function zonesCalc(K){const n=K.length,at=[];for(let i=0;i<n;i++){const k=K[i],t
  return{obs:bu.slice(-3).concat(be.slice(-3)),vw,sd,st,liqs:ls}}
 function score(lo,hi,hvn){const Z=H.z;let s=1;const pd=(hi-lo)*.25,a=lo-pd,b=hi+pd,In=v=>v>=a&&v<=b,n=K.length;if(hvn.some(In))s++;
  if(Z.vw.length==n){const m=Z.vw[n-1],d=Z.sd[n-1];if([m,m+d,m-d,m+2*d,m-2*d].some(In))s++}
- if(dr().some(d=>d.type=="fib"&&d.pts.length>=2&&[.5,.618,.65].some(r=>In(d.pts[1][1]+(d.pts[0][1]-d.pts[1][1])*r))))s++;if(Z.liqs.some(l=>In(l.price)))s++;return s}
+ if(dr().some(d=>d.type=="fib"&&d.pts.length>=2&&GKL.some(r=>In(d.pts[1][1]+(d.pts[0][1]-d.pts[1][1])*r))))s++;if(Z.liqs.some(l=>In(l.price)))s++;return s}
 const stars=s=>s>=4?"★★★":s==3?"★★☆":"★☆☆";
 /** LuxAlgo-Stil: Order Blocks (Volumen-Pivot) + k-means-Volumencluster. */
 function luxCalc(K,L=5){const n=K.length;if(n<L*3)return null;let bu=[],be=[],os=0;
@@ -1407,8 +1407,9 @@ const OVT=prim("top",(x,W,Hh)=>{const g=G(W,Hh);if(!g)return;const I=IV();if(I.l
 
 // ---------- Zeichenwerkzeuge (wie am Handy: Anker ziehen, verschieben, Farbe, Stil, Beschriftung, Kopie, Rückgängig) ----------
 const DCOL={line:"#5C8DFF",hline:"#FFD54F",rect:"#B388FF",alarm:"#F7931A",brush:"#FF6B9A",text:"#E8EEF4",emoji:"#E8EEF4",arrow:"#00BCD4",ray:"#00BCD4",vline:"#9AA8B6",circle:"#FFD54F",measure:"#5C8DFF"},dcol=t=>DCOL[t]||"#7F8C9B";
-const FIB_ALL=[-.272,0,.236,.382,.5,.618,.65,.705,.786,.886,1,1.272,1.618,2,2.618],FIB_DEF=[0,.236,.382,.5,.618,.65,.786,1],EXT_ALL=[0,.382,.5,.618,.786,1,1.272,1.414,1.618,2,2.618,3.618],EXT_DEF=[0,.618,1,1.272,1.618,2,2.618];
-const FIBC={0:"#7F8C9B",.236:"#EA3943",.382:"#F7931A",.5:"#16C784",.618:"#00BCD4",.65:"#00BCD4",.705:"#26A69A",.786:"#5C8DFF",1:"#7F8C9B",1.272:"#F7931A",1.618:"#B388FF",2:"#EA3943",2.618:"#FF5C8A"};
+/** SK-System: 0 = A, 1 = Punkt 0 (Stop), dazwischen die vier Einstiege der GKL-Zone; Extension ab B: Zielzone für C. Gleich in Drawing.kt. */
+const GKL=[.5,.559,.618,.667],FIB_DEF=[0,...GKL,1],FIB_ALL=[0,...GKL,.786,1],EXT_DEF=[1.618,1.809,2],EXT_ALL=EXT_DEF;
+const FIBC={0:"#7F8C9B",.236:"#EA3943",.382:"#F7931A",.5:"#16C784",.559:"#26A69A",.618:"#00BCD4",.65:"#00BCD4",.667:"#FACC15",.705:"#26A69A",.786:"#5C8DFF",1:"#7F8C9B",1.272:"#F7931A",1.618:"#B388FF",1.809:"#FF6B9A",2:"#EA3943",2.618:"#FF5C8A"};
 const COLS=["#5C8DFF","#16C784","#EA3943","#F7931A","#FFD54F","#B388FF","#00BCD4","#E8EEF4"],COLN=["Blau","Grün","Rot","Orange","Gelb","Lila","Türkis","Weiß"];
 const EMO="😀 😎 🚀 🔥 💰 💎 🎯 ⚠️ ✅ ❌ 📈 📉 🐂 🐻 ⭐ ❗ ❓ 🤔 😱 💪 🛑 👀 🏁 ⏳".split(" ");
 const TOOLS=[["","✛","Zeiger"],["line","╱","Trendlinie"],["hline","―","Horizontale"],["rect","▭","Box"],["channel","⫽","Kanal"],["fib","Fib","Fibonacci"],["ext","Ext","Fib-Extension"],["abc","0ABC","0-A-B-C"],["long","L▲","Long-Position"],["short","S▼","Short-Position"],["alarm","⏰","Alarm"],
@@ -1485,7 +1486,7 @@ function drawD(x,g,d){const p=d.pts;if(!p.length)return;const c=d.color||dcol(d.
  case"line":if(p.length>=2)L(...extSeg(Xt(p[0][0]),Y(p[0][1]),Xt(p[1][0]),Y(p[1][1]),dExt(d),W));break;
  case"hline":case"alarm":{const m=dExt(d),xp=Xt(p[0][0]),x0=m=="r"||m==""?xp:0,x1=m=="l"?xp:W;level(x,W,x0,p[0][1],d.type=="alarm"&&d.off?"#7F8C9B":c,d.type=="hline"?"":d.off?"⏰ Alarm (aus)":d.fired?"⏰ Alarm ✓":"⏰ Alarm",x1);break}
  case"rect":if(p.length>=2){const m=dExt(d),a=Xt(p[0][0]),b=Xt(p[1][0]),e=Y(p[0][1]),f=Y(p[1][1]),l=m=="l"||m=="b"?0:Math.min(a,b),r=m=="r"||m=="b"?W:Math.max(a,b);x.fillStyle=rgba(c,.15);x.fillRect(l,Math.min(e,f),r-l,Math.abs(f-e));x.strokeRect(l,Math.min(e,f),r-l,Math.abs(f-e))}break;
- case"fib":case"ext":{const m=dExt(d),xa=Xt(d.type=="fib"?Math.min(p[0][0],p[p.length-1][0]):p[p.length-1][0]),xb=Math.max(...p.map(q=>Xt(q[0]))),x0=m=="l"||m=="b"?0:xa,x1=m=="r"||m=="b"?W:Math.max(xb,xa+40),lv=lvP(d);if(d.type=="fib"){const gp=lv.filter(([r])=>Math.abs(r-.618)<1e-6||Math.abs(r-.65)<1e-6);
+ case"fib":case"ext":{const m=dExt(d),xa=Xt(d.type=="fib"?Math.min(p[0][0],p[p.length-1][0]):p[p.length-1][0]),xb=Math.max(...p.map(q=>Xt(q[0]))),x0=m=="l"||m=="b"?0:xa,x1=m=="r"||m=="b"?W:Math.max(xb,xa+40),lv=lvP(d);if(d.type=="fib"){const gp=lv.filter(([r])=>Math.abs(r-.5)<1e-6||Math.abs(r-.667)<1e-6);
    if(gp.length==2){const a=Y(gp[0][1]),b=Y(gp[1][1]);x.fillStyle="rgba(0,188,212,.2)";x.fillRect(Math.max(0,x0),Math.min(a,b),Math.min(W,x1)-Math.max(0,x0),Math.abs(b-a))}}
   const own=d.color&&d.color!=dcol(d.type);for(const[r,v]of lv)level(x,W,x0,v,own?c:FIBC[r]||c,fl(r),x1);x.setLineDash([4,4]);x.strokeStyle="#7F8C9B";x.lineWidth=1;x.beginPath();p.forEach((q,i)=>i?x.lineTo(Xt(q[0]),Y(q[1])):x.moveTo(Xt(q[0]),Y(q[1])));x.stroke();x.setLineDash([]);break}
  case"channel":if(p.length>=3){const a=anchors(d),o=chOff(d);x.beginPath();x.moveTo(a[0][0],a[0][1]);x.lineTo(a[1][0],a[1][1]);x.lineTo(a[1][0],a[1][1]+o);x.lineTo(a[0][0],a[0][1]+o);x.closePath();x.fillStyle=rgba(c,.12);x.fill();
@@ -1518,7 +1519,7 @@ function menu(X_,Y_,items){const m=$("ctx");m.innerHTML=items.map((it,i)=>it[1]?
 function emojiPick(X_,Y_,cb){menu(X_,Y_,[]);const m=$("ctx");m.innerHTML=`<div style="display:grid;grid-template-columns:repeat(6,1fr)">${EMO.map(e=>`<span data-e="${e}" style="font-size:24px;cursor:pointer;padding:4px;text-align:center">${e}</span>`).join("")}</div>`;
  m.onclick=ev=>{const e=ev.target.dataset.e;if(e){m.style.display="none";cb(e)}}}
 function ask(t,v,cb){$("askT").textContent=t;$("askI").value=v||"";$("ask").style.display="flex";$("askI").focus();$("askI").select();$("askOk").onclick=()=>{$("ask").style.display="none";cb($("askI").value)};$("askNo").onclick=()=>$("ask").style.display="none"}
-function lvMenu(d,X_,Y_){const all=d.type=="fib"?FIB_ALL:EXT_ALL,cur=lvls(d);menu(X_,Y_,all.map(r=>{const on=cur.some(v=>Math.abs(v-r)<1e-6);return[(on?"☑ ":"☐ ")+fl(r),()=>{snap();const nx=on?cur.filter(v=>Math.abs(v-r)>=1e-6):cur.concat(r).sort((a,b)=>a-b);d.levels=nx.join(",")||String(r);save();rq();lvMenu(d,X_,Y_)}]}))}
+function lvMenu(d,X_,Y_){const cur=lvls(d),all=[...new Set((d.type=="fib"?FIB_ALL:EXT_ALL).concat(cur))].sort((a,b)=>a-b);menu(X_,Y_,all.map(r=>{const on=cur.some(v=>Math.abs(v-r)<1e-6);return[(on?"☑ ":"☐ ")+fl(r),()=>{snap();const nx=on?cur.filter(v=>Math.abs(v-r)>=1e-6):cur.concat(r).sort((a,b)=>a-b);d.levels=nx.join(",")||String(r);save();rq();lvMenu(d,X_,Y_)}]}))}
 $("dtb").onclick=e=>{const a=e.target.dataset.a,d=sel;if(!a||!d)return;const r=e.target.getBoundingClientRect(),mx=r.left,my=r.bottom+4,ok=()=>{save();rq()};
  if(a=="ext"){if(!EXTT.includes(d.type)){toast("Für diese Zeichnung nicht möglich");return}menu(mx,my,[["Verlängern"],...Object.entries(EXTN).map(([k,n])=>[(dExt(d)==k?"✓ ":"")+n,()=>{snap();d.ext=k;ok()}]),["Als Standard für neue Zeichnungen: "+EXTN[S.drExt??""],()=>{S.drExt=dExt(d);save();toast("✓ Neue Linien/Boxen/Fibs: "+EXTN[S.drExt])}]]);return}
  if(a=="del"){if(d.lock)toast("🔒 Fixiert – zuerst lösen");else delD(d)}else if(a=="lock")lockT(d);else if(a=="x"){sel=null;dtbUi();rq()}

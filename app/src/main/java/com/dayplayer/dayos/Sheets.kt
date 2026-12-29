@@ -53,13 +53,15 @@ object Sheet {
         build(content, d)
         val key = "sheetG:" + title.take(40)
         val prefs = a.getSharedPreferences("sheets", 0)
+        // Handy hochkant: Fenster unten über 62 % der Höhe, damit der Chart darüber sichtbar und zum Schließen antippbar bleibt
+        val cf = a.resources.configuration; val low = side && cf.screenWidthDp < 600 && cf.screenHeightDp > cf.screenWidthDp
         d.window?.let { w ->
             w.setBackgroundDrawable(ColorDrawable(0))
-            w.setLayout(a.dp(minOf(widthDp, a.resources.configuration.screenWidthDp - 12)), if (side) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT)
-            w.setGravity(if (side) Gravity.END else Gravity.CENTER)
+            w.setLayout(a.dp(minOf(widthDp, a.resources.configuration.screenWidthDp - 12)), if (low) a.dp(cf.screenHeightDp * 62 / 100) else if (side) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT)
+            w.setGravity(if (low) Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL else if (side) Gravity.END else Gravity.CENTER)
             w.setDimAmount(0.08f)
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            w.attributes = w.attributes.apply { if (side) { x = a.dp(6); y = 0 } }
+            w.attributes = w.attributes.apply { if (low) { x = 0; y = a.dp(6) } else if (side) { x = a.dp(6); y = 0 } }
             if (side) w.setWindowAnimations(android.R.style.Animation_InputMethod)
             // gemerkte Lage/Größe (je Fenster-Titel) wiederherstellen
             prefs.getString(key, null)?.split(",")?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 4 }?.let { g -> float(a, w, sc, g[0], g[1], g[2], g[3]) }

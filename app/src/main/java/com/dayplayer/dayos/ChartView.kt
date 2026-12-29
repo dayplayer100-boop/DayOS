@@ -83,77 +83,160 @@ class ChartView(ctx: Context) : View(ctx) {
         set(v) { field = v; invalidate() }
     private var lux: Lux.Result? = null
 
-    // Live: Orderbuch-Heatmap (seit Öffnen) und echte Liquidationen
-    var showBook = false
-        set(v) { field = v; invalidate() }
+    // Live: echte Liquidationen
     var showLiqLive = false
         set(v) { field = v; invalidate() }
-    private val books = HashMap<Long, Live.Book>()   // Kerzen-Startzeit → letzte Momentaufnahme
-    private var lastBook: Live.Book? = null
-    private var bookRef = 1f
     var liqEvents: List<Live.LiqEvent> = emptyList()
         set(v) { field = v; invalidate() }
 
-    fun addBook(b: Live.Book) {
-        if (candles.size < 2) return
-        val iv = interval()
-        val key = candles[0].t + ((b.t - candles[0].t) / iv) * iv
-        books[key] = b
-        lastBook = b
-        if (books.size > 600) books.keys.minOrNull()?.let { books.remove(it) }
-        val all = ArrayList<Float>()
-        for (bk in books.values) { for (v in bk.bids) if (v > 0) all.add(v); for (v in bk.asks) if (v > 0) all.add(v) }
-        all.sort()
-        bookRef = if (all.isEmpty()) 1f else all[min(all.size - 1, (all.size * 0.97).toInt())]
-        invalidate()
-    }
+    fun clearLive() { liqEvents = emptyList() }
 
-    fun clearLive() { books.clear(); lastBook = null; liqEvents = emptyList() }
+    // ---------- Anker, Liquidation Levels, Wellenanker (Rechnung in Levels.kt) ----------
+    var showAnker = false
+        set(v) { field = v; recalc(false); invalidate() }
+    var akOpt = Levels.AkOpt()
+        set(v) { field = v; recalc(false); invalidate() }
+    /** Stunden-, Tages- und Wochenkerzen für die Anker (lädt TradingActivity). */
+    var lvl = Levels.Src()
+        set(v) { field = v; if (showAnker) recalc(false); invalidate() }
+    private var ak: Levels.Anker? = null
+    var showLiqLv = false
+        set(v) { if (field == v) return; field = v; requestHeavy(); invalidate() }
+    var llOn: Set<String> = setOf("h", "m", "l")
+        set(v) { field = v; requestHeavy() }
+    var llOld = true
+        set(v) { field = v; invalidate() }
+    private var llRes: Levels.LiqRes? = null
+    var showWave = false
+        set(v) { field = v; recalc(false); invalidate() }
+    /** Teile der Welle: area, dots, div, strip. */
+    var wvOn: Set<String> = setOf("area", "dots", "div", "strip")
+        set(v) { field = v; invalidate() }
+    private var wave: Levels.Wave? = null
+    var mtf: Map<String, Int?> = emptyMap()
+        set(v) { field = v; invalidate() }
+    private var volOpOn = true
+    private var volOp: FloatArray? = null
+    private val small get() = resources.configuration.smallestScreenWidthDp < 600
+    private fun al(c: Int, a: Float) = ((a * 255).toInt().coerceIn(0, 255) shl 24) or (c and 0xFFFFFF)
+    private class VwDef(val k: String, val name: String, val short: String, val col: Int, val w: Float)
+    private val vwDefs = listOf(VwDef("m", "VWAP Monat", "Monat", 0xFFF472B6.toInt(), 1.6f), VwDef("ath", "VWAP Allzeithoch", "ATH", 0xFFFB923C.toInt(), 1.4f), VwDef("atl", "VWAP Allzeittief", "ATL", 0xFFA3E635.toInt(), 1.4f),
+        VwDef("sh", "VWAP Swing ▼", "Swing ▼", 0xFFFF5370.toInt(), 1.4f), VwDef("sl", "VWAP Swing ▲", "Swing ▲", 0xFF22D3EE.toInt(), 1.4f), VwDef("w", "VWAP Woche", "Woche", 0xFF38BDF8.toInt(), 1.6f), VwDef("d", "VWAP Tag", "Tag", 0xFFFFD54F.toInt(), 1.8f))
+    private fun emaDefs() = listOf(VwDef("e50", "EMA 50", "EMA 50", 0xFFB388FF.toInt(), 1.2f), VwDef("e21", "EMA 21", "EMA 21", 0xFF4ADE80.toInt(), 1.2f), VwDef("c1", "EMA ${akOpt.c1}", "EMA ${akOpt.c1}", 0xFFFF9800.toInt(), 1.2f), VwDef("c2", "EMA ${akOpt.c2}", "EMA ${akOpt.c2}", 0xFF90A4AE.toInt(), 1.2f)).filter { !(it.k == "e50" && showEma) }
+    private val lnP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
+    private val dotLn = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; pathEffect = DashPathEffect(floatArrayOf(0.1f, ctx.dpf(5f)), 0f) }
+    private val chipP = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
 
-    private fun bookHeat(f: Float): Int {
-        val stops = intArrayOf(0x0D1B4C, 0x1F6E8C, 0x2EC4B6, 0xF6E05E, 0xFF7A00)
-        val pos = f * (stops.size - 1)
-        val i = min(stops.size - 2, floor(pos).toInt())
-        val c = mix(stops[i], stops[i + 1], (pos - i).toDouble())
-        val a = (0x30 + f * 0xA0).toInt().coerceAtMost(0xD0)
-        return (a shl 24) or c
-    }
-
-    private fun drawBook(cv: Canvas, i0: Int, i1: Int) {
-        if (books.isEmpty() || candles.size < 2) return
-        val iv = interval()
-        for ((t, b) in books) {
-            val idx = ((t - candles[0].t) / iv).toInt()
-            if (idx < i0 - 1 || idx > i1 + 1) continue
-            val x0 = xOfIdx(idx.toFloat()) - cw / 2; val x1 = x0 + cw
-            for (r in b.bids.indices) {
-                val v = b.bids[r] + b.asks[r]
-                if (v <= 0) continue
-                val f = min(1f, v / bookRef)
-                if (f < 0.06f) continue
-                fillP.color = bookHeat(f)
-                cv.drawRect(x0, yOf(b.lo + (r + 1) * b.bin), x1, yOf(b.lo + r * b.bin), fillP)
-            }
+    private fun drawAnker(cv: Canvas, i0: Int, i1: Int) {
+        val r = ak ?: return
+        for (z in r.zones) {
+            val x0 = max(0f, xOfIdx(z.i.toFloat()) - cw / 2); val a = yOf(z.b); val b = yOf(z.a); if (b < 0 || a > priceH || x0 >= plotW) continue
+            val c = if (z.up) 0xFF22C55E.toInt() else 0xFFFF4D6D.toInt()
+            fillP.color = Ui.INK; fillP.shader = LinearGradient(x0, 0f, plotW, 0f, al(c, .3f), al(c, .1f), Shader.TileMode.CLAMP); cv.drawRect(x0, a, plotW, max(b, a + dp(2f)), fillP); fillP.shader = null
+            lnP.color = al(c, .55f); lnP.strokeWidth = dp(1f); val yy = if (z.up) b else a; cv.drawLine(x0, yy, plotW, yy, lnP)
+            zoneTxt.color = c; zoneTxt.textAlign = Paint.Align.LEFT; if (x0 < plotW - dp(70f)) cv.drawText(if (z.up) "Nachfrage" else "Angebot", x0 + dp(7f), if (b - a >= dp(14f)) a + dp(11f) else (a + b) / 2 + dp(4f), zoneTxt)
         }
-        // aktuelles Orderbuch nach rechts weiterzeichnen + Tiefenprofil am Rand
-        val lb = lastBook ?: return
-        val xs = xOfIdx((candles.size - 1).toFloat()) + cw / 2
-        val pw = plotW * 0.14f
-        var mx = 0f
-        for (r in lb.bids.indices) mx = max(mx, max(lb.bids[r], lb.asks[r]))
-        for (r in lb.bids.indices) {
-            val y1 = yOf(lb.lo + (r + 1) * lb.bin); val y2 = yOf(lb.lo + r * lb.bin)
-            val v = lb.bids[r] + lb.asks[r]
-            val f = min(1f, v / bookRef)
-            if (f >= 0.06f && xs < plotW) { fillP.color = bookHeat(f) and 0x7FFFFFFF; cv.drawRect(xs, y1, plotW, y2, fillP) }
-            if (mx > 0) {
-                if (lb.bids[r] > 0) { fillP.color = 0x8822C55E.toInt(); cv.drawRect(plotW - lb.bids[r] / mx * pw, y1, plotW, y2, fillP) }
-                if (lb.asks[r] > 0) { fillP.color = 0x88EF4444.toInt(); cv.drawRect(plotW - lb.asks[r] / mx * pw, y1, plotW, y2, fillP) }
-            }
+        fun ln(v: DoubleArray, brk: BooleanArray?, c: Int, w: Float) {
+            if (v.size != candles.size) return; path.reset(); var on = false
+            for (i in i0..i1) { if (v[i].isNaN()) { on = false; continue }; val x = xOfIdx(i.toFloat()); val y = yOf(v[i]).coerceIn(-4 * priceH, 5 * priceH); if (!on || brk != null && brk[i]) path.moveTo(x, y) else path.lineTo(x, y); on = true }
+            lnP.color = c; lnP.strokeWidth = dp(w); cv.drawPath(path, lnP)
+        }
+        for (d in emaDefs()) r.ema[d.k]?.let { ln(it, null, al(d.col, .85f), d.w) }
+        for (d in vwDefs) r.vw[d.k]?.let { ln(it.v, it.brk, d.col, d.w) }
+        if (r.openI >= 0) { val y = yOf(r.openP); dashP.color = 0xBFE8EEF4.toInt(); path.reset(); path.moveTo(max(0f, xOfIdx(r.openI.toFloat())), y); path.lineTo(plotW, y); cv.drawPath(path, dashP) }
+    }
+
+    /** Dreiecke an Swings und Engulfing-Marken, über den Kerzen. */
+    private fun drawAnkerTop(cv: Canvas, i0: Int, i1: Int) {
+        val r = ak ?: return; val s = (cw * .55f).coerceIn(dp(3f), dp(6f))
+        if ("tri" in akOpt && cw > 1.2f) for ((l, up) in listOf(r.hi to false, r.lo to true)) for (i in l) {
+            if (i < i0 || i > i1) continue; val x = xOfIdx(i.toFloat()); val d = if (up) 1 else -1; val y = yOf(if (up) candles[i].l else candles[i].h) + d * dp(6f)
+            path.reset(); path.moveTo(x, y); path.lineTo(x - s, y + d * s * 1.4f); path.lineTo(x + s, y + d * s * 1.4f); path.close(); dotP.color = if (up) 0xFF22D3EE.toInt() else 0xFFFF5370.toInt(); cv.drawPath(path, dotP)
+        }
+        zoneTxt.textAlign = Paint.Align.CENTER
+        for ((i, d) in r.eng) { if (i < i0 || i > i1) continue; zoneTxt.color = if (d > 0) 0xFF4ADE80.toInt() else 0xFFFF8AB5.toInt(); cv.drawText("E", xOfIdx(i.toFloat()), if (d > 0) yOf(candles[i].l) + dp(26f) else yOf(candles[i].h) - dp(18f), zoneTxt) }
+        zoneTxt.textAlign = Paint.Align.LEFT
+    }
+
+    private fun drawLl(cv: Canvas, i0: Int, i1: Int) {
+        val h = llRes ?: return
+        for (L in h.all) {
+            val y = yOf(L.p); val done = L.e >= 0
+            if (y < -3 || y > priceH + 3 || done && (!llOld || L.e < i0) || L.s > i1) continue
+            val t = Levels.LEV[L.t]; val a = L.a.toFloat()
+            dotLn.color = al(if (L.long) t.long else t.short, if (done) .28f else .55f + .45f * a); dotLn.strokeWidth = if (done) dp(1f) else dp(1.6f + a * 1.2f)
+            path.reset(); path.moveTo(max(0f, xOfIdx(L.s.toFloat())), y); path.lineTo(if (done) xOfIdx(L.e.toFloat()) else plotW, y); cv.drawPath(path, dotLn)
         }
     }
 
-    var showWalls = true
+    /** Schilder am rechten Rand, ohne Überlappung. */
+    private fun drawTags(cv: Canvas) {
+        class T(var y: Float, val t: String, val c: Int) { val y0 = y }
+        val L = ArrayList<T>(); val e = candles.size - 1
+        fun add(p: Double, t: String, c: Int) { val y = yOf(p); if (y > dp(2f) && y < priceH - dp(2f)) L.add(T(y, if (small) t else t + "  " + Ui.price(p), c)) }
+        if (showAnker) ak?.let { r ->
+            for (d in vwDefs) r.vw[d.k]?.let { if (it.v.size > e && !it.v[e].isNaN()) add(it.v[e], if (small) d.short else d.name, d.col) }
+            for (d in emaDefs()) r.ema[d.k]?.let { if (it.size > e) add(it[e], d.name, d.col) }
+            if (r.openI >= 0) add(r.openP, if (small) "Open" else "Tages-Eröffnung", 0xFFE8EEF4.toInt())
+        }
+        if (showLiqLv) llRes?.let { h -> val last = candles[e].c
+            h.all.filter { it.e < 0 && if (it.long) it.p < last else it.p > last }.groupBy { it.t to it.long }.values.mapNotNull { g -> g.minByOrNull { abs(it.p - last) } }.forEach { q -> val z = Levels.LEV[q.t]; add(q.p, (if (small) "Liq " else if (q.long) "Long-Liq. " else "Short-Liq. ") + (if (small) "${z.x}x" else z.name), if (q.long) z.long else z.short) } }
+        if (L.isEmpty()) return
+        val h = dp(14.5f); L.sortBy { it.y }
+        repeat(30) { for (i in 1 until L.size) { val d = L[i - 1].y + h - L[i].y; if (d > .1f) { L[i - 1].y -= d / 2; L[i].y += d / 2 } } }
+        val over = L.last().y - priceH + dp(8f); if (over > 0) L.forEach { it.y -= over }; val un = dp(9f) - L[0].y; if (un > 0 && L.size * h < priceH) L.forEach { it.y += un }
+        chipP.textSize = sp(if (small) 9f else 10.5f)
+        val xr = plotW - dp(4f) - if (liqOn && heatBmp != null) (if (small) 0f else dp(48f)) + (if (heatSide && !heatLeft) plotW * (if (small) .22f else .17f) else 0f) else 0f
+        for (q in L) {
+            val w = chipP.measureText(q.t) + dp(14f); lnP.color = al(q.c, .5f); lnP.strokeWidth = dp(1f); cv.drawLine(xr - w - dp(12f), q.y0, xr - w, q.y, lnP)
+            fillP.color = 0xDB0A0816.toInt(); cv.drawRoundRect(xr - w, q.y - dp(6.8f), xr, q.y + dp(6.8f), dp(4f), dp(4f), fillP); fillP.color = q.c; cv.drawRect(xr - w, q.y - dp(6.8f), xr - w + dp(3f), q.y + dp(6.8f), fillP)
+            chipP.color = q.c; cv.drawText(q.t, xr - w + dp(8f), q.y + chipP.textSize * .36f, chipP)
+        }
+    }
+
+    /** Farbskala der Heatmap am rechten Rand: Farbe → geschätzte Summe je Preisstufe. */
+    private fun drawHeatScale(cv: Canvas) {
+        val w = dp(9f); val xr = plotW - dp(10f) - w - if (heatSide && !heatLeft) plotW * (if (small) .22f else .17f) else 0f; val y0 = dp(62f); val hh = min(dp(210f), priceH * .4f); if (hh < dp(50f)) return
+        fillP.color = Ui.INK; fillP.shader = LinearGradient(0f, y0 + hh, 0f, y0, IntArray(7) { heat(it / 6.0) }, null, Shader.TileMode.CLAMP); cv.drawRoundRect(xr, y0, xr + w, y0 + hh, dp(4f), dp(4f), fillP); fillP.shader = null
+        lblP.textAlign = Paint.Align.RIGHT; lblP.color = 0xFFC9D4E0.toInt(); cv.drawText(Ui.vol(heatMax) + " $", xr + w, y0 - dp(5f), lblP); cv.drawText("0", xr + w, y0 + hh + dp(12f), lblP); lblP.textAlign = Paint.Align.LEFT
+    }
+
+    private fun drawWave(cv: Canvas, i0: Int, i1: Int, W: Float, top: Float, bot: Float) {
+        val w = wave ?: return; if (w.w1.size != candles.size || bot - top < dp(30f)) return
+        val y0 = (top + bot) / 2; val k = (bot - top) / 216f
+        fun y(v: Double) = y0 - v.coerceIn(-108.0, 108.0).toFloat() * k
+        fun x(i: Int) = xOfIdx(i.toFloat())
+        cv.drawLine(0f, top, W, top, gridP); txtP.textAlign = Paint.Align.LEFT; for (v in listOf(100, 0, -100)) cv.drawText("$v", plotW + 6f, y(v.toDouble()) + txtP.textSize / 3, txtP)
+        cv.save(); cv.clipRect(0f, top, plotW, bot)
+        for ((v, a) in listOf(100.0 to .18f, 53.0 to .32f, -53.0 to .32f, -100.0 to .18f)) { dashP.color = al(0xBEB4E6, a); path.reset(); path.moveTo(0f, y(v)); path.lineTo(plotW, y(v)); cv.drawPath(path, dashP) }
+        lnP.color = al(0xBEB4E6, .4f); lnP.strokeWidth = dp(1f); cv.drawLine(0f, y0, plotW, y0, lnP)
+        fun area(m: Double, a: DoubleArray, vararg c: Int, pos: FloatArray? = null) {
+            path.reset(); path.moveTo(x(i0), y0); for (i in i0..i1) path.lineTo(x(i), y(a[i] * m)); path.lineTo(x(i1), y0); path.close()
+            fillP.color = Ui.INK; fillP.shader = LinearGradient(0f, top, 0f, bot, c, pos, Shader.TileMode.CLAMP); cv.drawPath(path, fillP); fillP.shader = null
+        }
+        area(1.0, w.w1, 0xD93884FF.toInt(), 0x4D3884FF, 0xD93884FF.toInt()); area(1.0, w.w2, 0xCCD6E8FF.toInt(), 0x4DAACDFF, 0xCCD6E8FF.toInt())
+        if ("area" in wvOn) area(2.0, w.mf, 0xBF22E582.toInt(), 0x7322E582, 0x73FF3B5C, 0xBFFF3B5C.toInt(), pos = floatArrayOf(0f, .499f, .501f, 1f))
+        path.reset(); for (i in i0..i1) if (i == i0) path.moveTo(x(i), y(w.w1[i])) else path.lineTo(x(i), y(w.w1[i])); lnP.color = 0xF278AFFF.toInt(); lnP.strokeWidth = dp(1.2f); cv.drawPath(path, lnP)
+        if ("div" in wvOn) for (d in w.div) { if (d.b < i0 || d.a > i1) continue; lnP.color = if (d.up) 0xFF4ADE80.toInt() else 0xFFFF5370.toInt(); lnP.strokeWidth = dp(2f); cv.drawLine(x(d.a), y(w.w2[d.a]), x(d.b), y(w.w2[d.b]), lnP) }
+        if ("dots" in wvOn) for (d in w.dots) { if (d.i < i0 || d.i > i1) continue; val r = dp(if (d.big) 5f else 2.8f); dotP.color = 0xFF0A0518.toInt(); cv.drawCircle(x(d.i), y(w.w2[d.i]), r + dp(1f), dotP); dotP.color = if (d.up) 0xFF22E582.toInt() else 0xFFFF3B5C.toInt(); cv.drawCircle(x(d.i), y(w.w2[d.i]), r, dotP) }
+        if ("strip" in wvOn) for (i in i0..i1) { fillP.color = if (w.up[i]) 0xD922E582.toInt() else 0xD9FF3B5C.toInt(); cv.drawRect(x(i) - cw / 2, bot - dp(4f), x(i) + cw / 2 + .5f, bot, fillP) }
+        // Kopf: Richtung je Zeiteinheit
+        val (say, sc) = Levels.waveSay(mtf); chipP.textSize = sp(if (small) 9f else 11f); val nm = if (small) "Welle" else "Wellenanker"; val cwd = dp(if (small) 25f else 32f); val y1 = top + dp(5f); val y2 = y1 + dp(15f); val ty = y2 - dp(4.5f)
+        fillP.color = 0xCC0A0816.toInt(); cv.drawRoundRect(dp(4f), y1 - dp(2f), dp(28f) + chipP.measureText(nm + say) + Levels.MTF.size * (cwd + dp(3f)), y2 + dp(2f), dp(6f), dp(6f), fillP)
+        var px = dp(9f); chipP.color = 0xFFE8EEF4.toInt(); cv.drawText(nm, px, ty, chipP); px += chipP.measureText(nm) + dp(7f); chipP.textAlign = Paint.Align.CENTER
+        for (t in Levels.MTF.keys) { val v = mtf[t]; val q = if (v == 1) 0xFF22C55E.toInt() else if (v == -1) 0xFFFF4D6D.toInt() else 0xFF64748B.toInt(); fillP.color = al(q, .3f); cv.drawRoundRect(px, y1, px + cwd, y2, dp(4f), dp(4f), fillP); chipP.color = if (v == 1 || v == -1) q else 0xFFA9B4C0.toInt(); cv.drawText(t, px + cwd / 2, ty, chipP); px += cwd + dp(3f) }
+        chipP.textAlign = Paint.Align.LEFT; chipP.color = sc; cv.drawText(say, px + dp(4f), ty, chipP)
+        cv.restore()
+    }
+
+    private fun drawCvd(cv: Canvas, i0: Int, i1: Int, W: Float, top: Float, bot: Float) {
+        val a = ak?.cvd ?: return; if (a.size != candles.size) return
+        var lo = 1e300; var hi = -1e300; for (i in i0..i1) { lo = min(lo, a[i]); hi = max(hi, a[i]) }; val pad = dp(6f); val d = max(1e-9, hi - lo)
+        cv.drawLine(0f, top, W, top, gridP); path.reset(); for (i in i0..i1) { val x = xOfIdx(i.toFloat()); val y = (bot - pad - (a[i] - lo) / d * (bot - top - 2 * pad)).toFloat(); if (i == i0) path.moveTo(x, y) else path.lineTo(x, y) }
+        val f = Path(path); f.lineTo(xOfIdx(i1.toFloat()), bot); f.lineTo(xOfIdx(i0.toFloat()), bot); f.close()
+        cv.save(); cv.clipRect(0f, top, plotW, bot); fillP.color = Ui.INK; fillP.shader = LinearGradient(0f, top, 0f, bot, 0x5922D3EE, 0x0022D3EE, Shader.TileMode.CLAMP); cv.drawPath(f, fillP); fillP.shader = null
+        lnP.color = 0xFF22D3EE.toInt(); lnP.strokeWidth = dp(1.5f); cv.drawPath(path, lnP); lblP.color = 0xFF22D3EE.toInt(); lblP.textAlign = Paint.Align.LEFT; cv.drawText("CVD geschätzt", dp(6f), top + dp(13f), lblP); cv.restore()
+    }
 
     // ---------- Spot- gegen Futures-CVD ----------
     var showSf = false
@@ -183,24 +266,6 @@ class ChartView(ctx: Context) : View(ctx) {
         lblP.textAlign = Paint.Align.LEFT
         lblP.color = 0xFF38BDF8.toInt(); cv.drawText("Spot " + dir(cs), dp(6f), yt + dp(12f), lblP)
         lblP.color = 0xFFF59E0B.toInt(); cv.drawText("Futures " + dir(cf), dp(6f), yb - dp(4f), lblP)
-    }
-
-    /** Große Orderbuch-Wände als Linien mit Betrag. */
-    private fun drawWalls(cv: Canvas) {
-        val b = lastBook ?: return
-        if (!showWalls) return
-        for (w in b.walls) {
-            val y = yOf(w.price)
-            if (y < 0 || y > priceH) continue
-            val col = if (w.bid) 0xFF22C55E.toInt() else 0xFFEF4444.toInt()
-            dashP.color = col; path.reset(); path.moveTo(0f, y); path.lineTo(plotW, y); cv.drawPath(path, dashP)
-            val t = (if (w.bid) "🧱 Kauf-Wand " else "🧱 Verkauf-Wand ") + Ui.vol(w.usd) + " $"
-            lblP.textAlign = Paint.Align.RIGHT
-            val tw = lblP.measureText(t)
-            fillP.color = 0xCC0B0F17.toInt(); cv.drawRoundRect(plotW * 0.55f - tw - dp(6f), y - dp(11f), plotW * 0.55f + dp(4f), y + dp(3f), dp(4f), dp(4f), fillP)
-            lblP.color = col; cv.drawText(t, plotW * 0.55f, y - dp(1f), lblP)
-            lblP.textAlign = Paint.Align.LEFT
-        }
     }
 
     private fun drawLiqEvents(cv: Canvas) {
@@ -355,7 +420,7 @@ class ChartView(ctx: Context) : View(ctx) {
 
     fun clear() {
         candles = emptyList(); oiPts = emptyList(); heatBmp = null; cross = null; selected = null
-        books.clear(); lastBook = null; liqEvents = emptyList()
+        liqEvents = emptyList(); llRes = null; ak = null; wave = null; vec = IntArray(0); volOp = null; lvl = Levels.Src(); mtf = emptyMap()
         invalidate()
     }
 
@@ -380,6 +445,11 @@ class ChartView(ctx: Context) : View(ctx) {
         macdA = if (showMacd) Ind.macd(c) else null
         stochA = if (showStoch) Ind.stoch(DoubleArray(n) { candles[it].h }, DoubleArray(n) { candles[it].l }, c) else null
         haCache = null
+        val ms = interval(); val rich = n > 0 && !compact
+        volOp = if (volOpOn && n > 0) Levels.volA(candles, ms, System.currentTimeMillis()) else null
+        vec = if (zones || showAnker && "vec" in akOpt) Levels.vecs(candles) else IntArray(0)
+        ak = if (showAnker && rich) Levels.anker(candles, ms, lvl, akOpt) else null
+        wave = if (showWave && rich) Levels.wave(candles) else null
         if (heavy) requestHeavy()
     }
 
@@ -392,13 +462,13 @@ class ChartView(ctx: Context) : View(ctx) {
 
     class Cluster(val price: Double, val strength: Float, val usd: Double)
     class Seg(val price: Double, val start: Int, val end: Int, val v: Float)
-    private class HeatRes(val bmp: Bitmap, val lo: Double, val hi: Double, val prof: FloatArray, val clusters: List<Cluster>, val open: DoubleArray, val segs: List<Seg>)
+    private class HeatRes(val bmp: Bitmap, val lo: Double, val hi: Double, val prof: FloatArray, val clusters: List<Cluster>, val open: DoubleArray, val segs: List<Seg>, val max: Double)
 
     private fun runHeavy() {
         calcZones()
         val gen = ++heavyGen
         val cs = candles; val oi = oiPts
-        val wLor = showLor; val wLux = showLux; val wLiq = liqOn
+        val wLor = showLor; val wLux = showLux; val wLiq = liqOn; val wLl = showLiqLv; val llO = llOn
         val wSig = sigs; val sPre = sigPre; val wSk = showSk; val sLen = skLen; val sTgt = skTgt; val sGood = skOnlyGood
         val pal = heatPal; val mnV = heatMin; val gain = heatGain; val lev = heatLev.copyOf()
         bg.execute {
@@ -406,12 +476,13 @@ class ChartView(ctx: Context) : View(ctx) {
             val x = if (wLux && cs.size > 20) try { Lux.compute(cs) } catch (e: Exception) { null } else null
             val skr = if (wSk) try { Sk.compute(cs, sLen, 0.4, sTgt, sGood) } catch (e: Exception) { null } else null
             val br = LinkedHashMap<String, Breakout.Res>(); for (d in wSig) try { Breakout.calc(sigCandles(d, cs, sPre), d, Ui::price)?.let { br[d.id] = it } } catch (e: Exception) { }
+            val ll = if (wLl) try { Levels.liq(cs, oi, llO) } catch (e: Exception) { null } else null
             val h = if (wLiq) try { buildLiq(cs, oi, lev, pal, mnV, gain) } catch (e: Exception) { null } else null
             post {
                 if (gen != heavyGen) return@post
-                lor = l; lux = x; sk = skr; sigRes = br
+                lor = l; lux = x; sk = skr; sigRes = br; llRes = ll
                 checkSignals(cs)
-                if (h != null) { heatBmp = h.bmp; heatLo = h.lo; heatHi = h.hi; heatProf = h.prof; heatClusters = h.clusters; heatOpen = h.open; heatSegs = h.segs } else heatBmp = null
+                if (h != null) { heatBmp = h.bmp; heatLo = h.lo; heatHi = h.hi; heatProf = h.prof; heatClusters = h.clusters; heatOpen = h.open; heatSegs = h.segs; heatMax = h.max } else heatBmp = null
                 invalidate()
             }
         }
@@ -441,9 +512,10 @@ class ChartView(ctx: Context) : View(ctx) {
     private var heatHi = 1.0
     private val heatRows = 900
     private var heatOpen = DoubleArray(0)
+    private var heatMax = 0.0
     private var heatSegs: List<Seg> = emptyList()
     private val segP = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.BUTT }
-    var heatWinH = 24
+    var heatWinH = 72
         set(v) { field = v; requestHeavy() }
     private val heatBmpP = Paint()     // ohne Filter: scharfe Balken
     private var heatProf = FloatArray(0)
@@ -552,7 +624,7 @@ class ChartView(ctx: Context) : View(ctx) {
         val cl = ArrayList<Cluster>()
         if (bu >= 0) cl.add(Cluster(rowPrice(bu), 1f, vu))
         if (bd >= 0) cl.add(Cluster(rowPrice(bd), 1f, vd))
-        return HeatRes(bmp, heatLo, heatHi, prof, cl, rowOpen, segs)
+        return HeatRes(bmp, heatLo, heatHi, prof, cl, rowOpen, segs, sref * Math.pow(1.0 / max(.1f, heatGain), 1 / .7))
     }
 
     /** Farbschemen: erste Farbe = Hintergrund, letzte = stärkste Liquidation. */
@@ -560,7 +632,7 @@ class ChartView(ctx: Context) : View(ctx) {
         1 -> intArrayOf(0x12020A, 0x4A0B12, 0xA3161A, 0xE8501A, 0xFFA21F, 0xFFF4C2)   // Glut
         2 -> intArrayOf(0x050A1F, 0x0B2A6B, 0x1450C8, 0x1F9BFF, 0x7FE0FF, 0xF2FFFF)   // Blau
         3 -> intArrayOf(0x0B1A12, 0x14532D, 0x16A34A, 0x84CC16, 0xFACC15, 0xFEF9C3)   // Grün-Gelb
-        else -> intArrayOf(0x1C0B33, 0x3B2070, 0x6E2A8C, 0xB8417A, 0xF47C6C, 0xFFF1A6) // CoinGlass
+        else -> intArrayOf(0x140A2A, 0x4A1F8C, 0x3A5BC7, 0x1FA3A8, 0x2EE59D, 0xE8FF8A) // CoinGlass
     }
 
     private fun heat(f: Double, pal: Int = heatPal): Int {
@@ -716,15 +788,17 @@ class ChartView(ctx: Context) : View(ctx) {
     /** Design aus den Einstellungen laden (gilt für alle Charts in DayOS). */
     fun loadLook() {
         val p = context.getSharedPreferences("trading", Context.MODE_PRIVATE)
-        theme = p.getInt("chTheme", 1); candleStyle = p.getInt("chStyle", 0)
+        theme = p.getInt("chTheme", 4); candleStyle = p.getInt("chStyle", 0)
         showWatermark = p.getBoolean("chWm", true); showCountdown = p.getBoolean("chCd", true)
         showGrid = p.getBoolean("chGrid", true); showOhlc = p.getBoolean("chOhlc", true)
+        volOpOn = p.getBoolean("chVolOp", true)
         showSession = false;   // Sitzung steht jetzt oben in der Leiste neben den Zeiteinheiten
         sessionBg = p.getBoolean("chSessBg", true)
         sessionLbl = p.getBoolean("chSessLbl", true); followSec = p.getInt("chFollow", 0)
         when (theme) {
             1 -> { bgTop = 0xFF000000.toInt(); bgBot = 0xFF000000.toInt(); upC = 0xFF00E676.toInt(); dnC = 0xFFFF1744.toInt(); gridP.color = 0x12FFFFFF }
             2 -> { bgTop = 0xFF0D0726.toInt(); bgBot = 0xFF020108.toInt(); upC = 0xFF00F0FF.toInt(); dnC = 0xFFFF2BD6.toInt(); gridP.color = 0x1CB388FF }
+            4 -> { bgTop = 0xFF150B2E.toInt(); bgBot = 0xFF0A0518.toInt(); upC = 0xFF2EE59D.toInt(); dnC = 0xFFFF4D8D.toInt(); gridP.color = 0x179678FF }
             3 -> { bgTop = Ui.BG; bgBot = Ui.BG; upC = Ui.UP; dnC = Ui.DN; gridP.color = Ui.LINE }
             else -> { bgTop = 0xFF0B111B.toInt(); bgBot = 0xFF020306.toInt(); upC = 0xFF26D9A3.toInt(); dnC = 0xFFFF4D6D.toInt(); gridP.color = 0x14FFFFFF }
         }
@@ -735,9 +809,10 @@ class ChartView(ctx: Context) : View(ctx) {
         wmSize = p.getInt("wmSize", 0); wmPos = p.getInt("wmPos", 0); wmAlpha = p.getInt("wmAlpha", 14)
         layout = try { JSONObject(p.getString("layout", "{}") ?: "{}") } catch (e: Exception) { JSONObject() }
         // Liq-Heatmap-Look überall gleich (Farben, Schwelle, Leuchtkraft, Hebel)
-        heatPal = p.getInt("hpal", 1); heatMin = p.getInt("hmin", 15) / 100f; heatGain = p.getInt("hgain", 15) / 10f
+        heatPal = p.getInt("hpal", 0); heatMin = p.getInt("hmin", 15) / 100f; heatGain = p.getInt("hgain", 15) / 10f
         heatLev = booleanArrayOf(p.getBoolean("hl10", true), p.getBoolean("hl25", true), p.getBoolean("hl50", true), p.getBoolean("hl100", true))
         bgShaderH = -1f
+        if (candles.isNotEmpty()) recalc(false)
         invalidate()
     }
 
@@ -1046,7 +1121,7 @@ class ChartView(ctx: Context) : View(ctx) {
 
     private fun calcZones() {
         val n = candles.size
-        if (!zones || n < 30) { obs = emptyList(); liqs = emptyList(); vwap = DoubleArray(0); vec = IntArray(0); return }
+        if (!zones || n < 30) { obs = emptyList(); liqs = emptyList(); vwap = DoubleArray(0); vec = if (showAnker && "vec" in akOpt) Levels.vecs(candles) else IntArray(0); return }
         // ATR 14
         val atr = DoubleArray(n)
         for (i in 0 until n) {
@@ -1072,13 +1147,7 @@ class ChartView(ctx: Context) : View(ctx) {
         }
         obs = bull.takeLast(3) + bear.takeLast(3)
 
-        // Vector Candles: Volumen ≥ 150 % / 200 % des Schnitts der letzten 10
-        vec = IntArray(n)
-        for (i in 10 until n) {
-            var s = 0.0; for (j in i - 10 until i) s += candles[j].v
-            val avg = s / 10
-            vec[i] = if (candles[i].v >= 2 * avg) 2 else if (candles[i].v >= 1.5 * avg) 1 else 0
-        }
+        vec = Levels.vecs(candles)
 
         // VWAP mit Bändern, Neustart je Tag (bei 1T/1W je Woche)
         vwap = DoubleArray(n); vsd = DoubleArray(n); vstart = BooleanArray(n)
@@ -1210,7 +1279,7 @@ class ChartView(ctx: Context) : View(ctx) {
                     sepDrag = true; parent?.requestDisallowInterceptTouchEvent(true); invalidate(); return true
                 }
                 MotionEvent.ACTION_MOVE -> if (sepDrag) {
-                    val base = plotH * (if (showAio && aio != null) 0.32f else 0.24f)
+                    val base = plotH * oscParts(showAio && aio?.wave?.size == candles.size, wave != null && !compact, ak?.cvd != null && !compact).sum().coerceAtLeast(.1f)
                     val want = (plotH - e.y).coerceIn(plotH * 0.1f, plotH * 0.7f)
                     val o = layout.optJSONObject("osc") ?: JSONObject().also { layout.put("osc", it) }
                     o.put("s", (want / base * 100f).toDouble().coerceIn(30.0, 400.0)); invalidate(); return true
@@ -1420,6 +1489,7 @@ class ChartView(ctx: Context) : View(ctx) {
     private fun timeOf(x: Float) = timeOfX(x)
 
     private fun finishDrawing(d: Drawing) {
+        DrawTpl.def(context, d.type)?.apply(d)
         if (d.color == 0) d.color = Drawing.defColor(d.type)
         if (d.type == "text" && d.text.isEmpty()) askText(d) { if (it.isBlank()) removeDrawing(d) else { d.text = it; onDrawingsChanged?.invoke(); invalidate() } }
         if (d.type == "emoji" && d.text.isEmpty()) askEmoji { e -> if (e == null) removeDrawing(d) else { d.text = e; onDrawingsChanged?.invoke(); invalidate() } }
@@ -1603,11 +1673,12 @@ class ChartView(ctx: Context) : View(ctx) {
         if (a0 > a1) return
         var hiI = a0; var loI = a0
         for (i in a0..a1) { if (candles[i].h > candles[hiI].h) hiI = i; if (candles[i].l < candles[loI].l) loI = i }
+        val tri = if (showAnker && "tri" in akOpt) dp(11f) else 0f   // Platz für die Dreiecke
         lblP.textAlign = Paint.Align.CENTER
         val xh = xOfIdx(hiI.toFloat()).coerceIn(dp(34f), plotW - dp(34f))
-        lblP.color = upC; cv.drawText("▲ " + Ui.price(candles[hiI].h), xh, yOf(candles[hiI].h) - dp(6f), lblP)
+        lblP.color = upC; cv.drawText("▲ " + Ui.price(candles[hiI].h), xh, max(dp(44f), yOf(candles[hiI].h) - dp(6f) - tri), lblP)
         val xl = xOfIdx(loI.toFloat()).coerceIn(dp(34f), plotW - dp(34f))
-        lblP.color = dnC; cv.drawText("▼ " + Ui.price(candles[loI].l), xl, yOf(candles[loI].l) + dp(14f), lblP)
+        lblP.color = dnC; cv.drawText("▼ " + Ui.price(candles[loI].l), xl, yOf(candles[loI].l) + dp(14f) + tri, lblP)
         for (pr in listOf(hi24 to "24h H", lo24 to "24h T")) {
             val price = pr.first
             if (price <= 0.0) continue
@@ -1773,6 +1844,7 @@ class ChartView(ctx: Context) : View(ctx) {
             opts.add((if (d.dash) "Durchgezogen" else "Gestrichelt") to { snapshot(); d.dash = !d.dash; onDrawingsChanged?.invoke(); invalidate() })
         }
         val act = context as? android.app.Activity
+        if (act != null && DrawTpl.can(d.type)) opts.add(0, "🧩 Vorlage …" to { DrawTpl.sheet(act, d) { snapshot(); onDrawingsChanged?.invoke(); invalidate() } })
         if (act == null) { AlertDialog.Builder(context, R.style.DayDialog).setTitle("Einstellungen").setItems(opts.map { it.first }.toTypedArray()) { _, i -> opts[i].second() }.show(); return }
         // als verschiebbares Fenster (Kopf ziehen = verschieben, ◢ = Größe)
         Sheet.open(act, "Einstellungen", side = false, widthDp = 340) { pnl, dlg ->
@@ -1912,8 +1984,9 @@ class ChartView(ctx: Context) : View(ctx) {
         plotW = W - rW
         plotH = H - bH
         val aioOk = showAio && aio != null && aio!!.wave.size == n
-        val osc = (showRsi || showMacd || showStoch || aioOk) && elOn("osc")
-        oscH = if (osc) min(plotH * 0.7f, plotH * (if (aioOk) 0.32f else 0.24f) * elS("osc")) else 0f
+        val oscOn = showRsi || showMacd || showStoch || aioOk; val wvOk = wave != null && !compact; val cvdOk = ak?.cvd != null && !compact
+        val osc = (oscOn || wvOk || cvdOk) && elOn("osc"); val part = oscParts(aioOk, wvOk, cvdOk)
+        oscH = if (osc) min(plotH * 0.7f, plotH * part.sum() * elS("osc")) else 0f
         mainH = plotH - oscH
         oscTop = mainH + if (osc) dp(4f) else 0f
         priceH = mainH * (if (showVol) 0.84f else 0.97f)
@@ -2041,7 +2114,7 @@ class ChartView(ctx: Context) : View(ctx) {
             cv.drawRect(xx - bw / 2, mainH - vh, xx + bw / 2, mainH, volP)
         }
 
-        if (showBook) drawBook(cv, i0, i1)
+        if (showAnker) drawAnker(cv, i0, i1)
         if (zones) drawZones(cv, i0, i1, mainH)
         lux?.let { drawLux(cv, it, n) }
 
@@ -2064,20 +2137,21 @@ class ChartView(ctx: Context) : View(ctx) {
             for (i in i0..i1) {
                 val k = ha?.get(i) ?: candles[i]
                 val g = k.c >= k.o
-                val v = if (zones && i < vec.size) vec[i] else 0
+                val v = if (i < vec.size) vec[i] else 0; val a = volOp?.let { o -> if (i < o.size) o[i] else 1f } ?: 1f
                 val c = when (v) {
                     2 -> if (g) 0xFF00FF66.toInt() else 0xFFFF2BD6.toInt()
                     1 -> if (g) 0xFF2E9BFF.toInt() else 0xFFB04CFF.toInt()
                     else -> if (g) upC else dnC
                 }
-                wickP.color = c; bodyP.color = c
+                wickP.color = al(c, max(.45f, a)); bodyP.color = al(c, a)
                 val xx = xOfIdx(i.toFloat())
                 val y1 = yOf(max(k.o, k.c)); val y2 = yOf(min(k.o, k.c))
                 if (candleStyle == 1 && g && bw >= 4f) {
                     cv.drawLine(xx, yOf(k.h), xx, y1, wickP); cv.drawLine(xx, max(y2, y1 + 1f), xx, yOf(k.l), wickP)
-                    hollowP.color = c; cv.drawRect(xx - bw / 2, y1, xx + bw / 2, max(y2, y1 + 1f), hollowP)
+                    hollowP.color = al(c, max(.45f, a)); cv.drawRect(xx - bw / 2, y1, xx + bw / 2, max(y2, y1 + 1f), hollowP)
                 } else {
-                    cv.drawLine(xx, yOf(k.h), xx, yOf(k.l), wickP)
+                    // Docht nur außerhalb des Körpers, sonst scheint er bei blassen Kerzen durch
+                    cv.drawLine(xx, yOf(k.h), xx, y1, wickP); cv.drawLine(xx, max(y2, y1 + 1f), xx, yOf(k.l), wickP)
                     cv.drawRect(xx - bw / 2, y1, xx + bw / 2, max(y2, y1 + 1f), bodyP)
                 }
             }
@@ -2115,12 +2189,13 @@ class ChartView(ctx: Context) : View(ctx) {
             }
         }
 
+        if (showLiqLv && !compact) drawLl(cv, i0, i1)
+        if (showAnker) drawAnkerTop(cv, i0, i1)
         if (showLiqLive) drawLiqEvents(cv)
-        if (showBook && !compact) drawWalls(cv)
         if (showSf && !compact) drawSf(cv, i0, i1)
         if (showSk && (!compact || skCompact)) drawSk(cv, i0, i1)
         if (!compact) for (d in sigs) drawBrk(cv, i0, i1, d)
-        if (liqOn && heatBmp != null && !compact) drawHeatSide(cv)
+        if (liqOn && heatBmp != null && !compact) { drawHeatSide(cv); if (!small) drawHeatScale(cv) }
 
         // AIO Top/Bottom-Signale
         if (aioOk) aio?.let { a ->
@@ -2150,6 +2225,7 @@ class ChartView(ctx: Context) : View(ctx) {
             }
         }
 
+        if (!compact) drawTags(cv)
         // Letzter Preis
         val last = candles[n - 1]
         val col = if (last.c >= last.o) upC else dnC
@@ -2220,7 +2296,12 @@ class ChartView(ctx: Context) : View(ctx) {
         }
 
         // Oszillator-Bereich unten (RSI / MACD / Stoch)
-        if (osc) drawOsc(cv, i0, i1, W)
+        if (osc) {
+            var y = oscTop; val u = (plotH - oscTop) / part.sum()
+            for ((i, f) in part.withIndex()) { if (f == 0f) continue; val b = y + f * u; when (i) { 0 -> drawOsc(cv, i0, i1, W, y, b - dp(2f)); 1 -> drawWave(cv, i0, i1, W, y, b - dp(2f)); else -> drawCvd(cv, i0, i1, W, y, b) }; y = b }
+            // Griff: Trennlinie ziehen = Höhe ändern
+            fillP.color = if (sepDrag) Ui.ACC else 0x667F8C9B; cv.drawRoundRect(plotW / 2 - dp(18f), oscTop - dp(4f), plotW / 2 + dp(18f), oscTop, dp(2f), dp(2f), fillP)
+        }
 
         // Legende / Hinweise
         if (!compact && elOn("legend")) placed(cv, "legend", dp(6f), dp(4f), plotW, mainH) {
@@ -2238,10 +2319,11 @@ class ChartView(ctx: Context) : View(ctx) {
                 val gx = lx; val gy = dp(6f)
                 val sh = LinearGradient(gx, 0f, gx + dp(70f), 0f, intArrayOf(heat(0.15), heat(0.55), heat(1.0)), null, Shader.TileMode.CLAMP)
                 fillP.shader = sh; cv.drawRoundRect(gx, gy, gx + dp(70f), gy + dp(9f), dp(4f), dp(4f), fillP); fillP.shader = null
-                lx += dp(76f); leg("viel", Ui.MUT)
+                lx += dp(76f); leg(if (small && heatMax > 0) "viel ~" + Ui.vol(heatMax) + " $" else "viel", Ui.MUT)
                 if (heatBmp == null) leg(if (oiPts.size < 2) "(lädt Daten …)" else "(rechnet …)", Ui.ACC)
             }
-            if (showBook) leg("▮ Orderbuch live", 0xFF2EC4B6.toInt())
+            if (showLiqLv) leg("● Liq-Level " + (llRes?.let { l -> Levels.LEV.filter { it.id in llOn }.joinToString("/") { "${it.x}x" } + if (l.est) " geschätzt nach Volumen" else "" } ?: "lädt …"), 0xFFFF8AB5.toInt())
+            if (showAnker && ak == null) leg("⚓ Anker lädt …", 0xFFFFD54F.toInt())
             for (d in sigs) sigRes[d.id]?.let { val s = BotEngine.stats(it.trades); val w = it.trades.count { t -> t.r > .05 }
                 leg("${d.name} $w✓ ${s.n - w}✗" + (if (s.n > 0) String.format(java.util.Locale.GERMANY, " (%.0f %%) ", s.wr) + rTxt(it.trades.sumOf { t -> t.r }) else "") + (if (d.coin.isNotEmpty()) " · ${it.days} Tage" else if (interval() == 14_400_000L) "" else " · geprüft nur auf 4h"), 0xFFF7931A.toInt()) }
             if (sigNote.isNotEmpty()) leg(sigNote, Ui.MUT)
@@ -2325,20 +2407,23 @@ class ChartView(ctx: Context) : View(ctx) {
         cv.drawPath(path, fillP)
     }
 
-    private fun drawOsc(cv: Canvas, i0: Int, i1: Int, W: Float) {
-        val top = oscTop; val h = plotH - oscTop
+    /** Anteile der Fenster unter dem Chart: Oszillatoren, Wellenanker, CVD. */
+    private fun oscParts(aio: Boolean, wv: Boolean, cvd: Boolean): FloatArray {
+        val a = floatArrayOf(if (aio) .32f else if (showRsi || showMacd || showStoch) .24f else 0f, if (wv) .24f else 0f, if (cvd) .13f else 0f)
+        val s = a.sum(); if (s > .5f) for (i in a.indices) a[i] *= .5f / s; return a
+    }
+
+    private fun drawOsc(cv: Canvas, i0: Int, i1: Int, W: Float, top: Float, bot: Float) {
+        val h = bot - top
         if (h < dp(20f)) return
         fun y(v: Double) = (top + (100 - v) / 100 * h).toFloat()
         cv.drawLine(0f, top - dp(2f), W, top - dp(2f), gridP)
-        // Griff: Trennlinie ziehen = Höhe ändern
-        fillP.color = if (sepDrag) Ui.ACC else 0x667F8C9B
-        cv.drawRoundRect(plotW / 2 - dp(18f), top - dp(4f), plotW / 2 + dp(18f), top, dp(2f), dp(2f), fillP)
         dashP.color = Ui.LINE
         for (lv in doubleArrayOf(30.0, 50.0, 70.0)) { path.reset(); path.moveTo(0f, y(lv)); path.lineTo(plotW, y(lv)); cv.drawPath(path, dashP) }
         txtP.textAlign = Paint.Align.LEFT
         cv.drawText("70", plotW + 6f, y(70.0) + txtP.textSize / 3, txtP)
         cv.drawText("30", plotW + 6f, y(30.0) + txtP.textSize / 3, txtP)
-        cv.save(); cv.clipRect(0f, top, plotW, plotH)
+        cv.save(); cv.clipRect(0f, top, plotW, bot)
         fun series(a: DoubleArray, color: Int) {
             if (a.size != candles.size) return
             path.reset()
@@ -2381,7 +2466,7 @@ class ChartView(ctx: Context) : View(ctx) {
                 if (a.wvDn[i]) { dotP.color = 0xFFFF1744.toInt(); cv.drawCircle(x, y(a.sig[i]), dp(3.5f), dotP) }
                 if (a.divBear[i] || a.divBull[i]) {
                     lblP.textAlign = Paint.Align.CENTER; lblP.color = if (a.divBear[i]) 0xFFEF4444.toInt() else 0xFF22C55E.toInt()
-                    cv.drawText("D", x, if (a.divBear[i]) top + lblP.textSize + dp(2f) else plotH - dp(3f), lblP)
+                    cv.drawText("D", x, if (a.divBear[i]) top + lblP.textSize + dp(2f) else bot - dp(3f), lblP)
                 }
             }
         }

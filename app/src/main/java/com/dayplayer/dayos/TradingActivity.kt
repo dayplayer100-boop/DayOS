@@ -250,8 +250,7 @@ class TradingActivity : Activity() {
         chart.liqOn = prefs.getBoolean("liq", true)
         chart.showLux = prefs.getBoolean("lux", false)
         chart.showAio = prefs.getBoolean("aio", false)
-        chart.showBook = prefs.getBoolean("book", false)
-        chart.showWalls = prefs.getBoolean("walls", true)
+        applyLvl(); chart.showAnker = prefs.getBoolean("anker", false); chart.showLiqLv = prefs.getBoolean("liqlv", false); chart.showWave = prefs.getBoolean("welle", false)
         chart.showSf = prefs.getBoolean("sf", false)
         chart.setSk(prefs.getInt("skLen", 10), prefs.getFloat("skTgt", 0.618f).toDouble(), prefs.getBoolean("skGood", true))
         chart.showSk = prefs.getBoolean("sk", true)
@@ -323,6 +322,8 @@ class TradingActivity : Activity() {
             setOnLongClickListener { Toast.makeText(this@TradingActivity, "Werkzeugleiste öffnen", Toast.LENGTH_SHORT).show(); true }
         }
         frame.addView(toolTab, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.TOP or Gravity.START; topMargin = dp(56) })
+        infoB = label(16f, Ui.MUT, true).apply { text = "ⓘ"; gravity = Gravity.CENTER; setOnClickListener { openInfo() }; contentDescription = "Auswertung für diesen Markt" }
+        frame.addView(infoB, android.widget.FrameLayout.LayoutParams(dp(30), dp(30)).apply { gravity = Gravity.TOP or Gravity.END; setMargins(0, dp(2), dp(14), 0) })
         body.addView(frame, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         bodyRow = body; chartFrame = frame
         tabUi()
@@ -471,7 +472,7 @@ class TradingActivity : Activity() {
         val acts = listOf<Pair<String, () -> Unit>>(
             "ƒx  Indikatoren" to { pickIndicators() }, "✓  Pre-Trade-Check" to { openCheck() },
             "★  Favoriten-Leiste ein/aus" to { toggleFav() }, (if (chart.magnet) "🧲  Magnet ausschalten" else "🧲  Magnet einschalten") to { toggleMagnet() },
-            "⏰  Alarme" to { openAlarms() }, "✎  Bearbeiten" to { openEdit() }, "⛶  Vollbild" to { setFull(true) },
+            "ⓘ  Auswertung zum Markt" to { openInfo() }, "⏰  Alarme" to { openAlarms() }, "✎  Bearbeiten" to { openEdit() }, "⛶  Vollbild" to { setFull(true) },
             "☰  Watchlist ein/aus" to { toggleWatch() }, "⋯  Mehr …" to { openMore() })
         acts.forEachIndexed { i, (t, _) -> pm.menu.add(0, i, i, t) }
         pm.setOnMenuItemClickListener { acts[it.itemId].second(); true }
@@ -616,68 +617,63 @@ class TradingActivity : Activity() {
             d.setOnDismissListener { refreshFav() }
             fun t(key: String, name: String, sub: String?, def: Boolean = false, apply: (Boolean) -> Unit) =
                 Sheet.toggle(p, name, sub, prefs.getBoolean(key, def)) { on -> prefs.edit().putBoolean(key, on).apply(); apply(on) }
-            Sheet.section(p, "Trend")
-            t("ema", "EMA 20 / 50", null, true) { chart.showEma = it }
-            t("vwap", "VWAP-Bänder ±1/2/3", "Hoss-Prinzip, Tages-Reset") { chart.showVwap = it }
-            t("sma", "SMA 50 / 200", null) { chart.showSma = it }
-            t("bb", "Bollinger-Bänder 20 / 2", null) { chart.showBb = it }
-            t("lor", "Lorentzian ML", "nach jdehorty – Kauf/Verkauf-Signale") { chart.showLor = it }
-            Sheet.section(p, "Oszillatoren (unten)")
-            t("rsi", "RSI 14", null) { chart.showRsi = it }
-            t("macd", "MACD 12 / 26 / 9", null) { chart.showMacd = it }
-            t("stoch", "Stochastik 14 / 3", null) { chart.showStoch = it }
-            Sheet.section(p, "Volumen & Zonen")
-            t("vol", "Volumen", null, true) { chart.showVol = it }
-            t("zones", "Zonen-Score", "Order Blocks, Volumenprofil, Vector Candles") { chart.zones = it; prefs.edit().putBoolean("zonesAuto", false).apply() }
-            t("lux", "LuxAlgo-Stil", "Order Blocks + Cluster") { chart.showLux = it }
-            Sheet.section(p, "Eigene (AIO)")
-            t("aio", "AIO + Spot/Futures + Wellenanker", "dein Indikator") { on -> chart.showAio = on; aioKey = ""; if (on) loadAio() }
-            val skBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            t("sk", "SK-Sequenzen · GKL 50", "0→A impulsiv, Einstieg bei Berührung GKL 50, SL Punkt 0") { on ->
-                chart.showSk = on; skBox.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
+            /** Schalter mit aufklappbaren Einstellungen darunter (nur sichtbar, wenn an). */
+            fun g(key: String, name: String, sub: String?, def: Boolean = false, apply: (Boolean) -> Unit, opts: (LinearLayout) -> Unit) {
+                val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, dp(6)); visibility = android.view.View.GONE }
+                lateinit var more: TextView
+                fun st() { more.visibility = if (prefs.getBoolean(key, def)) android.view.View.VISIBLE else android.view.View.GONE; if (more.visibility != android.view.View.VISIBLE) box.visibility = android.view.View.GONE; more.text = "⚙ Einstellen " + if (box.visibility == android.view.View.VISIBLE) "▴" else "▾" }
+                t(key, name, sub, def) { apply(it); st() }
+                more = label(13f, Ui.ACC, true).apply { setPadding(dp(12), dp(4), dp(12), dp(8)); setOnClickListener { if (box.childCount == 0) opts(box); box.visibility = if (box.visibility == android.view.View.VISIBLE) android.view.View.GONE else android.view.View.VISIBLE; st() } }
+                p.addView(more); p.addView(box); st()
             }
-            skBox.visibility = if (chart.showSk) android.view.View.VISIBLE else android.view.View.GONE
-            p.addView(skBox)
-            Sheet.note(skBox, "Swing-Länge (Kerzen links/rechts)")
-            val lens = listOf(5, 10, 15, 20)
-            Sheet.chips(skBox, lens.map { "$it" }, lens.indexOf(prefs.getInt("skLen", 10))) { i -> prefs.edit().putInt("skLen", lens[i]).apply(); applySk() }
-            Sheet.note(skBox, "Ziel (× Bewegung 0→A ab GKL 50)")
-            val tg = listOf(0.618f, 0.786f, 1.0f, 1.618f)
-            Sheet.chips(skBox, listOf("0,618", "0,786", "1,0", "1,618"), tg.indexOfFirst { Math.abs(it - prefs.getFloat("skTgt", 0.618f)) < 0.001f }) { i ->
-                prefs.edit().putFloat("skTgt", tg[i]).apply(); applySk()
+            Sheet.section(p, "DayOS-Analyse")
+            g("anker", "⚓ Anker", "VWAPs, EMAs, Zonen, Volumen-Kerzen", apply = { applyInd("anker", it) }) { b ->
+                for ((k, n) in ANKER) Sheet.toggle(b, n, null, prefs.getBoolean("ak_$k", k != "eng" && k != "cvd")) { prefs.edit().putBoolean("ak_$k", it).apply(); applyLvl() }
+                for ((k, n) in listOf("c1" to "Eigene EMA 1", "c2" to "Eigene EMA 2")) Sheet.slider(b, n, prefs.getInt("ak_$k", 0), 400, { if (it < 2) "aus" else "$it" }) { prefs.edit().putInt("ak_$k", if (it < 2) 0 else it).apply(); applyLvl() }
             }
-            Sheet.toggle(skBox, "Nur geprüfte Sequenzen", "impulsiv + CVD in Trade-Richtung", prefs.getBoolean("skGood", true)) { prefs.edit().putBoolean("skGood", it).apply(); applySk() }
+            g("liq", "🔥 Liq-Heatmap", "wo viele Positionen liquidiert würden (Schätzung)", apply = { applyInd("liq", it) }) { heatControls(it) }
+            g("liqlv", "🎯 Liquidation Levels", "hoher, mittlerer, niedriger Hebel (Schätzung)", apply = { applyInd("liqlv", it) }) { b ->
+                for (z in Levels.LEV) Sheet.toggle(b, "${z.name}er Hebel (${z.x}x)", null, prefs.getBoolean("ll_${z.id}", true)) { prefs.edit().putBoolean("ll_${z.id}", it).apply(); applyLvl() }
+                Sheet.toggle(b, "Schon berührte Level blass zeigen", null, prefs.getBoolean("ll_old", true)) { prefs.edit().putBoolean("ll_old", it).apply(); applyLvl() }
+            }
+            g("welle", "🌊 Wellenanker", "Schwung, Geldfluss, Wendepunkte, sechs Zeiteinheiten", apply = { applyInd("welle", it) }) { b ->
+                for ((k, n) in WAVE) Sheet.toggle(b, n, null, prefs.getBoolean("wv_$k", true)) { prefs.edit().putBoolean("wv_$k", it).apply(); applyLvl() }
+            }
+            t("zones", "Zonen-Score", "Order Blocks, Volumenprofil, Vector Candles") { applyInd("zones", it) }
+            g("sk", "📐 SK-Sequenzen · GKL 50", "0→A impulsiv, Einstieg bei Berührung GKL 50, SL Punkt 0", apply = { applyInd("sk", it) }) { b ->
+                Sheet.note(b, "Swing-Länge (Kerzen links/rechts)")
+                val lens = listOf(5, 10, 15, 20)
+                Sheet.chips(b, lens.map { "$it" }, lens.indexOf(prefs.getInt("skLen", 10))) { i -> prefs.edit().putInt("skLen", lens[i]).apply(); applySk() }
+                Sheet.note(b, "Ziel (× Bewegung 0→A ab GKL 50)")
+                val tg = listOf(0.618f, 0.786f, 1.0f, 1.618f)
+                Sheet.chips(b, listOf("0,618", "0,786", "1,0", "1,618"), tg.indexOfFirst { Math.abs(it - prefs.getFloat("skTgt", 0.618f)) < 0.001f }) { i -> prefs.edit().putFloat("skTgt", tg[i]).apply(); applySk() }
+                Sheet.toggle(b, "Nur geprüfte Sequenzen", "impulsiv + CVD in Trade-Richtung", prefs.getBoolean("skGood", true)) { prefs.edit().putBoolean("skGood", it).apply(); applySk() }
+            }
+            g("plan", "🧭 Trade-Plan an Zonen ★★☆+", "Einstieg, SL, BE und Ziel an der nächsten starken Zone", apply = { applyInd("plan", it) }) { b ->
+                Sheet.note(b, "CRV (Ziel = Risiko × CRV)")
+                val crvs = listOf(2f, 3f, 4f, 5f)
+                Sheet.chips(b, listOf("1:2", "1:3", "1:4", "1:5"), crvs.indexOf(prefs.getFloat("crv", 3f))) { i -> prefs.edit().putFloat("crv", crvs[i]).apply(); chart.planCrv = crvs[i].toDouble(); chart.invalidate() }
+                Sheet.toggle(b, "Teilgewinn TP1 (50 % raus)", "aus = ein volles Ziel, wie deine 3:1-Regel", prefs.getBoolean("tp1", false)) { prefs.edit().putBoolean("tp1", it).apply(); chart.planTp1 = it; chart.invalidate() }
+            }
+            t("aio", "AIO + Spot/Futures", "dein Indikator") { applyInd("aio", it) }
+            t("lux", "LuxAlgo-Stil", "Order Blocks + Cluster") { applyInd("lux", it) }
+            Sheet.section(p, "Signale")
             t("brk", "🚀 4h Ausbruch", "Einstieg, Stop, Teilgewinn und Ausstieg · nur Long, Regeln je Coin · auf 4h 2018–2026 geprüft: BTC 81 %, ETH 76 % Treffer, keine Garantie") { applySig() }
             t("btc15", "🎯 BTC 15m Signale", "nur BTC auf 15m · Long + Short · 2018–2026 geprüft: 81 % Treffer, keine Garantie") { applySig() }
             t("eth15", "🎯 ETH 15m Signale", "nur ETH auf 15m · nur Long · 2018–2026 geprüft: 80 % Treffer, keine Garantie") { applySig() }
-            val planBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            t("plan", "Trade-Plan an Zonen ★★☆+", "Einstieg, SL, BE und Ziel an der nächsten starken Zone") { on ->
-                chart.showPlan = on; planBox.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
-                planDep(on)
-            }
-            planBox.visibility = if (chart.showPlan) android.view.View.VISIBLE else android.view.View.GONE
-            p.addView(planBox)
-            Sheet.note(planBox, "CRV (Ziel = Risiko × CRV)")
-            val crvs = listOf(2f, 3f, 4f, 5f)
-            Sheet.chips(planBox, listOf("1:2", "1:3", "1:4", "1:5"), crvs.indexOf(prefs.getFloat("crv", 3f))) { i ->
-                prefs.edit().putFloat("crv", crvs[i]).apply(); chart.planCrv = crvs[i].toDouble(); chart.invalidate()
-            }
-            Sheet.toggle(planBox, "Teilgewinn TP1 (50 % raus)", "aus = ein volles Ziel, wie deine 3:1-Regel", prefs.getBoolean("tp1", false)) {
-                prefs.edit().putBoolean("tp1", it).apply(); chart.planTp1 = it; chart.invalidate()
-            }
-            Sheet.section(p, "Liquidität")
-            val heatBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            t("liq", "Liq-Heatmap (Schätzung)", "Wo viele Positionen liquidiert würden") { on ->
-                chart.liqOn = on; heatBox.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
-                if (on) { oiKey = ""; loadOi() }
-            }
-            heatBox.visibility = if (chart.liqOn) android.view.View.VISIBLE else android.view.View.GONE
-            p.addView(heatBox)
-            heatControls(heatBox)
-            t("book", "Orderbuch-Heatmap live", "Binance + OKX + Bybit, mit großen Wänden 🧱") { on -> chart.showBook = on; liveBook = 0L; loadLive() }
-            Sheet.toggle(p, "   Große Wände als Linien", null, prefs.getBoolean("walls", true)) { prefs.edit().putBoolean("walls", it).apply(); chart.showWalls = it; chart.invalidate() }
-            t("sf", "Spot gegen Futures (CVD)", "wer kauft gerade: Spot blau, Futures orange (Binance)") { on -> chart.showSf = on; sfAt = 0L; loadSf() }
-            t("liqlive", "Liquidationen live", "echte Daten von OKX · rot = Longs, grün = Shorts") { on -> chart.showLiqLive = on; liveLiq = 0L; loadLive() }
+            t("lor", "Lorentzian ML", "nach jdehorty – Kauf/Verkauf-Signale") { applyInd("lor", it) }
+            Sheet.section(p, "Trend")
+            t("ema", "EMA 20 / 50", null, true) { applyInd("ema", it) }
+            t("vwap", "VWAP-Bänder ±1/2/3", "Hoss-Prinzip, Tages-Reset") { applyInd("vwap", it) }
+            t("sma", "SMA 50 / 200", null) { applyInd("sma", it) }
+            t("bb", "Bollinger-Bänder 20 / 2", null) { applyInd("bb", it) }
+            Sheet.section(p, "Volumen & Schwung")
+            t("vol", "Volumen", null, true) { applyInd("vol", it) }
+            t("rsi", "RSI 14", null) { applyInd("rsi", it) }
+            t("macd", "MACD 12 / 26 / 9", null) { applyInd("macd", it) }
+            t("stoch", "Stochastik 14 / 3", null) { applyInd("stoch", it) }
+            t("sf", "Spot gegen Futures (CVD)", "wer kauft gerade: Spot blau, Futures orange (Binance)") { applyInd("sf", it) }
+            t("liqlive", "Liquidationen live", "echte Daten von OKX · rot = Longs, grün = Shorts") { applyInd("liqlive", it) }
         }
     }
 
@@ -685,11 +681,12 @@ class TradingActivity : Activity() {
     private fun pickLook() {
         Sheet.open(this, "Chart-Design") { p, _ ->
             Sheet.section(p, "Farbwelt")
-            Sheet.chips(p, listOf("Mitternacht", "OLED-Schwarz", "Neon", "Klassisch"), prefs.getInt("chTheme", 0)) { i -> prefs.edit().putInt("chTheme", i).apply(); chart.loadLook() }
+            Sheet.chips(p, listOf("Nacht", "OLED", "Neon", "Klassik", "Violett"), prefs.getInt("chTheme", 4)) { i -> prefs.edit().putInt("chTheme", i).apply(); chart.loadLook() }
             Sheet.section(p, "Darstellung")
             Sheet.chips(p, listOf("Kerzen", "Hohl", "Heikin-Ashi", "Fläche"), prefs.getInt("chStyle", 0)) { i -> prefs.edit().putInt("chStyle", i).apply(); chart.loadLook() }
             Sheet.section(p, "Anzeigen")
             fun t(k: String, n: String, sub: String?) = Sheet.toggle(p, n, sub, prefs.getBoolean(k, true)) { prefs.edit().putBoolean(k, it).apply(); chart.loadLook(); updSession() }
+            t("chVolOp", "Kerzen nach Volumen durchsichtig", "blass = wenig Volumen, kräftig = sehr viel")
             t("chCd", "Countdown bis Kerzenschluss", "unter dem Preis rechts")
             t("chSess", "Aktuelle Sitzung oben anzeigen", "neben den Zeiteinheiten: Asien / London / New York / Wochenende, mit Restzeit")
             t("chSessBg", "Sitzungen im Chart einfärben", "bis 1h-Kerzen: Asien blau, London grün, NY orange, Überschneidung lila")
@@ -741,7 +738,7 @@ class TradingActivity : Activity() {
             palViews.add(v)
             palRow.addView(v, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(5) })
         }
-        markPal(prefs.getInt("hpal", 1))
+        markPal(prefs.getInt("hpal", 0))
         box.addView(palRow)
         Sheet.slider(box, "Sichtbar ab", prefs.getInt("hmin", 15), 50, { "$it %" }) { prefs.edit().putInt("hmin", it).apply(); applyHeat() }
         Sheet.slider(box, "Leuchtkraft", prefs.getInt("hgain", 15), 30, { String.format(java.util.Locale.GERMANY, "%.1f×", max(5, it) / 10f) }) {
@@ -753,7 +750,7 @@ class TradingActivity : Activity() {
         Sheet.toggle(box, "Max. Liquidationen beschriften", "größte Short-Liq. über und Long-Liq. unter dem Kurs", prefs.getBoolean("hlbl", true)) { prefs.edit().putBoolean("hlbl", it).apply(); chart.heatLabels = it }
         Sheet.note(box, "Zeitraum (wie bei CoinGlass: welche Positionen zählen)")
         val wins = listOf(12, 24, 72, 168, 0)
-        Sheet.chips(box, listOf("12 Std", "24 Std", "3 T", "7 T", "Alles"), wins.indexOf(prefs.getInt("hwin", 24))) { i ->
+        Sheet.chips(box, listOf("12 Std", "24 Std", "3 T", "7 T", "Alles"), wins.indexOf(prefs.getInt("hwin", 72))) { i ->
             prefs.edit().putInt("hwin", wins[i]).apply(); chart.heatWinH = wins[i]
         }
         Sheet.note(box, "Hebel im Modell")
@@ -775,6 +772,7 @@ class TradingActivity : Activity() {
         chart.tool = if (on) key else null
         for ((k, v) in toolBtns) styleChip(v, on && k == key)
         refreshFav()
+        tplPop?.dismiss(); if (on && (key == "fib" || key == "ext")) tplPopup(key)
     }
 
     // ---------- Zeitrahmen-Ampel ----------
@@ -1020,7 +1018,7 @@ class TradingActivity : Activity() {
 
     // ---------- Chart-Vorlagen ----------
 
-    private val tplKeys = listOf("ema", "vwap", "lor", "rsi", "vol", "zones", "lux", "aio", "sk", "plan", "brk", "btc15", "eth15", "liq", "book", "liqlive", "sf", "bookMulti", "walls",
+    private val tplKeys = listOf("ema", "vwap", "lor", "rsi", "vol", "zones", "lux", "aio", "sk", "plan", "brk", "btc15", "eth15", "liq", "liqlive", "sf", "anker", "liqlv", "welle", "chVolOp",
         "hpal", "hmin", "hgain", "hbg", "hside", "hlbl", "hwin", "hl10", "hl25", "hl50", "hl100", "skLen", "skTgt", "skGood", "crv", "tp1",
         "chTheme", "chStyle", "chCd", "chOhlc", "chWm", "chGrid", "chSessBg", "chSessLbl", "chFollow", "favs", "favBar", "showTools", "tf")
 
@@ -1046,7 +1044,7 @@ class TradingActivity : Activity() {
 
     private fun preset(vararg on: String, extra: Map<String, Any> = emptyMap()): org.json.JSONObject {
         val o = org.json.JSONObject()
-        for (k in listOf("ema", "vwap", "lor", "rsi", "vol", "zones", "lux", "aio", "sk", "plan", "brk", "btc15", "eth15", "liq", "book", "liqlive"))
+        for (k in listOf("ema", "vwap", "lor", "rsi", "vol", "zones", "lux", "aio", "sk", "plan", "brk", "btc15", "eth15", "liq", "liqlive", "sf", "anker", "liqlv", "welle", "bb", "sma", "macd", "stoch"))
             o.put(k, org.json.JSONObject().put("t", "b").put("v", k in on))
         for ((k, v) in extra) o.put(k, org.json.JSONObject().put("t", when (v) { is Boolean -> "b"; is Int -> "i"; else -> "s" }).put("v", v))
         return o
@@ -1057,7 +1055,8 @@ class TradingActivity : Activity() {
             Sheet.note(p, "Eine Vorlage merkt sich Indikatoren, Heatmap, SK/Plan, Design, Favoriten und Zeiteinheit. Laden schaltet alles mit einem Tipp um.")
             Sheet.section(p, "Fertige Vorlagen")
             Sheet.button(p, "📐 SK-Setup  (SK, Zonen, Plan, EMA)") { d.dismiss(); tplApply(preset("sk", "zones", "plan", "ema", "vol", extra = mapOf("tf" to "15m"))) }
-            Sheet.button(p, "🔥 Heatmap-Scalp  (Liq-Heatmap, Liquidationen, Orderbuch)") { d.dismiss(); tplApply(preset("liq", "liqlive", "book", "vol", extra = mapOf("tf" to "5m"))) }
+            Sheet.button(p, "⚓ Anker-Setup  (Anker, Wellenanker, Volumen)") { d.dismiss(); tplApply(preset("anker", "welle", "vol", extra = mapOf("tf" to "15m"))) }
+            Sheet.button(p, "🔥 Heatmap-Scalp  (Liq-Heatmap, Liquidation Levels, Liquidationen)") { d.dismiss(); tplApply(preset("liq", "liqlive", "liqlv", "vol", extra = mapOf("tf" to "5m"))) }
             Sheet.button(p, "🧠 AIO-Analyse  (AIO, VWAP, RSI)") { d.dismiss(); tplApply(preset("aio", "vwap", "rsi", "ema", "vol", extra = mapOf("tf" to "1h"))) }
             Sheet.button(p, "✨ Sauber  (nur Kerzen + Volumen)") { d.dismiss(); tplApply(preset("vol")) }
             Sheet.section(p, "Eigene Vorlagen")
@@ -1087,12 +1086,13 @@ class TradingActivity : Activity() {
     // ---------- Favoriten-Leiste (Schnellauswahl für Indikatoren und Werkzeuge) ----------
 
     private val indDefs = listOf(
+        Triple("anker", "⚓ Anker", "VWAPs, EMAs, Zonen"), Triple("liqlv", "🎯 Level", "Liquidation Levels"), Triple("welle", "🌊 Welle", "Wellenanker"),
         Triple("ema", "EMA", "EMA 20 / 50"), Triple("vwap", "VWAP", "VWAP-Bänder"), Triple("lor", "ML", "Lorentzian ML"),
         Triple("rsi", "RSI", "RSI 14"), Triple("macd", "MACD", "MACD 12/26/9"), Triple("stoch", "Stoch", "Stochastik 14/3"),
         Triple("bb", "BB", "Bollinger 20/2"), Triple("sma", "SMA", "SMA 50 / 200"), Triple("vol", "Vol", "Volumen"),
         Triple("zones", "Zonen", "Zonen-Score"), Triple("lux", "Lux", "LuxAlgo-Stil"), Triple("aio", "AIO", "AIO + Wellenanker"),
         Triple("sk", "SK", "SK-Sequenzen GKL 50"), Triple("plan", "Plan", "Trade-Plan"), Triple("brk", "🚀 Ausbruch", "4h Ausbruch wie der Bot"), Triple("btc15", "🎯 BTC 15m", "BTC 15m Signale"), Triple("eth15", "🎯 ETH 15m", "ETH 15m Signale"), Triple("liq", "🔥 Heat", "Liq-Heatmap"),
-        Triple("book", "Book", "Orderbuch-Heatmap"), Triple("liqlive", "● Liq", "Liquidationen live"), Triple("sf", "S/F", "Spot gegen Futures")
+        Triple("liqlive", "● Liq", "Liquidationen live"), Triple("sf", "S/F", "Spot gegen Futures")
     )
     private fun indDef(k: String) = k == "ema" || k == "vol"
     private lateinit var favRow: LinearLayout
@@ -1129,13 +1129,14 @@ class TradingActivity : Activity() {
             "brk", "btc15", "eth15" -> applySig()
             "plan" -> { chart.showPlan = on; planDep(on) }
             "liq" -> { chart.liqOn = on; if (on) { oiKey = ""; loadOi() } }
-            "book" -> { chart.showBook = on; liveBook = 0L; loadLive() }
+            "anker" -> { chart.showAnker = on; loadLvl() }; "welle" -> { chart.showWave = on; loadLvl() }
+            "liqlv" -> { chart.showLiqLv = on; if (on) { oiKey = ""; loadOi() } }
             "liqlive" -> { chart.showLiqLive = on; liveLiq = 0L; loadLive() }
             "sf" -> { chart.showSf = on; sfAt = 0L; loadSf() }
         }
     }
 
-    private fun favs(): List<String> = (prefs.getString("favs", null) ?: "ema,liq,sk,liqlive,fib,hline,long,short").split(",").filter { it.isNotBlank() }
+    private fun favs(): List<String> = (prefs.getString("favs", null) ?: "anker,liq,liqlv,welle,ema,sk,fib,hline,long,short").split(",").filter { it.isNotBlank() }
 
     /** ★ Favoriten: ein Knopf, der eine aufklappbare Liste öffnet (kein seitliches Schieben mehr). */
     private fun refreshFav() {
@@ -1527,10 +1528,10 @@ class TradingActivity : Activity() {
 
     private fun applyHeat() {
         val lev = booleanArrayOf(prefs.getBoolean("hl10", true), prefs.getBoolean("hl25", true), prefs.getBoolean("hl50", true), prefs.getBoolean("hl100", true))
-        chart.heatWinH = prefs.getInt("hwin", 24)
+        chart.heatWinH = prefs.getInt("hwin", 72)
         chart.heatLeft = prefs.getBoolean("hleft", true)
         chart.heatBg = prefs.getBoolean("hbg", true); chart.heatSide = prefs.getBoolean("hside", true); chart.heatLabels = prefs.getBoolean("hlbl", true)
-        chart.setHeat(prefs.getInt("hpal", 1), prefs.getInt("hmin", 15) / 100f, prefs.getInt("hgain", 15) / 10f, lev)
+        chart.setHeat(prefs.getInt("hpal", 0), prefs.getInt("hmin", 15) / 100f, prefs.getInt("hgain", 15) / 10f, lev)
     }
 
     /** Zusatzdaten für AIO laden und berechnen (bei Wechsel sofort, sonst jede Minute). */
@@ -1567,41 +1568,34 @@ class TradingActivity : Activity() {
     /** Open Interest für die Liq-Heatmap laden (bei Coin-/Zeitrahmen-Wechsel und alle 5 Minuten). */
     private fun loadOi() {
         val key = sel + tf
-        if (!chart.liqOn || (key == oiKey && System.currentTimeMillis() - oiTime < 300_000)) return
+        if (!(chart.liqOn || chart.showLiqLv) || (key == oiKey && System.currentTimeMillis() - oiTime < 300_000)) return
         oiKey = key; oiTime = System.currentTimeMillis()
         val s = sel; val t = tf
         io.execute {
             val l = try { Api.openInterest(s, tfs[t]!!) } catch (e: Exception) { null }
             main.post {
                 if (s != sel || t != tf) return@post
-                if (l == null) Toast.makeText(this, "Keine Futures-Daten für $s", Toast.LENGTH_SHORT).show()
+                if (l == null) { if (chart.liqOn) Toast.makeText(this, "Keine Futures-Daten für $s", Toast.LENGTH_SHORT).show() }
                 else chart.setOi(l)
             }
         }
     }
 
-    private var liveBook = 0L
     private var liveLiq = 0L
     private var liveBusy = false
 
-    /** Orderbuch alle 10 s, Liquidationen alle 15 s (nur wenn eingeschaltet). */
+    /** Liquidationen alle 15 s (nur wenn eingeschaltet). */
     private fun loadLive() {
         if (liveBusy || chart.candles.size < 2) return
         val now = System.currentTimeMillis()
-        val wantB = chart.showBook && now - liveBook > 10_000
-        val wantL = chart.showLiqLive && now - liveLiq > 15_000
-        if (!wantB && !wantL) return
-        liveBusy = true
-        if (wantB) liveBook = now
-        if (wantL) liveLiq = now
-        val s = sel; val e = ex
+        if (!chart.showLiqLive || now - liveLiq <= 15_000) return
+        liveBusy = true; liveLiq = now
+        val s = sel
         io.execute {
-            val b = if (wantB) (try { Live.depthEx(e, s) } catch (e: Exception) { null }) else null
-            val l = if (wantL) (try { Live.okxLiquidations(s) } catch (e: Exception) { null }) else null
+            val l = try { Live.okxLiquidations(s) } catch (e: Exception) { null }
             main.post {
                 liveBusy = false
                 if (s != sel) return@post
-                if (b != null) chart.addBook(b)
                 if (l != null) {
                     checkBigLiq(l)
                     val t0 = chart.candles.firstOrNull()?.t ?: 0L
@@ -1610,6 +1604,62 @@ class TradingActivity : Activity() {
                 }
             }
         }
+    }
+
+    // ---------- Anker, Liquidation Levels, Wellenanker ----------
+
+    private val ANKER = listOf("d" to "Tages-VWAP", "w" to "Wochen-VWAP", "m" to "Monats-VWAP", "ath" to "VWAP ab Allzeithoch", "atl" to "VWAP ab Allzeittief", "sw" to "VWAP ab letztem Swing-Hoch / -Tief", "open" to "Tages-Eröffnung",
+        "e50" to "EMA 50", "e21" to "EMA 21 (bis 1h)", "tri" to "Dreiecke an Swing-Hochs / -Tiefs", "zones" to "Angebot- / Nachfrage-Zonen", "vec" to "Volumen-Kerzen einfärben", "eng" to "Engulfing-Kerzen", "cvd" to "CVD-Fenster (geschätzt)")
+    private val WAVE = listOf("area" to "Geldfluss (grün / rot)", "dots" to "Punkte an den Wendepunkten", "div" to "Divergenz-Linien", "strip" to "Trend-Streifen unten (EMA 50)")
+    private fun applyLvl() {
+        chart.akOpt = Levels.AkOpt(Levels.AK_KEYS.filter { prefs.getBoolean("ak_$it", it != "eng" && it != "cvd") }.toSet(), prefs.getInt("ak_c1", 0), prefs.getInt("ak_c2", 0))
+        chart.llOn = Levels.LEV.map { it.id }.filter { prefs.getBoolean("ll_$it", true) }.toSet(); chart.llOld = prefs.getBoolean("ll_old", true)
+        chart.wvOn = WAVE.map { it.first }.filter { prefs.getBoolean("wv_$it", true) }.toSet()
+    }
+
+    private val lvlIo = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var lvlKey = ""
+    private val lvlAt = HashMap<String, Long>()
+    /** Gröbere Kerzen für Anker (alle 5 min) und Richtung je Zeiteinheit für den Wellenanker (5m/15m jede Minute, sonst alle 5 min). */
+    private fun loadLvl() {
+        if (!chart.showAnker && !chart.showWave) return
+        val key = "$ex:$sel:$tf"; val now = System.currentTimeMillis(); if (key != lvlKey) { lvlKey = key; lvlAt.clear() }
+        val e = ex; val s = sel
+        fun due(n: String, ms: Long) = (now - (lvlAt[n] ?: 0L) >= ms).also { if (it) lvlAt[n] = now }
+        if (chart.showAnker && due("ank", 300_000)) lvlIo.execute {
+            fun g(t: String, old: List<Candle>) = try { Api.klinesEx(e, s, t, 1000) } catch (x: Exception) { old }
+            val o = chart.lvl; val r = Levels.Src(g("1h", o.h), g("1T", o.d), g("1W", o.w)); main.post { if (key == lvlKey) chart.lvl = r }
+        }
+        if (chart.showWave) for ((t, ms) in Levels.MTF) if (due("w$t", if (t == "5m" || t == "15m") 60_000 else 300_000)) lvlIo.execute {
+            val v = try { val n = System.currentTimeMillis(); Levels.waveDir(Api.klinesEx(e, s, t, 300).filter { it.t + ms <= n }) } catch (x: Exception) { return@execute }
+            main.post { if (key == lvlKey) chart.mtf = chart.mtf + (t to v) }
+        }
+    }
+
+    /** ⓘ: Auswertung für den gewählten Markt. */
+    private var infoB: TextView? = null
+    private fun updInfo() {
+        val m = Analysis.of(this, ex, sel); val ts = m?.getJSONArray("tfs"); val t = ts?.let { l -> (0 until l.length()).map { l.getJSONObject(it) }.let { x -> x.firstOrNull { it.getString("tf") == Analysis.tfOf(tf) } ?: x[0] } }
+        val c = t?.let { Analysis.VERDICT.getValue(it.getString("verdict")).second }
+        infoB?.apply { setTextColor(c ?: Ui.MUT); background = Ui.bg(Sheet.GLASS, dpf(15f), c ?: Ui.LINE) }
+    }
+    private fun openInfo() = Analysis.sheet(this, ex, sel, tf, { updInfo() }) { inds, t ->
+        for (k in inds) if (indDefs.any { it.first == k }) { prefs.edit().putBoolean(k, true).apply(); applyInd(k, true) }
+        if (t != tf && t in tfs) { tf = t; prefs.edit().putString("tf", t).apply(); buildTf(); chart.clear(); needFull = true; refreshSoon() }
+        refreshFav(); updInfo()
+        if (inds.isNotEmpty()) Toast.makeText(this, "✓ Eingeschaltet: " + inds.mapNotNull { k -> indDefs.firstOrNull { it.first == k }?.second }.joinToString(", "), Toast.LENGTH_LONG).show()
+    }
+
+    /** Vorlagen neben dem Fib-/Ext-Knopf; der Chart bleibt dabei bedienbar. */
+    private var tplPop: android.widget.PopupWindow? = null
+    private fun tplPopup(key: String) {
+        val v = toolBtns[key]?.takeIf { it.isShown } ?: chart; val cur = DrawTpl.def(this, key); val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(6), dp(6), dp(6), dp(6)) }
+        val pw = android.widget.PopupWindow(col, dp(220), WRAP_CONTENT, false); pw.isOutsideTouchable = true; tplPop = pw
+        col.addView(label(12f, Ui.MUT).apply { text = "Vorlage – oder gleich zeichnen"; setPadding(dp(10), dp(4), dp(10), dp(6)) })
+        DrawTpl.list(this, key).forEachIndexed { i, x -> val on = if (cur == null) i == (if (key == "fib") 2 else 0) else x.same(cur)
+            col.addView(label(14f, if (on) Ui.BG else Ui.INK, on).apply { text = x.name; maxLines = 1; setPadding(dp(10), dp(9), dp(10), dp(9)); background = Ui.bg(if (on) Ui.ACC else 0x22FFFFFF, dpf(8f)); setOnClickListener { DrawTpl.use(this@TradingActivity, key, x); pw.dismiss() } }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(4) }) }
+        pw.setBackgroundDrawable(Ui.bg(0xF2121922.toInt(), dpf(12f), Ui.LINE)); pw.elevation = dpf(8f)
+        val at = IntArray(2); v.getLocationInWindow(at); pw.showAtLocation(chart, Gravity.TOP or Gravity.START, if (v === chart) at[0] + dp(8) else at[0] + v.width + dp(6), at[1] + if (v === chart) dp(60) else 0)
     }
 
     private var sfAt = 0L
@@ -1731,6 +1781,7 @@ class TradingActivity : Activity() {
         loadOi()
         loadAio()
         loadLive()
+        loadLvl(); updInfo()
         if (busy) return
         busy = true
         val cs = coins; val s = sel; val t = tf
@@ -1791,7 +1842,7 @@ class TradingActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        main.removeCallbacks(loop)
+        main.removeCallbacks(loop); tplPop?.dismiss()
         Stream.stop(); streamKey = ""
     }
 

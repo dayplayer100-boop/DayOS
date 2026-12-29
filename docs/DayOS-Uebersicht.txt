@@ -42,8 +42,8 @@ Indikatoren:
   Oszillatoren: RSI 14, MACD 12/26/9, Stochastik 14/3
   Web/PC zusätzlich: ƒx-Indikatoren-Auswahl mit 17 Bibliotheks-Indikatoren und eigenen Indikatoren (Format: docs/INDIKATOREN.md)
   Volumen/Zonen: Volumen, Zonen-Score (Order Blocks, Volumenprofil, Vector Candles), LuxAlgo-Stil
-  Eigene:       AIO + Spot/Futures + Wellenanker, SK-Sequenzen (GKL 50), Trade-Plan
-  Liquidität:   Liq-Heatmap, Orderbuch-Heatmap live, Liquidationen live, Spot gegen Futures (CVD)
+  Eigene:       Anker (VWAPs, EMAs, Zonen), Wellenanker, AIO + Spot/Futures, SK-Sequenzen (GKL 50), Trade-Plan
+  Liquidität:   Liq-Heatmap, Liquidation Levels, Liquidationen live, Spot gegen Futures (CVD)
 Zeichnen: Linien, Fibonacci, Fib-Extension, Kanal, 0-A-B-C, Long/Short-Position (CRV), Text, Pinsel, Alarm.
   Magnet rastet auf Open/High/Low/Close ein, Lupe, Rückgängig/Wiederholen.
 „+“ am Fadenkreuz (Finger über den Chart ziehen): Linie, Long, Short, Alarm, 🎮 Demo-Long/-Short hier.

@@ -307,6 +307,13 @@ class App : Application() {
             hp.edit().putBoolean("migUni1", true).apply()
         }
         Sync.init(this)
+        // Einmalig: neues Aussehen (Violett, neue Heatmap-Farben, 3 Tage) und Orderbuch entfernt. Nach Sync.init, damit die Änderung als neu gilt; eigene Farbwahl bleibt.
+        if (!hp.getBoolean("mig190", false)) {
+            val tp = getSharedPreferences("trading", MODE_PRIVATE); val e = tp.edit()
+            if (tp.getInt("chTheme", 1) == 1) e.putInt("chTheme", 4); if (tp.getInt("hpal", 1) == 1) e.putInt("hpal", 0); if (tp.getInt("hwin", 24) == 24) e.putInt("hwin", 72)
+            tp.getString("favs", null)?.let { f -> e.putString("favs", (listOf("anker", "liq", "liqlv", "welle") + f.split(",")).filter { it.isNotBlank() && it != "book" }.distinct().joinToString(",")) }
+            e.apply(); hp.edit().putBoolean("mig190", true).apply()
+        }
         idleH.postDelayed(idle, 10_000)
         Ui.ACC = getSharedPreferences("home", MODE_PRIVATE).getInt("accent", Ui.ACC)
         val prev = Thread.getDefaultUncaughtExceptionHandler()

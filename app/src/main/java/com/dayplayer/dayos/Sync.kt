@@ -40,7 +40,7 @@ object Sync {
     val APPEAR = setOf(
         "home:accent", "home:saverClockStyle", "home:saverBg", "home:saverInk",
         "trading:chTheme", "trading:chStyle", "trading:chGrid", "trading:gridColor", "trading:gridW", "trading:chOhlc", "trading:chWm",
-        "trading:chCd", "trading:chSessBg", "trading:chSessLbl", "trading:wmSize", "trading:wmAlpha", "trading:wmPos",
+        "trading:chCd", "trading:chVolOp", "trading:chSessBg", "trading:chSessLbl", "trading:wmSize", "trading:wmAlpha", "trading:wmPos",
         "trading:showTools", "trading:favBar", "trading:layout"
     )
 

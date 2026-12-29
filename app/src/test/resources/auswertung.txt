@@ -1,0 +1,8 @@
+DAYOS-AUSWERTUNG
+{"v":1,"at":"2026-12-29","markets":[
+ {"key":"Binance Futures:BTC","note":"Beste Zeit 14–18 Uhr, am Wochenende meiden.","tfs":[
+  {"tf":"15m","verdict":"gut","how":"Engulfing in Trendrichtung, einsteigen erst wenn ADX über 25.","wr":62.5,"avgR":0.31,"sumR":18.6,"n":60,"pf":1.7,"dd":5.2,"days":100,"from":"2026-09-20","to":"2026-12-29","tested":4200,"good":["Engulfing","Trend-EMA 200","ADX"],"bad":["Stochastik","Bollinger-Rücklauf"],"wait":"RSI über 50 abwarten: +0,08 R je Trade","hours":"14–18 Uhr","levels":"0,618 reagiert in 58 % der Fälle","show":["ema","anker","welle"],
+   "bot":{"sigs":["engulf","trend:200","adx:25"],"side":"both","stop":"atr","slX":2,"crv":2,"be":true,"tp1":true,"tp1R":0.5,"win":3}},
+  {"tf":"5m","verdict":"keins","how":"Nach Gebühren kein stabiler Vorteil."}
+ ]}
+]}

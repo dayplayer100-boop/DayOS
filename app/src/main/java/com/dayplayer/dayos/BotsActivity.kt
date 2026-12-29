@@ -61,7 +61,7 @@ class BotsActivity : Activity() {
         })
         box.addView(head)
         box.addView(LinearLayout(this).apply {
-            listOf<Pair<String, () -> Unit>>("⌨ Befehl einfügen" to { command() }, "📊 Auswertung für Claude kopieren" to { copyFor(null) }).forEachIndexed { i, (t, act) ->
+            listOf<Pair<String, () -> Unit>>("⌨ Befehl / Auswertung einfügen" to { Analysis.paste(this@BotsActivity) { draw() } }, "📊 Auswertung für Claude kopieren" to { copyFor(null) }).forEachIndexed { i, (t, act) ->
                 addView(tv(14f, Ui.INK, t, true).apply { gravity = Gravity.CENTER; background = Ui.bg(0x33000000, dpf(10f), Ui.LINE, 2); setPadding(dp(4), dp(11), dp(4), dp(11)); setOnClickListener { act() } },
                     LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { if (i > 0) leftMargin = dp(8) }) }
         }, full())
@@ -139,31 +139,7 @@ class BotsActivity : Activity() {
     // ---------- Befehl von Claude ----------
     private fun copyFor(id: String?) {
         getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("DayOS Bots", Bots.forClaude(this, id)))
-        toast("📊 Auswertung kopiert. In Claude einfügen, Wunsch dazuschreiben und die Antwort hier unter „Befehl einfügen“ einsetzen.")
-    }
-
-    private fun command() {
-        Sheet.open(this, "⌨ Bot-Befehl", widthDp = 460, solid = true) { p, d ->
-            Sheet.note(p, "1. „Auswertung für Claude kopieren“ antippen, in Claude einfügen und dazuschreiben, was du willst.\n2. Den Befehl aus der Antwort kopieren und hier einfügen.\n3. Vorschau prüfen, übernehmen.")
-            val e = EditText(this).apply { hint = "DAYOS-BOTS\n{ … }"; textSize = 13f; typeface = Typeface.MONOSPACE; setTextColor(Ui.INK); setHintTextColor(Ui.MUT); gravity = Gravity.TOP; minLines = 5; maxLines = 9
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; background = Ui.bg(0x33000000, dpf(10f), Ui.LINE, 2); setPadding(dp(10), dp(10), dp(10), dp(10)) }
-            Sheet.button(p, "📋 Aus Zwischenablage einfügen") {
-                val t = getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)
-                if (t.isNullOrBlank()) toast("Zwischenablage ist leer") else e.setText(t)
-            }
-            p.addView(e, full())
-            val out = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; p.addView(out)
-            fun check() {
-                out.removeAllViews(); val t = e.text.toString(); if (t.isBlank()) return
-                val r = Bots.parse(this, t)
-                if (r.err != null) { out.addView(tv(14f, Ui.DN, "✗ ${r.err}\nEs wird nichts geändert.", true), full(10)); return }
-                Sheet.section(out, "Vorschau")
-                for (x in r.lines) out.addView(tv(14f, if (x.startsWith("🗑")) Ui.DN else Ui.INK, x).apply { setPadding(0, dp(4), 0, dp(4)) })
-                // beim Übernehmen neu prüfen: inzwischen kann ein Sync etwas geändert haben
-                Sheet.button(out, "✓ Übernehmen & rechnen", true) { val q = Bots.parse(this, t); if (q.lines != r.lines) { check(); toast("Die Bots haben sich inzwischen geändert – bitte Vorschau noch einmal prüfen.") } else { Bots.apply(this, q); d.dismiss(); draw(); toast("✓ ${q.lines.size} Änderung${if (q.lines.size == 1) "" else "en"} übernommen") } }
-            }
-            e.addTextChangedListener(object : android.text.TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}; override fun afterTextChanged(s: android.text.Editable?) = check() })
-        }
+        toast("📊 Auswertung kopiert. In Claude einfügen, Wunsch dazuschreiben und die Antwort hier unter „Befehl / Auswertung einfügen“ einsetzen.")
     }
 
     // ---------- Ergebnis ----------

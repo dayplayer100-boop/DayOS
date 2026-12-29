@@ -652,7 +652,7 @@ class ChartView(ctx: Context) : View(ctx) {
         fun yr(r: Int) = yOf(heatHi - r * (heatHi - heatLo) / R)
         if (heatSide) {
             val pw = plotW * if (resources.configuration.smallestScreenWidthDp < 600) 0.22f else 0.17f
-            // links (Standard), damit rechts das Volumenprofil vom Zonen-Score frei bleibt
+            // links (Standard), damit rechts die aktuellen Kerzen frei bleiben
             val x0 = if (heatLeft) 0f else plotW - pw
             fillP.color = 0xCC12081F.toInt(); cv.drawRect(x0, 0f, x0 + pw, priceH, fillP)
             // Balken je Preis
@@ -2505,7 +2505,7 @@ class ChartView(ctx: Context) : View(ctx) {
 
     private fun drawZones(cv: Canvas, i0: Int, i1: Int, plotH: Float) {
         val n = candles.size
-        // Volumenprofil rechts im Chart
+        // Volumen je Preis: nur für Punkte und POC, die Balken zeichnet nur noch der LuxAlgo-Stil
         val bins = 40
         val prof = profile(i0, i1, bins)
         val maxB = prof.maxOrNull() ?: 0.0
@@ -2513,18 +2513,11 @@ class ChartView(ctx: Context) : View(ctx) {
         val hvn = ArrayList<Double>()
         var poc = 0
         if (maxB > 0) {
-            val pw = plotW * 0.18f
-            val bh = priceH / bins
             for (j in 0 until bins) {
                 if (prof[j] > prof[poc]) poc = j
                 val isH = prof[j] > 1.3 * mean && (j == 0 || prof[j] >= prof[j - 1]) && (j == bins - 1 || prof[j] >= prof[j + 1])
                 val price = mn + (j + 0.5) * (mx - mn) / bins
                 if (isH) hvn.add(price)
-                val isL = prof[j] < 0.35 * mean
-                zoneP.color = when { isH -> 0x5500BCD4; isL -> 0x22FFFFFF; else -> 0x33FFFFFF }
-                val w = (prof[j] / maxB * pw).toFloat()
-                val y = yOf(price)
-                cv.drawRect(plotW - w, y - bh / 2 + 1, plotW, y + bh / 2 - 1, zoneP)
             }
             val pocP = mn + (poc + 0.5) * (mx - mn) / bins
             lvlP.color = 0xFFFFD54F.toInt()

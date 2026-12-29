@@ -639,7 +639,7 @@ class TradingActivity : Activity() {
             g("welle", "🌊 Wellenanker", "Schwung, Geldfluss, Wendepunkte, sechs Zeiteinheiten", apply = { applyInd("welle", it) }) { b ->
                 for ((k, n) in WAVE) Sheet.toggle(b, n, null, prefs.getBoolean("wv_$k", true)) { prefs.edit().putBoolean("wv_$k", it).apply(); applyLvl() }
             }
-            t("zones", "Zonen-Score", "Order Blocks, Volumenprofil, Vector Candles") { applyInd("zones", it) }
+            t("zones", "Zonen-Score", "Order Blocks, meistgehandelter Preis, Vector Candles") { applyInd("zones", it) }
             g("sk", "📐 SK-Sequenzen · GKL 50", "0→A impulsiv, Einstieg bei Berührung GKL 50, SL Punkt 0", apply = { applyInd("sk", it) }) { b ->
                 Sheet.note(b, "Swing-Länge (Kerzen links/rechts)")
                 val lens = listOf(5, 10, 15, 20)
@@ -746,7 +746,7 @@ class TradingActivity : Activity() {
         }
         Sheet.toggle(box, "Lila Hintergrund", "wie bei CoinGlass", prefs.getBoolean("hbg", true)) { prefs.edit().putBoolean("hbg", it).apply(); chart.heatBg = it }
         Sheet.toggle(box, "Profil + Summenkurve rechts", "offene Liquidität je Preis, rot = Shorts oben, grün = Longs unten", prefs.getBoolean("hside", true)) { prefs.edit().putBoolean("hside", it).apply(); chart.heatSide = it }
-        Sheet.toggle(box, "Profil links anzeigen", "aus = rechts (rechts liegt sonst das Volumenprofil vom Zonen-Score)", prefs.getBoolean("hleft", true)) { prefs.edit().putBoolean("hleft", it).apply(); chart.heatLeft = it }
+        Sheet.toggle(box, "Profil links anzeigen", "aus = rechts", prefs.getBoolean("hleft", true)) { prefs.edit().putBoolean("hleft", it).apply(); chart.heatLeft = it }
         Sheet.toggle(box, "Max. Liquidationen beschriften", "größte Short-Liq. über und Long-Liq. unter dem Kurs", prefs.getBoolean("hlbl", true)) { prefs.edit().putBoolean("hlbl", it).apply(); chart.heatLabels = it }
         Sheet.note(box, "Zeitraum (wie bei CoinGlass: welche Positionen zählen)")
         val wins = listOf(12, 24, 72, 168, 0)

@@ -218,7 +218,8 @@ class ChartView(ctx: Context) : View(ctx) {
         if ("area" in wvOn) area(2.0, w.mf, 0xBF22E582.toInt(), 0x7322E582, 0x73FF3B5C, 0xBFFF3B5C.toInt(), pos = floatArrayOf(0f, .499f, .501f, 1f))
         path.reset(); for (i in i0..i1) if (i == i0) path.moveTo(x(i), y(w.w1[i])) else path.lineTo(x(i), y(w.w1[i])); lnP.color = 0xF278AFFF.toInt(); lnP.strokeWidth = dp(1.2f); cv.drawPath(path, lnP)
         if ("div" in wvOn) for (d in w.div) { if (d.b < i0 || d.a > i1) continue; lnP.color = if (d.up) 0xFF4ADE80.toInt() else 0xFFFF5370.toInt(); lnP.strokeWidth = dp(2f); cv.drawLine(x(d.a), y(w.w2[d.a]), x(d.b), y(w.w2[d.b]), lnP) }
-        if ("dots" in wvOn) for (d in w.dots) { if (d.i < i0 || d.i > i1) continue; val r = dp(if (d.big) 5f else 2.8f); dotP.color = 0xFF0A0518.toInt(); cv.drawCircle(x(d.i), y(w.w2[d.i]), r + dp(1f), dotP); dotP.color = if (d.up) 0xFF22E582.toInt() else 0xFFFF3B5C.toInt(); cv.drawCircle(x(d.i), y(w.w2[d.i]), r, dotP) }
+        if ("dots" in wvOn) for (d in w.dots) { if (d.i < i0 || d.i > i1) continue; val r = dp(if (d.big) 5.5f else 3.6f); val y = y(w.w1[d.i]); val live = d.i == candles.size - 1   // laufende Kerze: blass, kann noch verschwinden
+            dotP.color = al(0x0A0518, if (live) .45f else 1f); cv.drawCircle(x(d.i), y, r + dp(1f), dotP); dotP.color = al(if (d.up) 0x22E582 else 0xFF3B5C, if (live) .45f else 1f); cv.drawCircle(x(d.i), y, r, dotP) }
         if ("strip" in wvOn) for (i in i0..i1) { fillP.color = if (w.up[i]) 0xD922E582.toInt() else 0xD9FF3B5C.toInt(); cv.drawRect(x(i) - cw / 2, bot - dp(4f), x(i) + cw / 2 + .5f, bot, fillP) }
         // Kopf: Richtung je Zeiteinheit
         val (say, sc) = Levels.waveSay(mtf); chipP.textSize = sp(if (small) 9f else 11f); val nm = if (small) "Welle" else "Wellenanker"; val cwd = dp(if (small) 25f else 32f); val y1 = top + dp(5f); val y2 = y1 + dp(15f); val ty = y2 - dp(4.5f)

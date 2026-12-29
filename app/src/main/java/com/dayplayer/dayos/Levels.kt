@@ -150,13 +150,23 @@ object Levels {
     class Dot(val i: Int, val up: Boolean, val big: Boolean)
     class Div(val a: Int, val b: Int, val up: Boolean)
     class Wave(val w1: DoubleArray, val w2: DoubleArray, val mf: DoubleArray, val up: BooleanArray, val dots: List<Dot>, val div: List<Div>)
+    /** Punkte an Wendepunkten: neues Tief/Hoch der letzten 5 Kerzen (tiefer/höher als die 15 davor), Welle auf derselben Seite und schon gedreht, Kurs mind. 1,2 ATR zurück. Je Tief/Hoch ein Punkt; groß = Welle war im Extrem (±53). Verschwindet nach Kerzenschluss nicht mehr. */
+    private fun dots(K: List<Candle>, w: DoubleArray): List<Dot> {
+        val at = atr(K); val out = ArrayList<Dot>(); var lu = -1; var ld = -1
+        for (i in 20 until K.size) {
+            var lo = i; var hi = i; for (j in i - 1 downTo i - 4) { if (K[j].l < K[lo].l) lo = j; if (K[j].h > K[hi].h) hi = j }
+            val mn = minOf(w[i], w[i - 1], w[i - 2]); val mx = maxOf(w[i], w[i - 1], w[i - 2])
+            if (lo != lu && mn <= 0 && w[i] > w[i - 1] && K[i].c - K[lo].l >= 1.2 * at[i] && (max(0, lo - 15) until lo).none { K[it].l < K[lo].l }) { out.add(Dot(i, true, mn <= -53)); lu = lo }
+            if (hi != ld && mx >= 0 && w[i] < w[i - 1] && K[hi].h - K[i].c >= 1.2 * at[i] && (max(0, hi - 15) until hi).none { K[it].h > K[hi].h }) { out.add(Dot(i, false, mx >= 53)); ld = hi }
+        }
+        return out
+    }
     fun wave(K: List<Candle>): Wave? {
         val n = K.size; if (n < 30) return null
         val h = DoubleArray(n) { (K[it].h + K[it].l + K[it].c) / 3 }; val es = Ind.ema(h, 9); val de = Ind.ema(DoubleArray(n) { abs(h[it] - es[it]) }, 9)
         val w1 = Ind.ema(DoubleArray(n) { if (de[it] > 0) (h[it] - es[it]) / (.015 * de[it]) else 0.0 }, 12); val w2 = Ind.sma(w1, 3)
         val mf = Ind.sma(DoubleArray(n) { val k = K[it]; if (k.h > k.l) (k.c - k.o) / (k.h - k.l) * 150 else 0.0 }, 60); for (i in 0 until n) mf[i] -= 2.5
-        val e50 = Ind.ema(DoubleArray(n) { K[it].c }, 50); val dots = ArrayList<Dot>(); val div = ArrayList<Div>()
-        for (i in 1 until n) if (w1[i] > w2[i] && w1[i - 1] <= w2[i - 1] && w2[i] <= -20) dots.add(Dot(i, true, w2[i] <= -53)) else if (w1[i] < w2[i] && w1[i - 1] >= w2[i - 1] && w2[i] >= 20) dots.add(Dot(i, false, w2[i] >= 53))
+        val e50 = Ind.ema(DoubleArray(n) { K[it].c }, 50); val dots = dots(K, w1); val div = ArrayList<Div>()
         var ph = -1; var pl = -1
         for (i in 5 until n - 6) {
             var a = true; var b = true; for (j in i - 5..i + 5) { if (w2[j] > w2[i]) a = false; if (w2[j] < w2[i]) b = false }

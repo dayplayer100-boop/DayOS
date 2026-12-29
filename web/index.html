@@ -952,7 +952,7 @@ const ITIP={btc15:"Nur BTC auf 15m, Long und Short: Eine Kerze umschließt die v
  plan:"Trade-Plan aus der nächsten starken Zone: Einstieg, SL, BE, Ziel. Achten auf: Bewertung (★), CRV und Marktumfeld. 🧪 Backtest zeigt, wie es früher gelaufen wäre (historisch).",
  liq:"Liquidations-Heatmap (Modell aus Kurs/Volumen/Hebel). Achten auf: helle Cluster ziehen den Kurs oft an; Modell, keine echten Börsendaten.",
  anker:"Ankerpunkte wie bei großen Händlern: VWAP ab Tages-, Wochen-, Monatsbeginn, ab Allzeithoch/-tief und ab dem letzten Swing. Achten auf: mehrere Linien dicht beieinander = starke Zone; Dreiecke markieren Swing-Hochs/-Tiefs (erst 10 Kerzen später sicher). Alles einzeln schaltbar über ⚙. Kein Signal, keine Garantie.",
- welle:"Blaue Welle = Schwung (WaveTrend), grün/rote Fläche = Geldfluss. Punkt grün/rot = Kurs und Welle drehen nach einem neuen Tief/Hoch, groß = aus dem Extrembereich. Kommt meist 1–2 Kerzen nach der Wende; blass = Kerze läuft noch. Linien = Divergenz (Kurs und Welle uneinig). Oben: Richtung je Zeiteinheit aus geschlossenen Kerzen; ab 4 von 6 einig → Long/Short suchen. Kein Einstiegspreis, rückblickend, keine Garantie.",
+ welle:"Blaue Welle = Schwung (WaveTrend), grün/rote Fläche = Geldfluss. Punkt grün/rot = die Wellen kreuzen sich unter −53 / über +53, groß = ab ±70; blass = Kerze läuft noch. Linien = Divergenz (Kurs und Welle uneinig). Oben: Richtung je Zeiteinheit aus geschlossenen Kerzen; ab 4 von 6 einig → Long/Short suchen. Kein Einstiegspreis, rückblickend, keine Garantie.",
  liqlv:"Preise, an denen gehebelte Positionen vermutlich liquidiert werden: hoher (100x), mittlerer (50x), niedriger Hebel (25x). Entstehen bei großen Positions-Zuwächsen (Open Interest) und laufen, bis der Kurs sie berührt; danach blass. Modell, keine Börsendaten.",
  liqlive:"Echte Liquidationen live (Binance Futures). Achten auf: Häufungen nach starken Bewegungen – oft Ende eines Schubs.",
  sf:"Swing-Failure: Kurs sticht über/unter ein Swing-Hoch/-Tief und schließt zurück. Achten auf: Volumen und Rückkehr in die Range."};
@@ -1118,14 +1118,13 @@ function llCalc(K,oi,o){const n=K.length;if(n<30)return null;const iv=K[1].t-K[0
  for(let i=0;i<n;i++){const k=K[i];act=act.filter(L=>{if(L.long?k.l<=L.p:k.h>=L.p){L.e=i;return false}return true});if(!(ev[i]>0&&ev[i]>=thr))continue;const tp=(k.h+k.l+k.c)/3;
   LLT.forEach(([id,x],t)=>{if(!o[id])return;for(const long of[true,false]){const p=long?tp*(1-1/x+.004):tp*(1+1/x-.004);if(act.some(L=>L.t==t&&L.long==long&&Math.abs(L.p-p)<.15*at[i]))continue;const L={p,s:i,e:-1,long,t,a:ev[i]/top};act.push(L);all.push(L)}})}
  return{all,est}}
-/** Punkte an Wendepunkten: neues Tief/Hoch der letzten 5 Kerzen (tiefer/höher als die 15 davor), Welle auf derselben Seite und schon gedreht, Kurs mind. 1,2 ATR zurück. Je Tief/Hoch ein Punkt; groß = Welle war im Extrem (±53). Verschwindet nach Kerzenschluss nicht mehr. */
-function wvDots(K,w1){const at=atrA(K),D=[];let lu=-1,ld=-1;for(let i=20;i<K.length;i++){let lo=i,hi=i;for(let j=i-1;j>=i-4;j--){if(K[j].l<K[lo].l)lo=j;if(K[j].h>K[hi].h)hi=j}
-  const mn=Math.min(w1[i],w1[i-1],w1[i-2]),mx=Math.max(w1[i],w1[i-1],w1[i-2]);
-  if(lo!=lu&&mn<=0&&w1[i]>w1[i-1]&&K[i].c-K[lo].l>=1.2*at[i]){let ok=true;for(let j=lo-1;j>=Math.max(0,lo-15)&&ok;j--)if(K[j].l<K[lo].l)ok=false;if(ok){D.push([i,1,mn<=-53]);lu=lo}}
-  if(hi!=ld&&mx>=0&&w1[i]<w1[i-1]&&K[hi].h-K[i].c>=1.2*at[i]){let ok=true;for(let j=hi-1;j>=Math.max(0,hi-15)&&ok;j--)if(K[j].h>K[hi].h)ok=false;if(ok){D.push([i,-1,mx>=53]);ld=hi}}}return D}
-/** Wellenanker: WaveTrend (9/12/3) mit Geldfluss, Punkten an Wendepunkten und Divergenzen. */
+/** Punkte: schnelle Welle kreuzt die langsame, während die langsame im Extrem steht (≥ 53 rot, ≤ −53 grün); groß ab ±70. Am 29.12.2026 gegen den Wellenanker aus dem Bitbull-Stream abgeglichen (BTC 15m): alle Punkte gleich. */
+function wvDots(w1,w2){const D=[];for(let i=20;i<w1.length;i++){const d=Math.sign(w1[i]-w2[i]);if(d&&d!=Math.sign(w1[i-1]-w2[i-1])&&-d*w2[i]>=53)D.push([i,d,-d*w2[i]>=70])}return D}
+/** Geldfluss: MFI 14 mit Volumen, um 0 gelegt und mit EMA 5 geglättet; ohne Volumen 0. */
+function wvFlow(K,h){const n=K.length,f=h.map((v,i)=>i?Math.sign(v-h[i-1])*v*(K[i].v||0):0),o=[];for(let i=0;i<n;i++){let u=0,d=0;for(let j=Math.max(0,i-13);j<=i;j++)f[j]>0?u+=f[j]:d-=f[j];o.push(u+d>0?160*(u/(u+d)-.5):0)}return ema(o,5)}
+/** Wellenanker: WaveTrend (9/12/3) mit Geldfluss (MFI), Punkten an Kreuzungen im Extrem und Divergenzen. */
 function wvCalc(K){const n=K.length;if(n<30)return null;const h=K.map(k=>(k.h+k.l+k.c)/3),es=ema(h,9),de=ema(h.map((v,i)=>Math.abs(v-es[i])),9),ci=h.map((v,i)=>de[i]>0?(v-es[i])/(.015*de[i]):0),w1=ema(ci,12),w2=sma(w1,3),
- mf=sma(K.map(k=>k.h>k.l?(k.c-k.o)/(k.h-k.l)*150:0),60).map(v=>v-2.5),e50=ema(K.map(k=>k.c),50),up=K.map((k,i)=>k.c>=e50[i]),dots=wvDots(K,w1),div=[];
+ mf=wvFlow(K,h),e50=ema(K.map(k=>k.c),50),up=K.map((k,i)=>k.c>=e50[i]),dots=wvDots(w1,w2),div=[];
  let ph=-1,pl=-1;for(let i=5;i+5<n-1;i++){let a=true,b=true;for(let j=i-5;j<=i+5;j++){if(w2[j]>w2[i])a=false;if(w2[j]<w2[i])b=false}
   if(a&&w2[i]>0){if(ph>=0&&i-ph<=60&&w2[i]<w2[ph]&&K[i].h>K[ph].h)div.push([ph,i,-1]);ph=i}if(b&&w2[i]<0){if(pl>=0&&i-pl<=60&&w2[i]>w2[pl]&&K[i].l<K[pl].l)div.push([pl,i,1]);pl=i}}
  return{w1,w2,mf,up,dots,div}}
@@ -1164,9 +1163,9 @@ const wvPrim=()=>prim("top",(x,W,Hh)=>{const w=LO.wv;if(!w||!O.wv||!K.length)ret
  for(const[v,c]of[[100,.18],[53,.32],[0,.4],[-53,.32],[-100,.18]])dash(x,0,Y(v),W,Y(v),`rgba(190,180,230,${c})`,1,v?[4,4]:[]);
  const area=(a,c)=>{const gr=x.createLinearGradient(0,Y(108),0,Y(-108));c.forEach(([p,q])=>gr.addColorStop(p,q));x.fillStyle=gr;x.beginPath();x.moveTo(X_(i0),y0);for(let i=i0;i<=i1;i++)x.lineTo(X_(i),Y(a[i]));x.lineTo(X_(i1),y0);x.closePath();x.fill()},line=(a,c,w)=>{x.strokeStyle=c;x.lineWidth=w;x.lineJoin="round";x.beginPath();for(let i=i0;i<=i1;i++)i==i0?x.moveTo(X_(i),Y(a[i])):x.lineTo(X_(i),Y(a[i]));x.stroke()};
  area(w.w1,[[0,"rgba(56,132,255,.85)"],[.5,"rgba(56,132,255,.3)"],[1,"rgba(56,132,255,.85)"]]);area(w.w2,[[0,"rgba(214,232,255,.8)"],[.5,"rgba(170,205,255,.3)"],[1,"rgba(214,232,255,.8)"]]);
- if(o.area)area(w.mf.map(v=>v*2),[[0,"rgba(34,229,130,.75)"],[.499,"rgba(34,229,130,.45)"],[.501,"rgba(255,59,92,.45)"],[1,"rgba(255,59,92,.75)"]]);line(w.w1,"rgba(120,175,255,.95)",1.2);
+ if(o.area)area(w.mf,[[0,"rgba(34,229,130,.75)"],[.499,"rgba(34,229,130,.45)"],[.501,"rgba(255,59,92,.45)"],[1,"rgba(255,59,92,.75)"]]);line(w.w1,"rgba(120,175,255,.95)",1.2);
  if(o.div)for(const[a,b,d]of w.div){if(b<i0||a>i1)continue;x.strokeStyle=d>0?"#4ADE80":"#FF5370";x.lineWidth=2;x.beginPath();x.moveTo(X_(a),Y(w.w2[a]));x.lineTo(X_(b),Y(w.w2[b]));x.stroke()}
- if(o.dots)for(const[i,d,big]of w.dots){if(i<i0||i>i1)continue;x.fillStyle=d>0?"#22E582":"#FF3B5C";x.strokeStyle="#0A0518";x.lineWidth=1;x.beginPath();x.arc(X_(i),Y(w.w1[i]),big?6:4,0,7);x.globalAlpha=i==w.w1.length-1?.45:1;x.fill();x.stroke();x.globalAlpha=1}
+ if(o.dots)for(const[i,d,big]of w.dots){if(i<i0||i>i1)continue;x.fillStyle=d>0?"#22E582":"#FF3B5C";x.strokeStyle="#0A0518";x.lineWidth=1;x.beginPath();x.arc(X_(i),Y(w.w2[i]),big?6:4,0,7);x.globalAlpha=i==w.w1.length-1?.45:1;x.fill();x.stroke();x.globalAlpha=1}
  if(o.strip)for(let i=i0;i<=i1;i++){x.fillStyle=w.up[i]?"rgba(34,229,130,.85)":"rgba(255,59,92,.85)";x.fillRect(X_(i)-cw/2,Hh-5,cw+.5,5)}
  const[t,c]=wvSay(X.mtf);x.font="600 11px Roboto,Segoe UI,sans-serif";let px=8;x.fillStyle="rgba(10,8,22,.8)";rrect(x,4,4,x.measureText("Wellenanker  "+t).width+WVT.length*36+24,20,6);x.fill();x.fillStyle="#E8EEF4";x.fillText("Wellenanker",px+2,18);px+=x.measureText("Wellenanker").width+10;
  for(const tf of WVT){const v=X.mtf[tf],q=v==1?"#22C55E":v==-1?"#FF4D6D":"#64748B";x.fillStyle=rgba(q,.3);rrect(x,px,7,33,14,4);x.fill();x.fillStyle=v?q:"#A9B4C0";x.textAlign="center";x.fillText(tf,px+16.5,18);x.textAlign="left";px+=36}x.fillStyle=c;x.fillText(t,px+4,18)});
@@ -1634,7 +1633,7 @@ function isetUi(){const seg=(id,o,cur)=>`<div class="seg">${o.map((t,i)=>`<butto
  ${cb("heat.bg","Dunkler Hintergrund",hs.bg)}${cb("heat.side","Profil + Summenkurve",hs.side)}${cb("heat.left","Profil links",hs.left)}${cb("heat.lbl","Max. Liquidationen beschriften",hs.lbl)}
  <div class="m">Zeitraum</div>${seg("win",["12 Std","24 Std","3 T","7 T","Alles"],[12,24,72,168,0].indexOf(hs.win))}<div class="m">Hebel im Modell</div><div class="seg">${["10x","25x","50x","100x"].map((l,i)=>`<button data-lev="${i}" class="${hs.lev[i]?"on":""}">${l}</button>`).join("")}</div>`)+
  sec("liqlv","🎯 Liquidation Levels",LLT.map(([k,x,n,c])=>cb("ll."+k,dot(c)+n+"er Hebel ("+x+"x)",l[k])).join("")+cb("ll.old","Schon berührte Level blass zeigen",l.old))+
- sec("welle","🌊 Wellenanker",cb("wv.area","Geldfluss (grün / rot)",w.area)+cb("wv.dots","Punkte an den Wendepunkten",w.dots)+cb("wv.div","Divergenz-Linien",w.div)+cb("wv.strip","Trend-Streifen unten (EMA 50)",w.strip))+
+ sec("welle","🌊 Wellenanker",cb("wv.area","Geldfluss (grün / rot)",w.area)+cb("wv.dots","Punkte (Wellen kreuzen im Extrem)",w.dots)+cb("wv.div","Divergenz-Linien",w.div)+cb("wv.strip","Trend-Streifen unten (EMA 50)",w.strip))+
  sec("sk","📐 SK-Sequenzen",`<div class="m">Swing-Länge (Kerzen links/rechts)</div>${seg("skLen",[5,10,15,20],[5,10,15,20].indexOf(S.sk.len))}<div class="m">Ziel (× Bewegung 0→A ab GKL 50)</div>${seg("skTgt",["0,618","0,786","1,0","1,618"],[.618,.786,1,1.618].indexOf(S.sk.tgt))}${cb("sk.good","Nur geprüfte Sequenzen (impulsiv + CVD)",S.sk.good)}`)+
  sec("plan","🧭 Trade-Plan",`${seg("crv",["1:2","1:3","1:4","1:5"],S.plan.crv-2)}${cb("plan.tp1","Teilgewinn TP1 (50 % raus)",S.plan.tp1)}${cb("plan.past","Vergangene Plan-Trades im Chart (Backtest + Auto)",S.plan.past)}<button data-bt="1" style="width:100%;margin-top:4px">🧪 Backtest & 🤖 Auto-Demo …</button>`)+
  sec("par","🔢 Längen (EMA, RSI, MACD …)",[["e1","EMA schnell"],["e2","EMA langsam"],["s1","SMA schnell"],["s2","SMA langsam"],["bbL","Bollinger Länge"],["bbK","Bollinger Breite (σ)"],["rsiL","RSI Länge"],["mF","MACD schnell"],["mS","MACD langsam"],["mG","MACD Signal"],["stL","Stoch Länge"],["stS","Stoch Glättung"],["lw","Linienstärke"]]

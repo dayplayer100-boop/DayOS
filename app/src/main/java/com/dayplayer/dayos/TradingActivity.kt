@@ -636,7 +636,7 @@ class TradingActivity : Activity() {
                 for (z in Levels.LEV) Sheet.toggle(b, "${z.name}er Hebel (${z.x}x)", null, prefs.getBoolean("ll_${z.id}", true)) { prefs.edit().putBoolean("ll_${z.id}", it).apply(); applyLvl() }
                 Sheet.toggle(b, "Schon berührte Level blass zeigen", null, prefs.getBoolean("ll_old", true)) { prefs.edit().putBoolean("ll_old", it).apply(); applyLvl() }
             }
-            g("welle", "🌊 Wellenanker", "Schwung, Geldfluss, Wendepunkte, sechs Zeiteinheiten", apply = { applyInd("welle", it) }) { b ->
+            g("welle", "🌊 Wellenanker", "Schwung, Geldfluss, Punkte im Extrem, sechs Zeiteinheiten", apply = { applyInd("welle", it) }) { b ->
                 for ((k, n) in WAVE) Sheet.toggle(b, n, null, prefs.getBoolean("wv_$k", true)) { prefs.edit().putBoolean("wv_$k", it).apply(); applyLvl() }
             }
             t("zones", "Zonen-Score", "Order Blocks, meistgehandelter Preis, Vector Candles") { applyInd("zones", it) }
@@ -1610,7 +1610,7 @@ class TradingActivity : Activity() {
 
     private val ANKER = listOf("d" to "Tages-VWAP", "w" to "Wochen-VWAP", "m" to "Monats-VWAP", "ath" to "VWAP ab Allzeithoch", "atl" to "VWAP ab Allzeittief", "sw" to "VWAP ab letztem Swing-Hoch / -Tief", "open" to "Tages-Eröffnung",
         "e50" to "EMA 50", "e21" to "EMA 21 (bis 1h)", "tri" to "Dreiecke an Swing-Hochs / -Tiefs", "zones" to "Angebot- / Nachfrage-Zonen", "vec" to "Volumen-Kerzen einfärben", "eng" to "Engulfing-Kerzen", "cvd" to "CVD-Fenster (geschätzt)")
-    private val WAVE = listOf("area" to "Geldfluss (grün / rot)", "dots" to "Punkte an den Wendepunkten", "div" to "Divergenz-Linien", "strip" to "Trend-Streifen unten (EMA 50)")
+    private val WAVE = listOf("area" to "Geldfluss (grün / rot)", "dots" to "Punkte (Wellen kreuzen im Extrem)", "div" to "Divergenz-Linien", "strip" to "Trend-Streifen unten (EMA 50)")
     private fun applyLvl() {
         chart.akOpt = Levels.AkOpt(Levels.AK_KEYS.filter { prefs.getBoolean("ak_$it", it != "eng" && it != "cvd") }.toSet(), prefs.getInt("ak_c1", 0), prefs.getInt("ak_c2", 0))
         chart.llOn = Levels.LEV.map { it.id }.filter { prefs.getBoolean("ll_$it", true) }.toSet(); chart.llOld = prefs.getBoolean("ll_old", true)

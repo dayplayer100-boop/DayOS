@@ -215,10 +215,10 @@ class ChartView(ctx: Context) : View(ctx) {
             fillP.color = Ui.INK; fillP.shader = LinearGradient(0f, top, 0f, bot, c, pos, Shader.TileMode.CLAMP); cv.drawPath(path, fillP); fillP.shader = null
         }
         area(1.0, w.w1, 0xD93884FF.toInt(), 0x4D3884FF, 0xD93884FF.toInt()); area(1.0, w.w2, 0xCCD6E8FF.toInt(), 0x4DAACDFF, 0xCCD6E8FF.toInt())
-        if ("area" in wvOn) area(2.0, w.mf, 0xBF22E582.toInt(), 0x7322E582, 0x73FF3B5C, 0xBFFF3B5C.toInt(), pos = floatArrayOf(0f, .499f, .501f, 1f))
+        if ("area" in wvOn) area(1.0, w.mf, 0xBF22E582.toInt(), 0x7322E582, 0x73FF3B5C, 0xBFFF3B5C.toInt(), pos = floatArrayOf(0f, .499f, .501f, 1f))
         path.reset(); for (i in i0..i1) if (i == i0) path.moveTo(x(i), y(w.w1[i])) else path.lineTo(x(i), y(w.w1[i])); lnP.color = 0xF278AFFF.toInt(); lnP.strokeWidth = dp(1.2f); cv.drawPath(path, lnP)
         if ("div" in wvOn) for (d in w.div) { if (d.b < i0 || d.a > i1) continue; lnP.color = if (d.up) 0xFF4ADE80.toInt() else 0xFFFF5370.toInt(); lnP.strokeWidth = dp(2f); cv.drawLine(x(d.a), y(w.w2[d.a]), x(d.b), y(w.w2[d.b]), lnP) }
-        if ("dots" in wvOn) for (d in w.dots) { if (d.i < i0 || d.i > i1) continue; val r = dp(if (d.big) 5.5f else 3.6f); val y = y(w.w1[d.i]); val live = d.i == candles.size - 1   // laufende Kerze: blass, kann noch verschwinden
+        if ("dots" in wvOn) for (d in w.dots) { if (d.i < i0 || d.i > i1) continue; val r = dp(if (d.big) 5.5f else 3.6f); val y = y(w.w2[d.i]); val live = d.i == candles.size - 1   // laufende Kerze: blass, kann noch verschwinden
             dotP.color = al(0x0A0518, if (live) .45f else 1f); cv.drawCircle(x(d.i), y, r + dp(1f), dotP); dotP.color = al(if (d.up) 0x22E582 else 0xFF3B5C, if (live) .45f else 1f); cv.drawCircle(x(d.i), y, r, dotP) }
         if ("strip" in wvOn) for (i in i0..i1) { fillP.color = if (w.up[i]) 0xD922E582.toInt() else 0xD9FF3B5C.toInt(); cv.drawRect(x(i) - cw / 2, bot - dp(4f), x(i) + cw / 2 + .5f, bot, fillP) }
         // Kopf: Richtung je Zeiteinheit

@@ -1,14 +1,17 @@
 package com.dayplayer.dayos
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import com.dayplayer.dayos.BotEval.text
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Bot-Konten auf Handy und Tablet: anlegen, rechnen, melden. Gleiche Felder wie am PC (web BOT0).
@@ -18,7 +21,7 @@ object Bots {
     val TF = linkedMapOf("5m" to 300_000L, "15m" to 900_000L, "1h" to 3_600_000L, "4h" to 14_400_000L, "1d" to 86_400_000L)
     val SIZE = linkedMapOf("risk%" to "Risiko %", "risk$" to "Verlust $", "margin" to "Margin $", "auto" to "Auto 1 %")
     private const val DAY = 86_400_000L
-    private const val MAX_PAGES = 240       // je 1000 Kerzen; reicht für 2 Jahre in 5m
+    private const val OFF = "Kurse nicht erreichbar"
 
     /** Bot-Einstellungen; unbekannte Felder anderer Geräte bleiben in [o] erhalten. */
     class Bot(val o: JSONObject) {
@@ -47,13 +50,14 @@ object Bots {
     class Res(val sig: String, val from: Long, val to: Long, val book: BotEngine.Book, val st: BotEngine.Stats, val open: List<BotEngine.Open>,
               val per: Map<String, Pair<Int, Double>>, val err: Map<String, String>)
 
-    private val io = Executors.newSingleThreadExecutor()
-    private val main = Handler(Looper.getMainLooper())
+    private val main by lazy { Handler(Looper.getMainLooper()) }
     val res = ConcurrentHashMap<String, Res>()
-    /** Läuft gerade: Bot-ID → Fortschritt 0–100. */
+    /** Rechnet oder wartet: Bot-ID → Fortschritt 0–100. */
     val busy = ConcurrentHashMap<String, Int>()
     var onChange: (() -> Unit)? = null
-    private fun ping() { main.post { onChange?.invoke() } }
+    private val pinged = AtomicBoolean()
+    /** Ansicht auffrischen, höchstens 4-mal je Sekunde. */
+    private fun ping() { if (pinged.compareAndSet(false, true)) main.postDelayed({ pinged.set(false); onChange?.invoke() }, 250) }
 
     private fun sp(c: Context) = c.getSharedPreferences("trading", Context.MODE_PRIVATE)
 
@@ -84,7 +88,7 @@ object Bots {
         sp(c).edit().putString("bot_" + b.id, b.o.toString()).apply()
     }
 
-    fun delete(c: Context, id: String) { sp(c).edit().putString("bot_$id", "").apply(); res.remove(id); base(c).edit().remove(id).apply() }
+    fun delete(c: Context, id: String) { sp(c).edit().putString("bot_$id", "").apply(); res.remove(id); file(c, id).delete(); base(c).edit().remove(id).apply() }
 
     /** Geprüften Befehl ausführen ([BotCmd]). */
     fun apply(c: Context, p: BotCmd.Plan) {
@@ -102,85 +106,129 @@ object Bots {
     /** Vorwärtstest ab jetzt neu beginnen. */
     fun restart(c: Context, b: Bot) { b.o.put("fwdFrom", System.currentTimeMillis()).put("braked", false); save(c, b); run(c, b.id) }
 
-    // ---------- Kerzen ----------
-    private class Hist(val from: Long, val k: ArrayList<Candle>)
-    /** Vorrat: viele Bots auf denselben Coins laden nur einmal, danach nur neue Kerzen. Zusammen höchstens [CANDLES]. */
-    private val cache = LinkedHashMap<String, Hist>(16, .75f, true)
-    private const val CANDLES = 300_000
+    // ---------- Hintergrund: Vorrat, Threads, Warteschlange ----------
+    private val api = Binance()
+    /** Bis wann Binance dieses Gerät gesperrt hat (HTTP 418); 0 = keine Sperre. */
+    val ban: Long get() = if (System.currentTimeMillis() < api.ban) api.ban else 0L
+    private lateinit var store: CandleStore
+    private lateinit var room: Room
+    private lateinit var crew: Crew
+    private var ready = false
+    private fun file(c: Context, id: String) = File(File(c.filesDir, "bots"), id.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".r")
 
-    private fun hist(key: String, tf: String, from: Long, to: Long, keep: Boolean, prog: (Double) -> Unit): List<Candle> {
-        val fut = key.startsWith("Binance Futures:"); val step = TF.getValue(tf); val ck = "$key|$tf"
-        val h = (if (keep) cache[ck]?.takeIf { it.from <= from } else null) ?: Hist(from, ArrayList())
-        val l = h.k
-        if (l.isNotEmpty()) l.removeAt(l.size - 1)              // die letzte Kerze war evtl. noch nicht fertig
-        var f = if (l.isEmpty()) h.from else l.last().t + step
-        val f0 = f; var n = 0
-        while (f < to && n++ < MAX_PAGES) {
-            val base = if (fut) "https://fapi.binance.com/fapi/v1" else "https://api.binance.com/api/v3"
-            val a = JSONArray(page("$base/klines?symbol=${coin(key)}USDT&interval=$tf&limit=1000&startTime=$f"))
-            if (a.length() == 0) break
-            for (i in 0 until a.length()) {
-                val x = a.getJSONArray(i); val t = x.getLong(0)
-                if (t < to && (l.isEmpty() || t > l.last().t)) l.add(Candle(t, x.getDouble(1), x.getDouble(2), x.getDouble(3), x.getDouble(4), x.getDouble(7), 2 * x.getDouble(9) - x.getDouble(5)))
-            }
-            val nx = a.getJSONArray(a.length() - 1).getLong(0) + step
-            if (nx <= f) break
-            f = nx; prog(((f - f0).toDouble() / (to - f0)).coerceIn(0.0, 1.0))
-        }
-        if (!keep) return l
-        cache[ck] = h; var sum = cache.values.sumOf { it.k.size }
-        val it = cache.entries.iterator(); while (sum > CANDLES && it.hasNext()) { val e = it.next(); if (e.value !== h) { sum -= e.value.k.size; it.remove() } }
-        val a = l.indexOfFirst { x -> x.t >= from }; return if (a <= 0) (if (a < 0) emptyList() else l) else l.subList(a, l.size)
+    /** Beim App-Start: gespeicherte Ergebnisse laden. Mehrfach rufen schadet nicht. */
+    @Synchronized fun open(c: Context) {
+        if (ready) return
+        val app = c.applicationContext; val am = app.getSystemService(ActivityManager::class.java)
+        store = CandleStore(File(app.cacheDir, "kerzen"), api)
+        room = Room((Runtime.getRuntime().maxMemory() / 700).toInt().coerceIn(50_000, 1_000_000))      // grob 350 Byte je Kerze beim Rechnen, höchstens der halbe Speicher
+        low = am == null || am.isLowRamDevice || ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem < 3_500_000_000L
+        crew = Crew(threads(app)); api.ban = base(app).getLong("ban", 0L)
+        val ids = load(app).map { it.id }
+        for (id in ids) try { file(app, id).takeIf { it.exists() }?.let { f -> BotFile.read(id, f.readBytes())?.let { res.putIfAbsent(id, it) } } } catch (e: Exception) { }
+        val keep = ids.map { file(app, it).name }.toSet(); File(app.filesDir, "bots").listFiles()?.forEach { if (it.name !in keep) it.delete() }
+        ready = true
     }
+    private var low = false
+    /** Gleichzeitig rechnende Bots: 0 = Automatik. */
+    fun want(c: Context) = base(c).getInt("threads", 0)
+    fun threads(c: Context, want: Int = want(c)) = Crew.threads(Runtime.getRuntime().availableProcessors(), low, want)
+    fun most() = if (low) 2 else 4
+    fun setWant(c: Context, n: Int) { base(c).edit().putInt("threads", n).apply(); open(c); crew.size(threads(c)) }
 
     /** Kerzen für den Trade-Chart, unabhängig vom laufenden Rechnen; null = nicht erreichbar. */
     fun candles(key: String, tf: String, from: Long, to: Long, done: (List<Candle>?) -> Unit) {
-        Thread { val k = try { hist(key, tf, from, to, false) {} } catch (e: Exception) { null }; main.post { done(k) } }.start()
+        Thread { val k = try { ArrayList<Candle>().also { o -> api.pages(key, tf, from, to) { l, _ -> l.filterTo(o) { it.t < to } } } } catch (e: Exception) { null }; main.post { done(k) } }.start()
     }
 
-    /** Eine Seite Kerzen; bei wackligem Netz zweiter Versuch. Fehlt danach etwas, gilt der Coin als „keine Daten“ statt halb gerechnet. */
-    private fun page(u: String) = try { Net.get(u) } catch (e: Exception) { if (e.message == "HTTP 400") throw e; Thread.sleep(1200); Net.get(u) }
+    /** Offene Aufträge überleben das Beenden der App. */
+    private fun queue(c: Context): List<String> = base(c).getString("queue", "")!!.split(",").filter { it.isNotEmpty() }
+    @Synchronized private fun queue(c: Context, id: String, add: Boolean) { val l = queue(c); if (id in l != add) base(c).edit().putString("queue", (if (add) l + id else l - id).joinToString(",")).apply() }
+    fun pending(c: Context) = queue(c).isNotEmpty()
+
+    private var wake: PowerManager.WakeLock? = null
+    /** Gerät nur wach halten, während gerechnet wird. Verfällt nach 10 Minuten ohne Fortschritt von selbst. */
+    @Synchronized private fun awake(c: Context, on: Boolean) { try {
+        if (on) (wake ?: c.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "DayOS:Bots").apply { setReferenceCounted(false); wake = this }).acquire(10 * 60_000L)
+        else wake?.takeIf { it.isHeld }?.release()
+    } catch (e: Exception) { } }
+
+    private var all = 0; private var done = 0; private var shown = 0L
+    /** Stand in der Dauer-Benachrichtigung, höchstens 1-mal je Sekunde. */
+    @Synchronized private fun show(c: Context, force: Boolean = false) {
+        val now = System.currentTimeMillis(); if (!force && now - shown < 1000) return; shown = now
+        if (all == 0) { KeepAlive.work(c, null, 0); return }
+        val p = ((done * 100L + busy.values.sum()) / all).toInt().coerceIn(0, 100); KeepAlive.work(c, "$done von $all Bots · $p %", p)
+    }
+    @Synchronized private fun begin(c: Context) { all++; awake(c, true); show(c, true) }
+    @Synchronized private fun finish(c: Context) { done++; if (busy.isEmpty()) { all = 0; done = 0; awake(c, false) }; show(c, true) }
 
     // ---------- Rechnen ----------
-    fun run(c: Context, id: String) { val app = c.applicationContext; if (busy.putIfAbsent(id, 0) != null) return; ping()
-        io.execute { try { load(app).firstOrNull { it.id == id }?.let { calc(app, it) } } finally { busy.remove(id); ping() }
+    fun run(c: Context, id: String) {
+        val app = c.applicationContext; open(app); if (busy.putIfAbsent(id, 0) != null) return
+        val fwd = load(app).firstOrNull { it.id == id }?.fwd; if (fwd == null) { busy.remove(id); queue(app, id, false); return }
+        queue(app, id, true); begin(app); ping()
+        crew.add(if (fwd) 0 else 1) {
+            var hold = false
+            try {
+                load(app).firstOrNull { it.id == id }?.let { b ->
+                    if (b.fwd && b.fwdFrom <= 0) save(app, b)
+                    val r = calc(b, System.currentTimeMillis(), store, room, res[id]) { p -> if (busy.put(id, p) != p) { ping(); show(app); awake(app, true) } }
+                    if (load(app).any { it.id == id }) { res[id] = r; keep(app, id, r); if (b.fwd && r.err.isEmpty()) news(app, b, r) }
+                }
+            } catch (e: Binance.Banned) { hold = true; banned(app, e.until) }
+            catch (e: Throwable) { load(app).firstOrNull { it.id == id }?.let { b -> val t = if (e is OutOfMemoryError) "zu wenig Arbeitsspeicher – kürzeren Zeitraum wählen" else "Fehler: ${e.message}"
+                val now = System.currentTimeMillis(); res[id] = failed(res[id], b.sig(), now, now, b.num("start"), mapOf(b.coins.firstOrNull().orEmpty() to t)) } }
+            finally { if (!hold) queue(app, id, false); busy.remove(id); finish(app); ping() }
             // während des Rechnens geändert → gleich mit den neuen Einstellungen noch einmal
-            val b = load(app).firstOrNull { it.id == id }; val r = res[id]; if (b != null && b.on && r != null && r.sig != b.sig()) run(app, id) } }
+            val b = load(app).firstOrNull { it.id == id }; val r = res[id]; if (!hold && b != null && b.on && r != null && r.sig != b.sig()) run(app, id)
+        }
+    }
+    private fun keep(c: Context, id: String, r: Res) { try { val f = file(c, id); f.parentFile?.mkdirs(); BotFile.put(f, BotFile.write(id, r)) } catch (e: Exception) { } }
+    /** Sperre merken und einmal melden; die Aufträge bleiben offen und laufen danach weiter. */
+    @Synchronized private fun banned(c: Context, until: Long) { if (base(c).getLong("ban", 0L) == until) return
+        base(c).edit().putLong("ban", until).apply()
+        Updater.notify(c, "🤖 Bots angehalten", "Binance hat dieses Gerät wegen zu vieler Anfragen bis ${java.text.SimpleDateFormat("HH:mm", Locale.GERMANY).format(java.util.Date(until))} Uhr gesperrt. Danach geht es von selbst weiter.", false, 1999) }
 
-    /** Alles rechnen, was noch kein passendes Ergebnis hat (beim Öffnen der Ansicht und nach einem Sync). */
-    fun refresh(c: Context) { val now = System.currentTimeMillis()
-        for (b in load(c)) if (b.on) { val r = res[b.id]; if (r == null || r.sig != b.sig() || b.fwd && stale(b, r, now)) run(c, b.id) } }
+    /** Alles rechnen, was noch kein passendes Ergebnis hat (beim Öffnen der Ansicht und nach einem Sync). Backtests einmal am Tag neu. */
+    fun refresh(c: Context) { val now = System.currentTimeMillis(); open(c); if (ban > 0) return
+        for (b in load(c)) if (b.on) { val r = res[b.id]; if (r == null || r.sig != b.sig() || if (b.fwd) stale(b, r, now) else now - r.to > DAY) run(c, b.id) } }
 
     private fun end(b: Bot, now: Long) = minOf(now, b.fwdFrom + b.num("fwdDays").toLong() * DAY)
     private fun stale(b: Bot, r: Res, now: Long): Boolean = r.book.stopT == 0L && end(b, now) / TF.getValue(b.tf) != r.to / TF.getValue(b.tf)
 
-    private fun calc(c: Context, b: Bot) {
-        val now = System.currentTimeMillis(); val step = TF.getValue(b.tf)
-        if (b.fwd && b.fwdFrom <= 0) save(c, b)
+    /** Fehler, ohne ein vorhandenes Ergebnis mit gleichen Einstellungen zu verlieren. */
+    private fun failed(old: Res?, sig: String, from: Long, to: Long, start: Double, err: Map<String, String>) =
+        if (old != null && old.sig == sig && old.st.n + old.per.size > 0) Res(sig, old.from, old.to, old.book, old.st, old.open, old.per, err)
+        else Res(sig, from, to, BotEngine.Book(emptyList(), start, 0.0, 0L, 0.0), BotEngine.stats(emptyList()), emptyList(), emptyMap(), err)
+
+    /** Ein Bot-Konto rechnen. Hängt nur von Einstellungen, [now] und Kerzen ab, nicht von anderen Bots oder der Zahl der Threads. */
+    fun calc(b: Bot, now: Long, store: CandleStore, room: Room, old: Res?, prog: (Int) -> Unit): Res {
+        val step = TF.getValue(b.tf); val sig = b.sig()
         val to = if (b.fwd) end(b, now) else now
-        val from = if (b.fwd) b.fwdFrom else to - b.num("backDays").toLong() * DAY
+        val from = if (b.fwd) b.fwdFrom else to - b.num("backDays").toLong() * DAY; val warm = from - 400 * step
         fun o(f: BotSig.Flows?) = BotEngine.Opt(b.num("crv"), b.num("minSc").toInt(), b.flag("be"), b.flag("tp1"), b.num("maker"), b.num("taker"), if (b.tf == "1d") 7 * DAY else DAY,
             b.sigs, b.num("win").toInt(), b.side, b.stop, b.num("slX"), f, b.num("tp1R"))
-        val all = ArrayList<BotEngine.Trade>(); val open = ArrayList<BotEngine.Open>(); val per = LinkedHashMap<String, Pair<Int, Double>>(); val err = LinkedHashMap<String, String>()
-        val cs = b.coins
+        val all = ArrayList<BotEngine.Trade>(); val open = ArrayList<BotEngine.Open>(); val per = LinkedHashMap<String, Pair<Int, Double>>(); val err = LinkedHashMap<String, String>(); var net = false
+        val cs = b.coins; val two = BotSig.needsFlow(b.sigs)
         cs.forEachIndexed { i, key ->
-            try {
-                val k = hist(key, b.tf, from - 400 * step, to, true) { p -> busy[b.id] = ((i + p) * 100 / cs.size).toInt(); ping() }
-                if (k.size < 60) { err[key] = "zu wenig Kursdaten"; return@forEachIndexed }
+            try { room.use((to - warm) / step * (if (two) 2 else 1)) {
+                val k = store.get(key, b.tf, warm, to) { p -> prog(((i + p) * 99 / cs.size).toInt()) }
+                if (k.size < 60) { err[key] = "zu wenig Kursdaten"; return@use }
                 // AIO braucht Käufe/Verkäufe von Spot und Futures; gibt es den Coin dort nicht, zählt nur der andere Markt
-                val flow = if (BotSig.needsFlow(b.sigs)) { val fut = key.startsWith("Binance Futures:"); val me = k.toList()
-                    val x = try { hist((if (fut) "Binance:" else "Binance Futures:") + coin(key), b.tf, from - 400 * step, to, true) {} } catch (e: Exception) { if (e.message == "HTTP 400") emptyList() else throw e }
-                    if (fut) BotSig.Flows(x, me) else BotSig.Flows(me, x) } else null
+                val flow = if (two) { val fut = key.startsWith("Binance Futures:")
+                    val x = try { store.get((if (fut) "Binance:" else "Binance Futures:") + coin(key), b.tf, warm, to) } catch (e: Exception) { if (e.message == "HTTP 400") emptyList() else throw e }
+                    if (fut) BotSig.Flows(x, k) else BotSig.Flows(k, x) } else null
                 val r = BotEngine.run(k, o(flow), key)
                 val t = r.trades.filter { it.t0 >= from }
                 BotEval.context(k, t); all.addAll(t); per[key] = t.size to t.sumOf { it.r }
                 r.open?.takeIf { it.t0 >= from }?.let { open.add(it) }
-            } catch (e: Exception) { err[key] = if (e.message == "HTTP 400") "gibt es bei Binance nicht" else "Kurse nicht erreichbar" }
+            } } catch (e: Binance.Banned) { throw e } catch (e: Exception) { if (e.message == "HTTP 400") err[key] = "gibt es bei Binance nicht" else { err[key] = OFF; net = true } }
+            prog((i + 1) * 100 / cs.size)
         }
+        if (net && old != null && old.sig == sig && old.st.n + old.per.size > 0) return failed(old, sig, from, to, 0.0, err)
         val bk = BotEngine.book(b.num("start"), BotEngine.Size(b.size, b.num("riskP"), b.num("risk$"), b.num("margin"), b.num("lev")), b.num("brake"), all)
-        val r = Res(b.sig(), from, to, bk, BotEngine.stats(bk.trades), if (bk.stopT > 0) emptyList() else open, per, err)
-        res[b.id] = r
-        if (b.fwd && err.isEmpty()) news(c, b, r)
+        return Res(sig, from, to, bk, BotEngine.stats(bk.trades), if (bk.stopT > 0) emptyList() else open, per, err)
     }
 
     // ---------- Meldungen (Vorwärtstest) ----------
@@ -203,11 +251,13 @@ object Bots {
     fun side(long: Boolean) = if (long) "Long" else "Short"
 
     @Volatile private var last = 0L
-    /** Alle 10 s von der App gerufen: Vorwärtstests höchstens alle 5 Minuten und nur bei neuer Kerze nachrechnen. */
+    /** Alle 10 s von der App gerufen: Unterbrochenes fortsetzen; Vorwärtstests höchstens alle 5 Minuten und nur bei neuer Kerze nachrechnen. */
     fun tick(c: Context) {
+        if (!ready || ban > 0) return
+        for (id in queue(c)) if (!busy.containsKey(id)) run(c, id)
         val now = System.currentTimeMillis()
         if (now - last < 300_000L) return
         last = now
-        for (b in load(c)) if (b.fwd && b.on && !b.o.optBoolean("braked")) { val r = res[b.id]; if (r == null || r.sig != b.sig() || r.err.isNotEmpty() || stale(b, r, now)) run(c, b.id) }
+        for (b in load(c)) if (b.fwd && b.on && !b.o.optBoolean("braked")) { val r = res[b.id]; if (r == null || r.sig != b.sig() || r.err.containsValue(OFF) || stale(b, r, now)) run(c, b.id) }
     }
 }

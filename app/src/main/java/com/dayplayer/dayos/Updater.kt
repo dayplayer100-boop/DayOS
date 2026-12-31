@@ -244,7 +244,7 @@ class App : Application() {
             } catch (e: Exception) { }
             // Demo-Trades, die Claude per Sprache in den Drive-Ordner gelegt hat
             try { Demo.voiceTick(this@App) { msg -> android.widget.Toast.makeText(this@App, "🎙 $msg", android.widget.Toast.LENGTH_LONG).show() } } catch (e: Exception) { }
-            // Bot-Konten: laufende Vorwärtstests nachrechnen und melden
+            // Bot-Konten: Unterbrochenes fortsetzen, laufende Vorwärtstests nachrechnen und melden
             try { Bots.tick(this@App) } catch (e: Exception) { }
             // Geräte-Sync: neuere Einstellungen von einem anderen Gerät übernehmen
             try {
@@ -275,6 +275,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Thread { try { Bots.open(this); Bots.tick(this) } catch (e: Exception) { } }.start()   // gespeicherte Bot-Ergebnisse laden, Unterbrochenes fortsetzen
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityResumed(a: android.app.Activity) {
                 resumed = a; touched()

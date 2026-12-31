@@ -1118,12 +1118,14 @@ function llCalc(K,oi,o){const n=K.length;if(n<30)return null;const iv=K[1].t-K[0
  for(let i=0;i<n;i++){const k=K[i];act=act.filter(L=>{if(L.long?k.l<=L.p:k.h>=L.p){L.e=i;return false}return true});if(!(ev[i]>0&&ev[i]>=thr))continue;const tp=(k.h+k.l+k.c)/3;
   LLT.forEach(([id,x],t)=>{if(!o[id])return;for(const long of[true,false]){const p=long?tp*(1-1/x+.004):tp*(1+1/x-.004);if(act.some(L=>L.t==t&&L.long==long&&Math.abs(L.p-p)<.15*at[i]))continue;const L={p,s:i,e:-1,long,t,a:ev[i]/top};act.push(L);all.push(L)}})}
  return{all,est}}
-/** Punkte: schnelle Welle kreuzt die langsame, während die langsame im Extrem steht (≥ 53 rot, ≤ −53 grün); groß ab ±70. Am 29.12.2026 gegen den Wellenanker aus dem Bitbull-Stream abgeglichen (BTC 15m): alle Punkte gleich. */
-function wvDots(w1,w2){const D=[];for(let i=20;i<w1.length;i++){const d=Math.sign(w1[i]-w2[i]);if(d&&d!=Math.sign(w1[i-1]-w2[i-1])&&-d*w2[i]>=53)D.push([i,d,-d*w2[i]>=70])}return D}
+/** Punkte: schnelle Welle kreuzt die langsame, während die langsame im Extrem steht (≥ min rot, ≤ −min grün); groß ab ±70. Chart = 53, Bots wählen 40–100. Am 29.12.2026 gegen den Wellenanker aus dem Bitbull-Stream abgeglichen (BTC 15m): alle Punkte gleich. */
+function wvDots(w1,w2,min=53){const D=[];for(let i=20;i<w1.length;i++){const d=Math.sign(w1[i]-w2[i]);if(d&&d!=Math.sign(w1[i-1]-w2[i-1])&&-d*w2[i]>=min)D.push([i,d,-d*w2[i]>=70])}return D}
 /** Geldfluss: MFI 14 mit Volumen, um 0 gelegt und mit EMA 5 geglättet; ohne Volumen 0. */
 function wvFlow(K,h){const n=K.length,f=h.map((v,i)=>i?Math.sign(v-h[i-1])*v*(K[i].v||0):0),o=[];for(let i=0;i<n;i++){let u=0,d=0;for(let j=Math.max(0,i-13);j<=i;j++)f[j]>0?u+=f[j]:d-=f[j];o.push(u+d>0?160*(u/(u+d)-.5):0)}return ema(o,5)}
+/** Schnelle und langsame Welle (WaveTrend 9/12/3); jeder Wert nutzt nur Kerzen bis zu seiner eigenen. */
+function wvLines(K){const h=K.map(k=>(k.h+k.l+k.c)/3),es=ema(h,9),de=ema(h.map((v,i)=>Math.abs(v-es[i])),9),w1=ema(h.map((v,i)=>de[i]>0?(v-es[i])/(.015*de[i]):0),12);return[w1,sma(w1,3)]}
 /** Wellenanker: WaveTrend (9/12/3) mit Geldfluss (MFI), Punkten an Kreuzungen im Extrem und Divergenzen. */
-function wvCalc(K){const n=K.length;if(n<30)return null;const h=K.map(k=>(k.h+k.l+k.c)/3),es=ema(h,9),de=ema(h.map((v,i)=>Math.abs(v-es[i])),9),ci=h.map((v,i)=>de[i]>0?(v-es[i])/(.015*de[i]):0),w1=ema(ci,12),w2=sma(w1,3),
+function wvCalc(K){const n=K.length;if(n<30)return null;const h=K.map(k=>(k.h+k.l+k.c)/3),[w1,w2]=wvLines(K),
  mf=wvFlow(K,h),e50=ema(K.map(k=>k.c),50),up=K.map((k,i)=>k.c>=e50[i]),dots=wvDots(w1,w2),div=[];
  let ph=-1,pl=-1;for(let i=5;i+5<n-1;i++){let a=true,b=true;for(let j=i-5;j<=i+5;j++){if(w2[j]>w2[i])a=false;if(w2[j]<w2[i])b=false}
   if(a&&w2[i]>0){if(ph>=0&&i-ph<=60&&w2[i]<w2[ph]&&K[i].h>K[ph].h)div.push([ph,i,-1]);ph=i}if(b&&w2[i]<0){if(pl>=0&&i-pl<=60&&w2[i]>w2[pl]&&K[i].l<K[pl].l)div.push([pl,i,1]);pl=i}}
@@ -1267,6 +1269,7 @@ const SIGS={zone:{n:"Zone",i:"Limit-Order an Order-Block-Zone",k:0,p:[]},
  vwap:{n:"VWAP-Kreuz",i:"Schluss kreuzt VWAP",k:0,p:[]},
  aio:{n:"AIO Top/Bottom",i:"AIO-Signal mit mindestens so vielen von 6 Punkten",k:0,p:[[3,3,6,1]]},
  aiow:{n:"AIO-Welle",i:"AIO-Welle kreuzt ihre Signallinie",k:0,p:[]},
+ welle:{n:"Wellenanker",i:"grüner Punkt = Long, roter = Short; Wert = Mindest-Extrem: 53 = alle Punkte im Chart, 70 = nur große",k:0,p:[[53,40,100,1]]},
  engulf:{n:"Engulfing",i:"Kerze umschließt die vorige",k:0,p:[]},
  trend:{n:"Trend-EMA",i:"nur auf der richtigen Seite der EMA",k:1,p:[[200,5,400,1]]},
  emaup:{n:"EMA-Lage",i:"schnelle EMA über / unter langsamer",k:1,p:[[20,2,400,1],[50,3,400,1]],up:1},
@@ -1277,6 +1280,7 @@ const SIGS={zone:{n:"Zone",i:"Limit-Order an Order-Block-Zone",k:0,p:[]},
  cvd:{n:"CVD",i:"Kauf- / Verkaufsdruck der letzten Kerzen (geschätzt)",k:1,p:[[20,3,300,1]]},
  obv:{n:"OBV",i:"OBV über / unter seiner EMA",k:1,p:[[20,3,300,1]]},
  aioup:{n:"AIO-Lage",i:"AIO-Welle über / unter ihrer Signallinie",k:1,p:[]},
+ welleup:{n:"Wellen-Lage",i:"schnelle Welle über / unter langsamer (Wellenanker)",k:1,p:[]},
  vol:{n:"Volumen",i:"Volumen über dem Schnitt der letzten 20",k:2,p:[[1.5,0.5,10,0]]},
  adx:{n:"ADX",i:"Trendstärke über dem Wert",k:2,p:[[20,5,60,1]]}};
 const sigId=s=>s.split(":")[0],sigDef=s=>Object.hasOwn(SIGS,sigId(s))?SIGS[sigId(s)]:null;
@@ -1306,6 +1310,8 @@ function sigCalc(K,l,win,per,flow){let aio;const n=K.length,ok=new Array(n).fill
   else if(id=="vwap"||id=="vwapup")(id=="vwap"?cross:side)(c,vwapDev(K,per>864e5).m);
   else if(id=="engulf")for(let i=1;i<n;i++){const x=K[i-1],y=K[i];m[i]=x.c<x.o&&y.c>y.o&&y.c>=x.o&&y.o<=x.c?1:x.c>x.o&&y.c<y.o&&y.c<=x.o&&y.o>=x.c?2:0}
   else if(id.startsWith("aio")){aio=aio||aioCalc(K,flow?flow.sp:[],flow?flow.fu:[],[],null,null,null,null);if(aio){if(id=="aio"){for(const g of aio.sg)if(g.score>=a[0])m[g.idx+3]=g.top?2:1}else if(id=="aiow")for(let i=0;i<n;i++)m[i]=aio.wu[i]?1:aio.wd[i]?2:0;else side(aio.wave,aio.sig)}}
+  else if(id=="welle"){for(const[i,d]of wvDots(...wvLines(K),a[0]))m[i]=d>0?1:2}
+  else if(id=="welleup")side(...wvLines(K));
   else if(id=="cvd"){const de=K.map(x=>{const r=x.h-x.l;return r<=0?0:x.v*((x.c-x.l)-(x.h-x.c))/r});for(let i=0;i<n;i++){let t=0;for(let j=Math.max(0,i-a[0]+1);j<=i;j++)t+=de[j];m[i]=t>0?1:t<0?2:0}}
   else if(id=="obv"){const o=[0];for(let i=1;i<n;i++)o[i]=o[i-1]+(c[i]>c[i-1]?K[i].v:c[i]<c[i-1]?-K[i].v:0);side(o,ema(o,a[0]))}
   else if(id=="vol")for(let i=20;i<n;i++){let t=0;for(let j=i-20;j<i;j++)t+=K[j].v;if(K[i].v>=a[0]*t/20)m[i]=3}
@@ -2391,16 +2397,51 @@ setTimeout(shotCount,1500);
 // Backtest = vergangener Zeitraum; Vorwärtstest = ab Start bis Ende, wird aus der Kursgeschichte nachgerechnet (läuft also auch, wenn der PC aus war).
 const BOT0={name:"Bot",start:1000,taker:.05,maker:.02,coins:["Binance:BTC"],tf:"15m",crv:3,minSc:3,be:true,tp1:false,tp1R:0,size:"risk%",margin:100,lev:10,risk$:10,riskP:1,sigs:["zone"],win:3,side:"both",stop:"auto",slX:1.5,mode:"back",backDays:90,fwdDays:35,brake:25,on:true};
 const botSigs=b=>b.sigs&&b.sigs.length?b.sigs:["zone"];
-const BOTS=()=>S.bots||(S.bots=[]),BOTR={};let botBusy=false;
+const BOTS=()=>S.bots||(S.bots=[]),BOTR={};
 /** 5m/15m: mehr als 2 Jahre wären zu viele Kerzen. */
 const botLong=b=>["5m","15m"].includes(b.tf)&&b.backDays>730?"Über 730 Tage Backtest geht erst ab 1h":null;
 const BSZ={"risk%":"Risiko % vom Konto","risk$":"Max. Verlust $ je Trade","margin":"Fester Margin $ je Trade (mit Hebel)","auto":"Auto (1 % Risiko)"};
-/** Kerzen laden. keep = Vorrat nutzen: viele Bots auf denselben Coins laden nur einmal, danach nur neue Kerzen. */
-const BHC=new Map();
-async function botHist(key,tf,from,to,keep){const[ex,c]=split(key),src=ex=="Binance Futures"?ex:"Binance",id=key+"|"+tf,h=keep&&BHC.get(id),out=h&&h.from<=from?h.k:[];if(out.length)out.pop();let f=out.length?out[out.length-1].t+TMS[tf]:from,n=0;
- const h0=out.length?h.from:from;while(f<to&&n++<240){let a;try{a=await kl(src,c,tf,1000,f)}catch(e){break}if(!a||!a.length)break;for(const k of a)if(k.t<to&&(!out.length||k.t>out[out.length-1].t))out.push(k);const nx=a[a.length-1].t+TMS[tf];if(nx<=f)break;f=nx}
- if(!keep)return out;BHC.delete(id);BHC.set(id,{from:h0,k:out});let sum=0;for(const x of BHC.values())sum+=x.k.length;for(const[q,x]of BHC){if(sum<=6e5||q==id)break;sum-=x.k.length;BHC.delete(q)}
- return out.filter(k=>k.t>=from&&k.t<to)}
+// ----- Bot-Werkstatt (Gegenstück BotWork.kt): Binance-Limit, Kerzen-Vorrat, Web Worker, Warteschlange, Speichern in IndexedDB „dayosBots“ -----
+const zz=ms=>new Promise(r=>setTimeout(r,ms)),BN={ban:+localStorage.dayosBan||0,wait:{}},bnBan=()=>Date.now()<BN.ban?BN.ban:0;
+/** 429 → alle warten (Retry-After), 418 → Fehler mit .ban für alle bis zum Ende der Sperre. */
+async function bnGet(u){const host=new URL(u).host,pause=t=>BN.wait[host]=Math.max(BN.wait[host]||0,t);let bad=0,full=0;for(;;){if(bnBan())throw Object.assign(Error("Binance-Sperre"),{ban:BN.ban});const w=(BN.wait[host]||0)-Date.now();if(w>0){await zz(Math.min(w,1000));continue}
+ let r;try{r=await fetch(u)}catch(e){if(bad++)throw e;await zz(1200);continue}const now=Date.now(),ra=parseInt(r.headers.get("Retry-After"));
+ if(+r.headers.get("X-MBX-USED-WEIGHT-1M")>(host.includes("fapi")?1900:4800))pause(Math.floor(now/6e4)*6e4+60500);
+ if(r.ok)return r.json();if(r.status==429){pause(now+(ra>=0?ra:60)*1e3+500);if(full++>=5)throw Error("429")}else if(r.status==418){BN.ban=now+(ra>=0?ra:300)*1e3+1e3;localStorage.dayosBan=BN.ban}else if(r.status==400||bad++)throw Error(r.status);else await zz(1200)}}
+/** Seiten zu 1000 Kerzen ab from, bis to erreicht ist; die letzte kann über to hinausgehen. got(rohe Kerzen, nächster Start). */
+async function bnPages(key,tf,from,to,got){const[ex,c]=split(key),b=ex=="Binance Futures"?"https://fapi.binance.com/fapi/v1":"https://api.binance.com/api/v3";let f=from,n=0;while(f<to&&n++<240){const a=await bnGet(`${b}/klines?symbol=${c}USDT&interval=${tf}&limit=1000&startTime=${f}`);if(!a.length)break;const nx=+a[a.length-1][0]+TMS[tf];got(a.map(k=>[+k[0],+k[1],+k[2],+k[3],+k[4],+k[7],2*k[9]-k[5]]),nx);if(nx<=f)break;f=nx}}
+/** Kerzen für Charts, ohne Vorrat. */
+async function botHist(key,tf,from,to){const o=[];await bnPages(key,tf,from,to,a=>{for(const x of a)if(x[0]<to)o.push({t:x[0],o:x[1],h:x[2],l:x[3],c:x[4],v:x[5],d:x[6]})});return o}
+let BDBp=null;const BDB=()=>BDBp||(BDBp=new Promise((ok,no)=>{const r=indexedDB.open("dayosBots",1);r.onupgradeneeded=()=>["m","c","r"].forEach(n=>r.result.createObjectStore(n));r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}));
+const dbTx=async(st,mode,f)=>{const db=await BDB();return new Promise((ok,no)=>{const tx=db.transaction(st,mode);let q;tx.oncomplete=()=>ok(q&&q.result);tx.onerror=tx.onabort=()=>no(tx.error);q=f(tx)})};
+/** Vorrat je Coin|Zeiteinheit: a = 7 Zahlen je Kerze, n = Anzahl, tail = zuletzt empfangene Kerze (kann noch laufen, wird nie gespeichert), disk = davon gespeichert (Blöcke zu CDB Kerzen). */
+const CD=new Map(),CDL={},CDB=4000,CDMEM=6e5,CDMAX=2e6;
+function cdAdd(h,x){if((h.n+1)*7>h.a.length){const a=new Float64Array(Math.max(7168,h.a.length*2));a.set(h.a.subarray(0,h.n*7));h.a=a}h.a.set(x,h.n*7);h.n++}
+const cdFind=(h,t)=>{let a=0,z=h.n;while(a<z){const m=(a+z)>>1;if(h.a[m*7]<t)a=m+1;else z=m}return a};
+async function cdRead(id){try{const m=await dbTx("m","readonly",tx=>tx.objectStore("m").get(id));if(!m)return null;const l=await dbTx("c","readonly",tx=>tx.objectStore("c").getAll(IDBKeyRange.bound(id+"#",id+"#\uffff"))),h={from:m.from,a:new Float64Array(m.n*7),n:0,at:0,disk:m.n};
+ for(const b of l)for(let i=0;i<b.length&&h.n<m.n;i+=7){const t=b[i];if(t<h.from||h.n&&t<=h.a[(h.n-1)*7]||!(b[i+4]>0))return null;h.a.set(b.subarray(i,i+7),h.n*7);h.n++}return h.n==m.n?h:null}catch(e){return null}}
+async function cdWrite(id,h){if(h.n==h.disk||!h.n)return;try{const n=h.n;await dbTx(["m","c"],"readwrite",tx=>{for(let i=Math.floor(Math.max(0,h.disk)/CDB);i*CDB<n;i++)tx.objectStore("c").put(h.a.slice(i*CDB*7,Math.min(n,(i+1)*CDB)*7),id+"#"+String(i).padStart(4,"0"));tx.objectStore("m").put({id,from:h.from,n,at:Date.now()},id)});h.disk=n;
+ const all=(await dbTx("m","readonly",tx=>tx.objectStore("m").getAll())).sort((a,b)=>a.at-b.at);let sum=all.reduce((q,m)=>q+m.n,0);
+ for(const m of all)if(m.id!=id&&!CD.has(m.id)&&(sum>CDMAX||Date.now()-m.at>60*864e5)){sum-=m.n;await dbTx(["m","c"],"readwrite",tx=>{tx.objectStore("m").delete(m.id);tx.objectStore("c").delete(IDBKeyRange.bound(m.id+"#",m.id+"#\uffff"))})}}catch(e){h.disk=-1}}
+/** Kerzen from…to als Float64Array. Lädt nur, was fehlt; gleicher Coin + Zeiteinheit lädt einmal, andere warten darauf. */
+function cdGet(key,tf,from,to,prog=()=>{}){const id=key+"|"+tf,job=(CDL[id]||Promise.resolve()).catch(()=>{}).then(async()=>{const st=TMS[tf];let h=CD.get(id)||await cdRead(id)||{from,a:new Float64Array(0),n:0,at:0,disk:-1};
+ try{if(from<h.from){const q={a:new Float64Array(0),n:0},end=h.from;await bnPages(key,tf,from,end,(a,nx)=>{for(const x of a)if(x[0]<end&&(!q.n||x[0]>q.a[(q.n-1)*7]))cdAdd(q,x);prog(Math.min(1,(nx-from)/(to-from)))});const a=new Float64Array((q.n+h.n)*7);a.set(q.a.subarray(0,q.n*7));a.set(h.a.subarray(0,h.n*7),q.n*7);h.a=a;h.n+=q.n;h.from=from;h.disk=-1}
+  const f=h.n?h.a[(h.n-1)*7]+st:h.from,now=Date.now();if(f<to&&!(h.tail&&now-h.at>=0&&now-h.at<=2e4&&now<h.tail[0]+st)){h.tail=null;await bnPages(key,tf,f,to,(a,nx)=>{if(h.tail)cdAdd(h,h.tail);h.tail=null;for(const x of a)if(!h.n||x[0]>h.a[(h.n-1)*7])cdAdd(h,x);if(h.n)h.tail=Array.from(h.a.subarray(--h.n*7,(h.n+1)*7));prog(Math.min(1,(nx-f)/(to-f)))});h.at=Date.now()}
+ }finally{await cdWrite(id,h);CD.delete(id);CD.set(id,h);let sum=0;for(const x of CD.values())sum+=x.n;for(const[q,x]of CD){if(sum<=CDMEM||q==id)break;sum-=x.n;CD.delete(q)}}
+ const i=cdFind(h,from),j=Math.max(i,cdFind(h,to)),t=h.tail&&h.tail[0]>=from&&h.tail[0]<to?h.tail:null,o=new Float64Array((j-i+(t?1:0))*7);o.set(h.a.subarray(i*7,j*7));if(t)o.set(t,(j-i)*7);return o});CDL[id]=job;return job}
+/** Ein Coin eines Bots – läuft im Web Worker, ohne Worker direkt hier. Hängt nur von den übergebenen Kerzen und Einstellungen ab. */
+function botCoin(m){const un=a=>{const K=new Array(a.length/7);for(let i=0,j=0;i<K.length;i++,j+=7)K[i]={t:a[j],o:a[j+1],h:a[j+2],l:a[j+3],c:a[j+4],v:a[j+5],d:a[j+6]};return K},K=un(m.A),o=m.o;if(m.F){const x=un(m.F);o.flow={sp:m.fut?x:K,fu:m.fut?K:x}}
+ const r=btRun(K,o),T=r.trades.filter(t=>t.t0>=m.from).map(t=>({...t,key:m.key}));botCtx(K,T);return{T,open:r.open&&r.open.t0>=m.from?{...r.open,key:m.key}:null}}
+/** Alles, was die Rechnung braucht – derselbe Code wie im Fenster, kein zweiter Stand. */
+const botSrc=()=>Object.entries({UP:"",DN:"",n2,clamp,sgn,ema,sma,bb,rsi,macd,stoch,vwapDev,atrA,adxCalc,skCalc,aioCalc,planSeries,wvLines,wvDots,SIGS,sigId,sigDef,sigArgs,sigCalc,superT,sigMk,btRun,botCtx,botCoin}).map(([k,f])=>`const ${k}=${typeof f=="function"?f:JSON.stringify(f)};`).join("\n")+"\nonmessage=e=>{let r;try{r=botCoin(e.data)}catch(x){r={err:String(x.message||x)}}postMessage(r)}";
+const botLow=()=>navigator.deviceMemory<4,botMost=()=>botLow()?2:4;
+/** Automatik (0): Kerne − 1, mindestens 1, höchstens 4; bei wenig Arbeitsspeicher höchstens 2. */
+const botThr=(w=S.botThr||0)=>Math.min(botMost(),Math.max(1,w||(navigator.hardwareConcurrency||2)-1));
+const BWK=[];let botUrl="";   // freie Worker
+function botCalc(m){let w=BWK.pop();try{w=w||new Worker(botUrl||(botUrl=URL.createObjectURL(new Blob([botSrc()],{type:"text/javascript"}))))}catch(e){return zz(0).then(()=>botCoin(m))}
+ return new Promise((ok,no)=>{w.onmessage=e=>{if(BWK.length<botThr())BWK.push(w);else w.terminate();e.data.err?no(Error(e.data.err)):ok(e.data)};w.onerror=e=>{w.terminate();no(Error(e.message||"Rechenfehler"))};w.postMessage(m,[m.A.buffer].concat(m.F?[m.F.buffer]:[]))})}
+/** Alles, was das Ergebnis ändert (Name und An/Aus nicht). */
+const botKey=b=>Object.keys(b).filter(k=>b[k]!==undefined&&!["name","on","braked","_no"].includes(k)).sort().map(k=>k+"="+JSON.stringify(b[k])).join("|");
 /** Je Trade die Lage beim Signal (nur Daten bis zum Schluss der Signalkerze) und m = bestes Zwischenergebnis in R, bevor der ursprüngliche Stop fiel. Gleich in BotEval.kt. */
 function botCtx(K,T){if(!T.length)return;const c=K.map(k=>k.c),e2=ema(c,200),ax=adxCalc(K,14),rs=rsi(c,14),ix=new Map(K.map((k,i)=>[k.t,i]));
  for(const t of T){const i=ix.get(t.t0),s=Math.max(0,i-1),d=t.long?1:-1,R=Math.abs(t.e-t.sl);let m=0,v=0,n=0;for(let j=t.sc?i+1:i;j<K.length&&j<i+3000;j++){const k=K[j];if(t.long?k.l<=t.sl:k.h>=t.sl)break;m=Math.max(m,d*((t.long?k.h:k.l)-t.e)/R)}
@@ -2422,21 +2463,38 @@ function botBook(b,trades){let bal=+b.start,pk=bal,dd=0,stop=null;const out=[];
   const risk=b.size=="risk$"?+b.risk$:b.size=="margin"?(+b.margin)*(+b.lev||1)*R:b.size=="auto"?bal*.01:bal*(+b.riskP||1)/100;const pnl=t.r*risk;bal+=pnl;pk=Math.max(pk,bal);const d=(pk-bal)/pk*100;dd=Math.max(dd,d);
   out.push({...t,risk,pnl,bal});if(b.brake>0&&d>=b.brake)stop={t:t.t,dd:d}}
  return{trades:out,bal,dd,stop}}
-async function botRun(b,force){const now=Date.now(),warm=400*TMS[b.tf];let from,to;
- if(b.mode=="back"){to=b.backTo||now;from=to-b.backDays*864e5}else{from=b.fwdFrom||(b.fwdFrom=now);to=Math.min(now,from+b.fwdDays*864e5)}
- const ck=[b.coins.join(),b.tf,b.crv,b.minSc,b.be,b.tp1,b.tp1R,botSigs(b).join("+"),b.win,b.side,b.stop,b.slX,b.taker,b.maker,from,b.mode=="back"?to:Math.floor(to/TMS[b.tf])].join("|");if(!force&&BOTR[b.id]&&BOTR[b.id].ck==ck)return BOTR[b.id];
- const old=BOTR[b.id]||{};BOTR[b.id]={busy:true,ck:"",prog:0,prevN:old.prevN,prevOpen:old.prevOpen};botUi();const all=[],per={},open=[];let i=0;
- for(const key of b.coins){const K_=await botHist(key,b.tf,from-warm,to,true);i++;BOTR[b.id].prog=i/b.coins.length;botUi();if(K_.length<60){per[key]={err:"keine Kursdaten"};continue}
-  let flow=null;if(sigFlow(botSigs(b))){const fut=key.startsWith("Binance Futures:"),o=await botHist((fut?"Binance:":"Binance Futures:")+split(key)[1],b.tf,from-warm,to,true).catch(e=>{if(/400/.test(e.message))return[];throw e}),me=K_;flow={sp:fut?o:me,fu:fut?me:o}}
-  const r=btRun(K_,{flow,sigs:botSigs(b),win:+b.win||3,side:b.side,stop:b.stop,slX:+b.slX||1.5,crv:+b.crv,minSc:+b.minSc,tp1:!!b.tp1,tp1R:+b.tp1R||0,be:b.be!==false,maker:+b.maker,taker:+b.taker,per:b.tf=="1d"||b.tf=="1w"?6048e5:864e5});const T=r.trades.filter(t=>t.t0>=from).map(t=>({...t,key}));botCtx(K_,T);
-  all.push(...T);per[key]={n:T.length,sum:T.reduce((s_,t)=>s_+t.r,0)};if(r.open&&r.open.t0>=from)open.push({...r.open,key})}
- const bk=botBook(b,all),res={ck,from,to,trades:bk.trades,bal:bk.bal,dd:bk.dd,stop:bk.stop,per,open,st:btStats(bk.trades),at:now};
- const prev=old.prevN;if(b.mode=="fwd"&&prev!=null&&bk.trades.length>prev){const t=bk.trades[bk.trades.length-1];botNote(b,`${label(t.key).split(" · ")[0]} ${t.long?"Long":"Short"} beendet: ${t.reason} · ${usd(t.pnl)}`)}
- if(b.mode=="fwd"&&old.prevOpen!=null&&open.length>old.prevOpen){const o=open[open.length-1];botNote(b,`${label(o.key).split(" · ")[0]} ${o.long?"Long":"Short"} eröffnet @ ${fmt(o.e)}`)}
- res.prevN=bk.trades.length;res.prevOpen=open.length;BOTR[b.id]=res;if(bk.stop&&b.mode=="fwd"&&!b.braked){b.braked=true;save();botNote(b,`⛔ Notbremse: Rückgang ${n2(bk.stop.dd,1)} % – Bot pausiert`)}return res}
+const botEnd=(b,now)=>Math.min(now,b.fwdFrom+b.fwdDays*864e5),botOld=(b,r,now)=>b.mode=="fwd"?!r.stop&&Math.floor(botEnd(b,now)/TMS[b.tf])!=Math.floor(r.to/TMS[b.tf]):!b.backTo&&now-r.to>864e5;
+/** Fehlt ein passendes Ergebnis? Vorwärtstest: neue Kerze; Backtest: einmal am Tag neu. */
+const botNeed=b=>{const r=BOTR[b.id];return!r||!r.st||r.sk!=botKey(b)||!!r.net||botOld(b,r,Date.now())};
+async function botRun(b){const now=Date.now(),st=TMS[b.tf];if(b.mode=="fwd"&&!b.fwdFrom){b.fwdFrom=now;save()}const to=b.mode=="back"?b.backTo||now:botEnd(b,now),from=b.mode=="back"?to-b.backDays*864e5:b.fwdFrom,warm=from-400*st,sk=botKey(b),id=b.id;
+ const o_=BOTR[id]||{},old=o_.st&&o_.sk==sk?o_:null,all=[],per={},open=[],sg=botSigs(b),two=sigFlow(sg);let i=0,net=false,warn="";const pr=p=>{const r=BOTR[id];if(r&&r.busy)r.prog=(i+p)/b.coins.length;botUiS()};BOTR[id]={...o_,busy:true,prog:0};botUiS();
+ try{for(const key of b.coins){const bad=t=>{per[key]={err:t};warn=warn||split(key)[1]+": "+t};try{const A=await cdGet(key,b.tf,warm,to,p=>pr(p*.99));if(A.length<420)bad("zu wenig Kursdaten");else{
+   // AIO braucht Käufe/Verkäufe von Spot und Futures; gibt es den Coin dort nicht, zählt nur der andere Markt
+   const fut=key.startsWith("Binance Futures:"),F=two?await cdGet((fut?"Binance:":"Binance Futures:")+split(key)[1],b.tf,warm,to).catch(e=>{if(e.message=="400")return new Float64Array(0);throw e}):null;
+   const r=await botCalc({A,F,fut,key,from,o:{sigs:sg,win:+b.win||3,side:b.side,stop:b.stop,slX:+b.slX||1.5,crv:+b.crv,minSc:+b.minSc,tp1:!!b.tp1,tp1R:+b.tp1R||0,be:b.be!==false,maker:+b.maker,taker:+b.taker,per:b.tf=="1d"||b.tf=="1w"?6048e5:864e5}});
+   all.push(...r.T);per[key]={n:r.T.length,sum:r.T.reduce((s_,t)=>s_+t.r,0)};if(r.open)open.push(r.open)}}catch(e){if(e.ban)throw e;if(e.message=="400")bad("gibt es bei Binance nicht");else{bad("Kurse nicht erreichbar");net=true}}i++;pr(0)}}catch(e){if(BOTR[id])BOTR[id]=o_;throw e}
+ if(!BOTS().some(x=>x.id==id)){delete BOTR[id];return null}
+ if(net&&old)return BOTR[id]={...old,warn,net,busy:false};
+ const bk=botBook(b,all),res={sk,from,to,trades:bk.trades,bal:bk.bal,dd:bk.dd,stop:bk.stop,per,open:bk.stop?[]:open,st:btStats(bk.trades),at:now,warn,net};
+ if(!warn&&b.mode=="fwd"&&old&&old.prevN!=null){if(bk.trades.length>old.prevN){const t=bk.trades[bk.trades.length-1];botNote(b,`${label(t.key).split(" · ")[0]} ${t.long?"Long":"Short"} beendet: ${t.reason} · ${usd(t.pnl)}`)}
+  if(res.open.length>old.prevOpen){const o=res.open[res.open.length-1];botNote(b,`${label(o.key).split(" · ")[0]} ${o.long?"Long":"Short"} eröffnet @ ${fmt(o.e)}`)}}
+ res.prevN=bk.trades.length;res.prevOpen=res.open.length;BOTR[id]=res;dbTx("r","readwrite",tx=>tx.objectStore("r").put(res,id)).catch(()=>{});
+ if(bk.stop&&b.mode=="fwd"&&!b.braked){b.braked=true;save();botNote(b,`⛔ Notbremse: Rückgang ${n2(bk.stop.dd,1)} % – Bot pausiert`)}return res}
+// Warteschlange: Vorwärtstests vor Backtests, sonst der Reihe nach. Offene Aufträge stehen in localStorage und laufen nach einem Neustart weiter.
+const BJ=[],BJR=new Map(),botQ=()=>{try{return JSON.parse(localStorage.dayosBotQ||"[]")}catch(e){return[]}},botQs=(id,add)=>{const l=botQ();if(l.includes(id)!=add)localStorage.dayosBotQ=JSON.stringify(add?l.concat(id):l.filter(x=>x!=id))};
+/** force = auch rechnen, wenn das Ergebnis noch passt. */
+function botDo(b,force){const id=b.id,w=BJ.find(j=>j.id==id);if(w)return w.p;const run=BJR.get(id);if(run)return force?run.then(()=>botDo(b,true)):run;if(!force&&!botNeed(b))return Promise.resolve(BOTR[id]);
+ const j={id,fwd:b.mode=="fwd"};j.p=new Promise((ok,no)=>{j.ok=ok;j.no=no});botQs(id,true);BJ.push(j);botPump();return j.p}
+function botPump(){while(BJ.length&&BJR.size<botThr()){let i=BJ.findIndex(j=>j.fwd);if(i<0)i=0;const j=BJ.splice(i,1)[0];BJR.set(j.id,j.p);(async()=>{let hold=false;try{const b=BOTS().find(x=>x.id==j.id);j.ok(b?await botRun(b):null)}
+ catch(e){if(e.ban){hold=true;if(BN.told!=e.ban){BN.told=e.ban;toast(`⛔ Binance hat diesen PC wegen zu vieler Anfragen bis ${new Date(e.ban).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})} gesperrt – die Bots machen danach weiter`)}j.ok(null)}else j.no(e)}finally{if(!hold)botQs(j.id,false);BJR.delete(j.id);
+  /* während des Rechnens geändert → gleich mit den neuen Einstellungen noch einmal */const c=BOTS().find(x=>x.id==j.id),r=BOTR[j.id];if(!hold&&c&&c.on!==false&&r&&r.st&&r.sk!=botKey(c))botDo(c,true).catch(e=>botErr(c,e));botUiS();botPump()}})()}}
+let botUiT=0;const botUiS=()=>{if(!botUiT)botUiT=setTimeout(()=>{botUiT=0;botUi()},250)};
+/** Beim Start: gespeicherte Ergebnisse zeigen, die zu den Einstellungen passen. */
+const botRdy=W?null:(async()=>{try{const k=await dbTx("r","readonly",tx=>tx.objectStore("r").getAllKeys()),v=await dbTx("r","readonly",tx=>tx.objectStore("r").getAll());k.forEach((id,i)=>{const b=BOTS().find(x=>x.id==id);if(b&&v[i].sk==botKey(b)){if(!BOTR[id])BOTR[id]=v[i]}else dbTx("r","readwrite",tx=>tx.objectStore("r").delete(id)).catch(()=>{})})}catch(e){}botUi()})();
 function botNote(b,txt){toast("🤖 "+b.name+": "+txt);try{if(window.Notification&&Notification.permission=="granted")new Notification("DayOS Bot · "+b.name,{body:txt})}catch(e){}
  S.botEvt={t:Date.now(),txt:b.name+": "+txt};save()}
-async function botTick(force){if(W||botBusy)return;botBusy=true;try{for(const b of BOTS()){if(b.on===false&&!force)continue;if(b.mode=="fwd"&&b.braked)continue;try{await botDo(b,force)}catch(e){BOTR[b.id]={err:String(e.message||e)}}}}finally{botBusy=false;botUi()}}
+const botErr=(b,e)=>{BOTR[b.id]={...(BOTR[b.id]||{}),busy:false,err:String(e.message||e)}};
+async function botTick(force){if(W)return;await botRdy;if(bnBan()){botUi();return}const q=botQ();await Promise.all(BOTS().filter(b=>q.includes(b.id)||(b.on!==false||force)&&!(b.mode=="fwd"&&b.braked)).map(b=>botDo(b,force||q.includes(b.id)).catch(e=>botErr(b,e))));botUi()}
 if(!W){setInterval(()=>botTick(false),3e5);setTimeout(()=>botTick(false),4e3)}
 function mcRun(T,start,n=1000){if(T.length<5)return null;const r=T.map(t=>t.pnl/(t.bal-t.pnl||1)),dds=[],fin=[],stk=[];
  for(let k=0;k<n;k++){const a=r.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}let bal=start,pk=start,dd=0,ls=0,lmax=0;
@@ -2447,13 +2505,14 @@ const botOpt=(l,v)=>[...new Set(l.concat(+v||[]))].sort((a,b)=>a-b);   // eigene
 function botUi(){const el=$("botL");if(!el)return;const bs=BOTS();const row=b=>{const r=BOTR[b.id]||{},st=r.st,ret=r.bal!=null?(r.bal-b.start)/b.start*100:null;
   return{b,r,st,ret,html:`<tr data-bot="${b.id}" style="cursor:pointer"><td><b>${esc(b.name)}</b><div style="color:var(--acc);font-size:12px">${esc(sigLabel(botSigs(b)))}${b.side=="long"?" · nur Long":b.side=="short"?" · nur Short":""}</div><div class="m">${b.coins.length} Coins · ${b.tf} · 1:${bcS(+b.crv)} · ${botRisk(b)}${b.be!==false?" · BE":""}${b.tp1?" · TP1"+(+b.tp1R?" bei "+bcS(+b.tp1R)+" R":""):""}</div>${r.open&&r.open.length?`<div style="color:var(--acc);font-size:12px">● Offen: ${r.open.map(o=>esc(split(o.key)[1])+" "+(o.long?"Long":"Short")).join(", ")}</div>`:""}</td>
    <td>${b.mode=="back"?"📜 Backtest "+b.backDays+" T":"⏩ Vorwärts "+b.fwdDays+" T"}${b.braked?' <span class="d">⛔</span>':""}${b.on===false?' <span class="m">(aus)</span>':""}</td>
-   <td>${r.busy?`rechnet … ${Math.round((r.prog||0)*100)} %`:r.err?`<span class="d">✗ ${esc(r.err)}</span>`:st?st.n:"–"}</td><td>${st&&st.n?Math.round(st.wr)+" %"+(st.n<30?'<div class="m" title="Unter 30 Trades ist die Quote Zufall">wenig Trades</div>':""):"–"}</td><td>${st&&st.n?(st.pf==Infinity?"∞":n2(st.pf,2)):"–"}</td>
+   <td>${r.busy?`rechnet … ${Math.round((r.prog||0)*100)} %`:r.err?`<span class="d">✗ ${esc(r.err)}</span>`:st?st.n:"–"}</td><td>${st&&st.n?Math.round(st.wr)+" %"+(st.n<30?'<div class="m" title="Unter 30 Trades ist die Quote Zufall">wenig Trades</div>':""):"–"}${r.warn?`<div class="d" style="font-size:12px">⚠ ${esc(r.warn)}</div>`:""}</td><td>${st&&st.n?(st.pf==Infinity?"∞":n2(st.pf,2)):"–"}</td>
    <td class="${ret==null?"":cls(ret)}">${ret==null?"–":usd(r.bal-b.start)+" · "+pct(ret)}</td><td>${r.dd!=null?n2(r.dd,1)+" %":"–"}</td><td>${botSpark(r,b)}</td><td class="bico"><button data-ied="${b.id}" title="Bearbeiten">✎</button><button data-imo="${b.id}" title="Mehr: an/aus, neu rechnen, Kopie …">⚙</button><button data-idl="${b.id}" title="Löschen">🗑</button></td></tr>`}};
  const rows=bs.map(row),key={pf:x=>x.st&&x.st.n?(x.st.pf==Infinity?1e9:x.st.pf):-1,wr:x=>x.st&&x.st.n?x.st.wr:-1,ret:x=>x.ret??-1e9,dd:x=>-(x.r.dd??1e9),n:x=>x.st?x.st.n:-1}[BSORT];rows.sort((a,b)=>key(b)-key(a));
  const th=(k,l)=>`<th data-bsort="${k}" style="cursor:pointer">${l}${BSORT==k?" ▾":""}</th>`;
- el.innerHTML=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><button data-bnew class="on">＋ Neues Bot-Konto</button>${bs.length?'<button data-brun>⟳ Alle neu rechnen</button>':""}<button data-bcmd>⌨ Befehl / Auswertung einfügen</button><button data-bcopy>📊 Auswertung für Claude kopieren</button><span class="m">Bot anklicken = Chart & Trades · Spalte anklicken = sortieren</span></div>
+ el.innerHTML=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><button data-bnew class="on">＋ Neues Bot-Konto</button>${bs.length?'<button data-brun>⟳ Alle neu rechnen</button>':""}<button data-bcmd>⌨ Befehl / Auswertung einfügen</button><button data-bcopy>📊 Auswertung für Claude kopieren</button><span class="m">Bot anklicken = Chart & Trades · Spalte anklicken = sortieren</span></div>${bnBan()?`<div class="d" style="margin-bottom:8px">⛔ Binance hat diesen PC wegen zu vieler Anfragen bis ${new Date(bnBan()).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})} gesperrt. Danach rechnen die Bots von selbst weiter.</div>`:""}
  ${bs.length?`<table><tr><th>Konto</th><th>Modus</th>${th("n","Trades")}${th("wr","Treffer")}${th("pf","Profit-Faktor")}${th("ret","Ergebnis")}${th("dd","Max. Rückgang")}<th>Verlauf</th><th></th></tr>${rows.map(x=>x.html).join("")}</table>`:'<div class="m">Noch keine Bot-Konten. Lege eins an: Startkapital, Gebühren, Coins, Methode, Größe und Zeitraum.</div>'}
- <div class="m" style="margin-top:6px">Hinweis: rückblickende Simulation auf historischen Kursen (Binance-Daten), keine Prognose. Liquidation und Slippage werden nicht simuliert.</div>`}
+ <div class="m" style="margin-top:6px">Hinweis: rückblickende Simulation auf historischen Kursen (Binance-Daten), keine Prognose. Liquidation und Slippage werden nicht simuliert.</div>
+ <div style="display:flex;gap:6px;align-items:center;margin-top:8px" title="Mehr = schneller fertig. Ergebnisse sind immer gleich."><span class="m">Gleichzeitig rechnen:</span>${[0,1,2,3,4].slice(0,botMost()+1).map(n=>`<button data-bthr="${n}" class="${Math.min(S.botThr||0,botMost())==n?"on":""}">${n||`Auto (${botThr(0)})`}</button>`).join("")}</div>`}
 function botForm(b){const d=$("botD"),n=!b;b=b?JSON.parse(JSON.stringify(b)):{...BOT0,id:"b"+Date.now(),name:"Bot "+(BOTS().length+1),coins:S.fav.filter(k=>!k.startsWith("CME")).slice(0,3)};BF=b;d.style.display="flex";
  const cs=[...new Set(S.fav.concat(b.coins))].filter(k=>!k.startsWith("CME"));
  d.innerHTML=`<div class="odw"><div class="odh"><b>🤖 ${n?"Neues Bot-Konto":"Bot-Konto bearbeiten"}</b><span data-bx style="cursor:pointer">✕</span></div><div class="odb">
@@ -2496,10 +2555,10 @@ function botView(id){const b=BOTS().find(x=>x.id==id),r=BOTR[id]||{},d=$("botD")
  const eq=[+b.start].concat(T.map(t=>t.bal)),mn=Math.min(...eq),mx=Math.max(...eq),X=i=>8+i/(eq.length-1||1)*(Wd-60),Y=v=>Hh-12-(v-mn)/((mx-mn)||1)*(Hh-24);
  x.strokeStyle="#2a3644";x.setLineDash([3,3]);x.beginPath();x.moveTo(8,Y(b.start));x.lineTo(Wd-52,Y(b.start));x.stroke();x.setLineDash([]);x.strokeStyle=eq[eq.length-1]>=b.start?"#00E676":"#FF1744";x.lineWidth=2;x.beginPath();eq.forEach((v,i)=>i?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v)));x.stroke();
  x.fillStyle="#7F8C9B";x.font="11px Roboto,sans-serif";x.fillText(n2(mx,0)+" $",Wd-50,Y(mx)+10);x.fillText(n2(mn,0)+" $",Wd-50,Y(mn))}
-function botMore(b,el){const r=el.getBoundingClientRect();menu(Math.max(8,r.right-230),r.bottom+4,[[esc(b.name)],[b.on===false?"▶ Einschalten":"⏸ Ausschalten",()=>{b.on=b.on===false;save();botUi();botGo(b)}],["⟳ Neu rechnen",()=>botDo(b,true).catch(e=>{BOTR[b.id]={err:String(e.message||e)}}).then(botUi)],
+function botMore(b,el){const r=el.getBoundingClientRect();menu(Math.max(8,r.right-230),r.bottom+4,[[esc(b.name)],[b.on===false?"▶ Einschalten":"⏸ Ausschalten",()=>{b.on=b.on===false;save();botUi();botGo(b)}],["⟳ Neu rechnen",()=>botDo(b,true).catch(e=>botErr(b,e)).then(botUi)],
  ...(b.mode=="fwd"?[["↺ Vorwärtstest neu starten",()=>{if(!confirm("Vorwärtstest von „"+b.name+"“ neu starten? Er zählt dann ab jetzt.") )return;b.fwdFrom=Date.now();b.braked=false;delete BOTR[b.id];save();botDo(b,true).then(botUi)}]]:[]),
  ["⧉ Kopie anlegen",()=>{const c={...JSON.parse(JSON.stringify(b)),id:"b"+Date.now(),name:b.name.slice(0,32)+" Kopie"};delete c.fwdFrom;botPut(c);save();botUi();botGo(c)}],["📊 Auswertung für Claude kopieren",()=>botCopy(b.id)]])}
-$("botL").addEventListener("click",e=>{const t=e.target;if(t.dataset.bnew!=null)return botForm();if(t.dataset.brun!=null)return botTick(true);if(t.dataset.bcmd!=null)return botCmdUi();if(t.dataset.bcopy!=null)return botCopy();
+$("botL").addEventListener("click",e=>{const t=e.target;if(t.dataset.bnew!=null)return botForm();if(t.dataset.brun!=null)return botTick(true);if(t.dataset.bcmd!=null)return botCmdUi();if(t.dataset.bcopy!=null)return botCopy();if(t.dataset.bthr!=null){S.botThr=+t.dataset.bthr;save();botPump();botUi();return}
  const q=BOTS().find(x=>x.id==(t.dataset.ied||t.dataset.imo||t.dataset.idl));if(q){if(t.dataset.ied)botForm(q);else if(t.dataset.imo)botMore(q,t);else if(confirm("Bot-Konto „"+q.name+"“ löschen? Es verschwindet auf allen Geräten der Sync-Gruppe.")){botDrop(q.id);save();botUi()}return}
  if(t.dataset.bsort){BSORT=t.dataset.bsort;botUi();return}const r=t.closest("[data-bot]");if(r)botView(r.dataset.bot)});
 $("botD").addEventListener("input",e=>{const t=e.target,d=t.dataset;if(!BF)return;if(d.bf){const k=d.bf;BF[k]=t.type=="checkbox"?t.checked:t.type=="number"||["crv","minSc","backDays","fwdDays","win","tp1R"].includes(k)?+t.value:t.value}else if(d.bc){BF.coins=BF.coins.filter(x=>x!=d.bc);if(t.checked)BF.coins.push(d.bc)}else if(d.bg){BF.sigs=botSigs(BF).filter(x=>x!=d.bg);if(t.checked)BF.sigs.push(d.bg);if(!BF.sigs.length)BF._no=1;else delete BF._no}});
@@ -2508,7 +2567,7 @@ $("botD").addEventListener("click",async e=>{const t=e.target,d=t.dataset,box=$(
  if(d.bapply!=null){const old=$("bcO")._l,an=isAna($("bcT").value),p=an?anaCmd($("bcT").value):botCmd($("bcT").value,BOTS(),Date.now());if(p.err||p.lines.join("\n")!=old){botCmdChk();return}box.style.display="none";if(an){anaApply(p);toast(`✓ Auswertung für ${p.list.length} ${p.list.length==1?"Markt":"Märkte"} gespeichert – im Chart über ⓘ`);return}botApply(p);toast(`✓ ${p.lines.length} Änderung${p.lines.length==1?"":"en"} übernommen`);return}
  if(BV&&(d.bnav||t.closest("[data-bt]"))){const r=BOTR[BV.id],A_=r.trades.concat(r.open||[]),j=d.bnav?BV.i+ +d.bnav:+t.closest("[data-bt]").dataset.bt;if(A_[j]){BV.sel=botTid(A_[j]);botChart();if(!d.bnav)$("bcH").scrollIntoView({block:"start",behavior:"smooth"})}return}
  {const c=t.closest("[data-bk]");if(BV&&c){const r=BOTR[BV.id],q=r.trades.concat(r.open||[]).filter(x=>x.key==c.dataset.bk).pop();BV.sel=q?botTid(q):c.dataset.bk+"@0";botChart();$("bcH").scrollIntoView({block:"start",behavior:"smooth"});return}}
- if(d.bsave!=null){const b=BF;if(!b.coins.length){toast("Mindestens einen Coin wählen");return}if(!(b.start>0)){toast("Startkapital fehlt");return}if(botLong(b)){toast(botLong(b));return}const se=b._no?"Bitte mindestens ein Signal wählen":sigCheck(botSigs(b));if(se){toast(se);return}delete b._no;botPut(b);save();box.style.display="none";BF=null;botUi();await botDo(b,true).catch(er=>BOTR[b.id]={err:String(er.message||er)});botUi();return}
+ if(d.bsave!=null){const b=BF;if(!b.coins.length){toast("Mindestens einen Coin wählen");return}if(!(b.start>0)){toast("Startkapital fehlt");return}if(botLong(b)){toast(botLong(b));return}const se=b._no?"Bitte mindestens ein Signal wählen":sigCheck(botSigs(b));if(se){toast(se);return}delete b._no;botPut(b);save();box.style.display="none";BF=null;botUi();await botDo(b,true).catch(er=>botErr(b,er));botUi();return}
  if(d.bdel!=null){if(confirm("Bot-Konto „"+BF.name+"“ löschen?")){botDrop(BF.id);save();box.style.display="none";BF=null;botUi()}return}
  const b=BOTS().find(x=>x.id==(d.bed||d.bre||d.bon||d.brs||d.bbr||d.bcp));if(!b)return;if(d.bcp)return botCopy(b.id);
  if(d.bed)botForm(b);else if(d.bre){await botDo(b,true);botView(b.id)}else if(d.bon){b.on=b.on===false;save();botUi();botView(b.id)}else if(d.brs){b.fwdFrom=Date.now();b.braked=false;delete BOTR[b.id];save();await botDo(b,true);botView(b.id)}else if(d.bbr){b.braked=false;b.brake=0;save();await botDo(b,true);botView(b.id)}});
@@ -2528,8 +2587,8 @@ Schritte (op): new, edit, on, off, restart (Vorwärtstest neu), del. "bot" = Nam
 "combos" (nur bei new, statt sigs) = Liste von Signal-Listen: legt je Liste einen eigenen Bot an, höchstens 50 je Befehl. Gut, um viele Methoden zu vergleichen.
 Einstellungen: name, coins (Liste, Binance-USDT-Paare), sigs (Liste, 1–6 Signale, siehe unten), win 1–20 (so viele Kerzen dürfen die Auslöser auseinander liegen, Standard 3), side both|long|short, stop auto|atr|swing (auto = bei SK Punkt 0, sonst ATR; gilt nur ohne zone), slX 0.3–10 (ATR-Faktor, Standard 1.5), tf 5m|15m|1h|4h|1d, crv 1–10 (Ziel = Risiko × crv), minSc 1–4 (Mindest-Bewertung, nur für zone), be true/false (Stop auf Einstieg ab ⅓ des Ziels), tp1 true/false (50 % raus bei ⅔ des Ziels), tp1R 0–9 (nur mit tp1: Teilgewinn stattdessen bei so viel × Risiko, z. B. 0.35; mit be wandert der Stop erst dann auf Einstieg; 0 = aus), start (Kapital $), size risk%|risk$|margin|auto, riskP (% je Trade), risk$ (max. Verlust $), margin ($), lev 1–125, taker/maker (Gebühr %), brake (Notbremse ab Rückgang %, 0 = aus), mode back|fwd, backDays 1–730, fwdDays 1–365.
 Signale (alle in der Liste müssen passen; Werte nach dem Doppelpunkt sind freiwillig, hier stehen die Standards):
-Auslöser: zone (Limit-Order an Order-Block-Zone, weitere Signale filtern dann nur), sk:10,1 (SK-Sequenz an GKL 50; erste Zahl = Swing-Länge, zweite: 1 = nur geprüfte mit Impuls und Volumen, streng und selten, 0 = alle Sequenzen), macd:12,26,9 (Kreuz), rsi:14,30 (verlässt überverkauft/überkauft), div:14 (RSI-Divergenz), stoch:14,20, ema:20,50 (Kreuz), st:10,3 (Supertrend dreht), bb:20,2 (zurück ins Bollinger-Band), bbout:20,2 (Ausbruch aus dem Band), break:20 (über Hoch/unter Tief der letzten 20), vwap (Kreuz), engulf (Kerzenmuster), aio:3 (AIO Top/Bottom mit mindestens so vielen von 6 Punkten, 3–6; steht 3 Kerzen nach dem Hoch/Tief fest), aiow (AIO-Welle kreuzt ihre Signallinie).
-Filter mit Richtung: trend:200 (Seite der EMA), emaup:20,50, macdup:12,26,9 (über/unter Signallinie), rsiup:14 (über/unter 50), stup:10,3, vwapup, cvd:20 (geschätzt), obv:20, aioup (AIO-Welle über/unter Signallinie).
+Auslöser: zone (Limit-Order an Order-Block-Zone, weitere Signale filtern dann nur), sk:10,1 (SK-Sequenz an GKL 50; erste Zahl = Swing-Länge, zweite: 1 = nur geprüfte mit Impuls und Volumen, streng und selten, 0 = alle Sequenzen), macd:12,26,9 (Kreuz), rsi:14,30 (verlässt überverkauft/überkauft), div:14 (RSI-Divergenz), stoch:14,20, ema:20,50 (Kreuz), st:10,3 (Supertrend dreht), bb:20,2 (zurück ins Bollinger-Band), bbout:20,2 (Ausbruch aus dem Band), break:20 (über Hoch/unter Tief der letzten 20), vwap (Kreuz), engulf (Kerzenmuster), aio:3 (AIO Top/Bottom mit mindestens so vielen von 6 Punkten, 3–6; steht 3 Kerzen nach dem Hoch/Tief fest), aiow (AIO-Welle kreuzt ihre Signallinie), welle:53 (Wellenanker: grüner Punkt = Long, roter = Short; Zahl = Mindest-Extrem 40–100: 53 = alle Punkte im Chart, 70 = nur große, unter 53 = mehr und schwächere).
+Filter mit Richtung: trend:200 (Seite der EMA), emaup:20,50, macdup:12,26,9 (über/unter Signallinie), rsiup:14 (über/unter 50), stup:10,3, vwapup, cvd:20 (geschätzt), obv:20, aioup (AIO-Welle über/unter Signallinie), welleup (Wellenanker: schnelle Welle über/unter langsamer).
 Filter ohne Richtung (nur zusätzlich): vol:1.5 (Volumen ≥ 1,5 × Schnitt), adx:20 (Trendstärke).
 Ohne zone steigt der Bot zum Marktpreis der nächsten Kerze ein. Die AIO-Signale nutzen echte Käufe/Verkäufe von Binance Spot und Futures, aber kein Open Interest (dafür gibt es nur 30 Tage Verlauf). Andere Felder oder Signale gibt es nicht. zone-Bewertung 1–4 = Zone + Volumenknoten + VWAP-Band + Liquidationslevel.
 Tipp: SK löst im Rücklauf aus, MACD und RSI drehen oft erst danach – bei SK-Kombinationen win 6–12 nehmen.
@@ -2568,9 +2627,7 @@ function botCmd(text,bots,now){const bad=m=>{throw{bad:m}};try{
 function botPut(b){const i=BOTS().findIndex(x=>x.id==b.id);if(i>=0){const o=BOTS()[i];if(o.mode!=b.mode||b.mode=="fwd"&&o.tf!=b.tf)delete b.fwdFrom;BOTS()[i]=b}else BOTS().push(b);if(b.mode=="fwd"&&!b.fwdFrom)b.fwdFrom=Date.now();b.braked=false;delete BOTR[b.id]}
 function botDrop(id){S.bots=BOTS().filter(x=>x.id!=id);(S.botDel||(S.botDel={}))[id]=1;delete BOTR[id]}
 function botApply(p){p.del.forEach(botDrop);for(const b of p.save){botPut(b);if(p.restart.includes(b.id))b.fwdFrom=Date.now()}save();botUi();p.save.forEach(botGo)}
-let BQ=Promise.resolve();   // eine Rechnung nach der anderen, auch bei 50 neuen Bots
-const botDo=(b,f)=>BQ=BQ.catch(()=>{}).then(()=>BOTS().includes(b)?botRun(b,f):null);
-const botGo=b=>{if(b.on!==false)botDo(b,true).catch(e=>{BOTR[b.id]={err:String(e.message||e)}}).then(botUi)};
+const botGo=b=>{if(b.on!==false)botDo(b,true).catch(e=>botErr(b,e)).then(botUi)};
 function botExport(only){const p7=v=>String(+(+v).toPrecision(7)),d=t=>new Date(t).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit"}).replace(",","");
  return BOTHELP+"\n\nMeine Bots:\n"+(BOTS().filter(b=>!only||b.id==only).map(b=>{const r=BOTR[b.id]||{},s={id:b.id,name:b.name,coins:b.coins,sigs:botSigs(b)};for(const k in BCF)if(k in b)s[k]=b[k];const st=r.st;
   return JSON.stringify(s)+"\nErgebnis: "+(st?`${st.n} Trades, Treffer ${Math.round(st.wr)} %, Profit-Faktor ${st.pf==Infinity?"∞":st.pf.toFixed(2)}, Ergebnis ${(r.bal-b.start).toFixed(2)} $, max. Rückgang ${r.dd.toFixed(1)} %, offen ${r.open.length}`:"noch nicht gerechnet")+

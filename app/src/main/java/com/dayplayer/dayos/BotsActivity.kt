@@ -38,7 +38,7 @@ class BotsActivity : Activity() {
         super.onResume(); Ui.immersive(this)
         Bots.onChange = { draw() }
         Demo.onChange = { draw(); Bots.refresh(this) }       // Sync: Bot am PC oder anderen Gerät geändert
-        draw(); Bots.refresh(this)
+        Bots.open(this); draw(); Bots.refresh(this)
     }
     override fun onPause() { super.onPause(); Bots.onChange = null; Demo.onChange = null }
 
@@ -66,6 +66,7 @@ class BotsActivity : Activity() {
                     LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { if (i > 0) leftMargin = dp(8) }) }
         }, full())
         box.addView(tv(13f, Ui.MUT, "Nur Simulation mit Spielgeld, keine echten Orders. Ergebnisse sind rückblickend und keine Prognose; Slippage und Liquidation fehlen.").apply { setPadding(0, dp(4), 0, dp(4)) })
+        if (Bots.ban > 0) box.addView(tv(14f, Ui.DN, "⛔ Binance hat dieses Gerät wegen zu vieler Anfragen bis ${df.format(Date(Bots.ban))} gesperrt. Danach rechnen die Bots von selbst weiter.", true), full())
         val bots = Bots.load(this)
         if (bots.isEmpty()) {
             box.addView(card().apply {
@@ -87,6 +88,9 @@ class BotsActivity : Activity() {
         }
         val f = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         Sheet.toggle(f, "🔔 Meldungen", "Vorwärtstest: Trade eröffnet, beendet, Notbremse. Solange DayOS läuft.", Bots.notes(this)) { Bots.setNotes(this, it) }
+        Sheet.section(f, "Gleichzeitig rechnen")
+        val nr = listOf(0) + (1..Bots.most()); Sheet.chips(f, nr.map { if (it == 0) "Auto (${Bots.threads(this, 0)})" else "$it" }, nr.indexOf(minOf(Bots.want(this), Bots.most()))) { Bots.setWant(this, nr[it]) }
+        Sheet.note(f, "Mehr = schneller fertig, weniger = Gerät bleibt kühler. Ergebnisse sind immer gleich.")
         box.addView(f, full(14))
     }
 
@@ -111,6 +115,7 @@ class BotsActivity : Activity() {
         if (r != null) {
             l.addView(tv(14f, Ui.INK, if (r.st.n == 0) (if (r.err.isNotEmpty()) "⚠ ${r.err.values.first()}" else if (r.open.isNotEmpty()) "Noch kein Trade beendet" else "Noch kein Trade")
                 else "${r.st.n} Trades${if (r.st.n < 30) " (wenig)" else ""} · ${n(r.st.wr, 0)} % Treffer · PF ${pf(r.st.pf)} · Rückgang ${n(r.book.dd, 1)} %").apply { setPadding(0, dp(4), 0, 0) })
+            if (r.st.n > 0 && r.err.isNotEmpty()) l.addView(tv(13f, Ui.DN, "⚠ ${Bots.coin(r.err.keys.first())}: ${r.err.values.first()} · Stand ${df.format(Date(r.to))}"))
             if (r.st.n > 1) l.addView(LineView(context).apply { values = listOf(b.num("start")) + r.book.trades.map { it.bal }; color = col(r.book.bal - b.num("start")) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(56)))
             for (o in r.open.take(3)) l.addView(tv(13f, Ui.ACC, "● Offen: ${Bots.coin(o.key)} ${Bots.side(o.long)} @ ${Ui.price(o.e)}"))
             r.book.trades.lastOrNull()?.let { t -> l.addView(tv(13f, col(t.pnl), "Zuletzt: ${Bots.coin(t.key)} ${Bots.side(t.long)} · ${t.reason} · ${Demo.money(t.pnl, true)}")) }

@@ -150,10 +150,10 @@ object Levels {
     class Dot(val i: Int, val up: Boolean, val big: Boolean)
     class Div(val a: Int, val b: Int, val up: Boolean)
     class Wave(val w1: DoubleArray, val w2: DoubleArray, val mf: DoubleArray, val up: BooleanArray, val dots: List<Dot>, val div: List<Div>)
-    /** Punkte: schnelle Welle kreuzt die langsame, während die langsame im Extrem steht (≥ 53 rot, ≤ −53 grün); groß ab ±70. */
-    private fun dots(w1: DoubleArray, w2: DoubleArray): List<Dot> {
+    /** Punkte: schnelle Welle kreuzt die langsame, während die langsame im Extrem steht (≥ [min] rot, ≤ −[min] grün); groß ab ±70. Chart = 53, Bots wählen 40–100. */
+    fun dots(w1: DoubleArray, w2: DoubleArray, min: Double = 53.0): List<Dot> {
         val out = ArrayList<Dot>()
-        for (i in 20 until w1.size) { val d = Math.signum(w1[i] - w2[i]); if (d != 0.0 && d != Math.signum(w1[i - 1] - w2[i - 1]) && -d * w2[i] >= 53) out.add(Dot(i, d > 0, -d * w2[i] >= 70)) }
+        for (i in 20 until w1.size) { val d = Math.signum(w1[i] - w2[i]); if (d != 0.0 && d != Math.signum(w1[i - 1] - w2[i - 1]) && -d * w2[i] >= min) out.add(Dot(i, d > 0, -d * w2[i] >= 70)) }
         return out
     }
     /** Geldfluss: MFI 14 mit Volumen, um 0 gelegt und mit EMA 5 geglättet; ohne Volumen 0. */
@@ -161,10 +161,16 @@ object Levels {
         val f = DoubleArray(K.size) { if (it > 0) Math.signum(h[it] - h[it - 1]) * h[it] * K[it].v else 0.0 }
         return Ind.ema(DoubleArray(K.size) { i -> var u = 0.0; var d = 0.0; for (j in max(0, i - 13)..i) if (f[j] > 0) u += f[j] else d -= f[j]; if (u + d > 0) 160 * (u / (u + d) - .5) else 0.0 }, 5)
     }
+    /** Schnelle und langsame Welle (WaveTrend 9/12/3); jeder Wert nutzt nur Kerzen bis zu seiner eigenen. */
+    fun waves(K: List<Candle>): Pair<DoubleArray, DoubleArray> {
+        val n = K.size
+        val h = DoubleArray(n) { (K[it].h + K[it].l + K[it].c) / 3 }; val es = Ind.ema(h, 9); val de = Ind.ema(DoubleArray(n) { abs(h[it] - es[it]) }, 9)
+        val w1 = Ind.ema(DoubleArray(n) { if (de[it] > 0) (h[it] - es[it]) / (.015 * de[it]) else 0.0 }, 12)
+        return w1 to Ind.sma(w1, 3)
+    }
     fun wave(K: List<Candle>): Wave? {
         val n = K.size; if (n < 30) return null
-        val h = DoubleArray(n) { (K[it].h + K[it].l + K[it].c) / 3 }; val es = Ind.ema(h, 9); val de = Ind.ema(DoubleArray(n) { abs(h[it] - es[it]) }, 9)
-        val w1 = Ind.ema(DoubleArray(n) { if (de[it] > 0) (h[it] - es[it]) / (.015 * de[it]) else 0.0 }, 12); val w2 = Ind.sma(w1, 3)
+        val h = DoubleArray(n) { (K[it].h + K[it].l + K[it].c) / 3 }; val (w1, w2) = waves(K)
         val mf = flow(K, h)
         val e50 = Ind.ema(DoubleArray(n) { K[it].c }, 50); val dots = dots(w1, w2); val div = ArrayList<Div>()
         var ph = -1; var pl = -1

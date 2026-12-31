@@ -28,6 +28,7 @@ object BotSig {
         Def("vwap", "VWAP-Kreuz", "Schluss kreuzt VWAP", 0),
         Def("aio", "AIO Top/Bottom", "AIO-Signal mit mindestens so vielen von 6 Punkten", 0, listOf(p(3, 3, 6))),
         Def("aiow", "AIO-Welle", "AIO-Welle kreuzt ihre Signallinie", 0),
+        Def("welle", "Wellenanker", "grüner Punkt = Long, roter = Short; Wert = Mindest-Extrem: 53 = alle Punkte im Chart, 70 = nur große", 0, listOf(p(53, 40, 100))),
         Def("engulf", "Engulfing", "Kerze umschließt die vorige", 0),
         Def("trend", "Trend-EMA", "nur auf der richtigen Seite der EMA", 1, listOf(p(200, 5, 400))),
         Def("emaup", "EMA-Lage", "schnelle EMA über / unter langsamer", 1, listOf(p(20, 2, 400), p(50, 3, 400)), true),
@@ -38,6 +39,7 @@ object BotSig {
         Def("cvd", "CVD", "Kauf- / Verkaufsdruck der letzten Kerzen (geschätzt)", 1, listOf(p(20, 3, 300))),
         Def("obv", "OBV", "OBV über / unter seiner EMA", 1, listOf(p(20, 3, 300))),
         Def("aioup", "AIO-Lage", "AIO-Welle über / unter ihrer Signallinie", 1),
+        Def("welleup", "Wellen-Lage", "schnelle Welle über / unter langsamer (Wellenanker)", 1),
         Def("vol", "Volumen", "Volumen über dem Schnitt der letzten 20", 2, listOf(p(1.5, .5, 10, false))),
         Def("adx", "ADX", "Trendstärke über dem Wert", 2, listOf(p(20, 5, 60))))
     private val BY = ALL.associateBy { it.id }
@@ -112,6 +114,8 @@ object BotSig {
                 "aio" -> for (g in aio.signals) if (g.score >= a[0]) m[g.idx + 3] = if (g.top) 2 else 1
                 "aiow" -> for (i in 0 until n) m[i] = if (aio.wvUp[i]) 1 else if (aio.wvDn[i]) 2 else 0
                 "aioup" -> side(aio.wave, aio.sig)
+                "welle" -> { val (x, y) = Levels.waves(k); for (t in Levels.dots(x, y, a[0])) m[t.i] = if (t.up) 1 else 2 }
+                "welleup" -> { val (x, y) = Levels.waves(k); side(x, y) }
                 "cvd" -> { val q = a[0].toInt(); val de = DoubleArray(n) { val x = k[it]; val r = x.h - x.l; if (r <= 0) 0.0 else x.v * ((x.c - x.l) - (x.h - x.c)) / r }
                     for (i in 0 until n) { var t = 0.0; for (j in max(0, i - q + 1)..i) t += de[j]; m[i] = if (t > 0) 1 else if (t < 0) 2 else 0 } }
                 "obv" -> { val o = DoubleArray(n); for (i in 1 until n) o[i] = o[i - 1] + (if (c[i] > c[i - 1]) k[i].v else if (c[i] < c[i - 1]) -k[i].v else 0.0); side(o, Ind.ema(o, a[0].toInt())) }

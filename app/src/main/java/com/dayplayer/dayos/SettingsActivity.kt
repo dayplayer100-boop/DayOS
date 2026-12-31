@@ -500,7 +500,7 @@ class SettingsActivity : Activity() {
         button(u, "⬆ Updates öffnen", true) { Updates.open(this) }
         toggle(u, "Automatisch suchen", "Beim Öffnen und stündlich – neue Version wird direkt angeboten", "autoUpd", true)
         toggle(u, "Im Hintergrund offen halten", "Dezente Benachrichtigung „DayOS läuft“ – Android beendet die App beim Verlassen nicht", "keepAlive", true) { on ->
-            if (on) KeepAlive.start(this) else stopService(android.content.Intent(this, KeepAlive::class.java))
+            if (on) KeepAlive.start(this) else KeepAlive.stop(this)
         }
 
         val s = card("Systemmodus")

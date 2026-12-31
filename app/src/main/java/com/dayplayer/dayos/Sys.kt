@@ -303,14 +303,14 @@ class TopBar(ctx: Context) : LinearLayout(ctx) {
 
 /** Preis-Alarme auch auf dem Startbildschirm prüfen (nicht nur im Chart). */
 object Alarms {
-    /** Coins mit mindestens einem Alarm. */
+    /** Krypto-Coins mit mindestens einem aktiven Alarm, auch außerhalb der Favoriten. */
     fun coins(ctx: Context): List<String> {
         val p = ctx.getSharedPreferences("trading", Context.MODE_PRIVATE)
-        val fav = p.getString("coins", null)?.split(",")?.filter { it.isNotBlank() } ?: listOf("BTC", "ETH", "SOL", "XRP", "BNB", "DOGE")
-        return fav.filter { (p.getString("dr_$it", null) ?: "").contains("\"alarm\"") }
+        return p.all.filter { (k, v) -> k.startsWith("dr_") && v is String && v.contains("\"alarm\"") }.keys.map { it.removePrefix("dr_") }
+            .filter { c -> c !in Api.cme && c !in Api.tradfi && Drawing.listFromJson(p.getString("dr_$c", null)).any { it.type == "alarm" && !it.off && !it.fired } }.sorted()
     }
 
-    /** Preise prüfen; gekreuzte Alarme auslösen (Ton + Meldung) und entfernen. Gibt die Meldungen zurück. */
+    /** Preise prüfen; gekreuzte Alarme auslösen (Ton + Meldung), sie gelten dann als ausgelöst wie im Chart. Gibt die Meldungen zurück. */
     fun check(ctx: Context, prices: Map<String, Double>): List<String> {
         val p = ctx.getSharedPreferences("trading", Context.MODE_PRIVATE)
         val out = ArrayList<String>()
@@ -320,13 +320,13 @@ object Alarms {
             if (last == null) continue
             val list = Drawing.listFromJson(p.getString("dr_$c", null))
             val hit = list.filter { d ->
-                d.type == "alarm" && d.pts.isNotEmpty() && run {
+                d.type == "alarm" && !d.off && !d.fired && d.pts.isNotEmpty() && run {
                     val lvl = d.pts[0].second
                     (last < lvl && now >= lvl) || (last > lvl && now <= lvl)
                 }
             }
             if (hit.isEmpty()) continue
-            list.removeAll(hit)
+            for (d in hit) d.fired = true
             p.edit().putString("dr_$c", Drawing.listToJson(list)).apply()
             for (d in hit) out.add("⏰ $c hat ${Ui.price(d.pts[0].second)} erreicht")
         }

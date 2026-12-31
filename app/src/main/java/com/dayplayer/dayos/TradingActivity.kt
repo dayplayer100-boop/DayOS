@@ -624,7 +624,7 @@ class TradingActivity : Activity() {
         val c = wsPending ?: return@Runnable
         wsPending = null
         if (replayOn || loadedKey != streamKey) return@Runnable
-        chart.merge(listOf(c)); val now = System.currentTimeMillis(); if (now - dataAt < 60_000) dataAt = now
+        chart.merge(listOf(c)); val now = System.currentTimeMillis(); if (now - dataAt < 60_000) dataAt = now; barAlarm()
         if (ticks[sel] == null || ex != "Binance") { priceTv.text = Ui.price(c.c) }
     }
     private fun ensureStream() {
@@ -1361,7 +1361,8 @@ class TradingActivity : Activity() {
         val t = ticks[sel] ?: candleTick()
         if (t == null) { priceTv.text = "–"; chgTv.text = ""; statsTv.text = "Lade …"; return }
         val col = if (t.ch >= 0) Ui.UP else Ui.DN
-        priceTv.text = Ui.price(t.p); priceTv.setTextColor(col)
+        // Andere Börse: deren Kurs zeigen, nicht den von Binance
+        priceTv.text = Ui.price((if (ex != "Binance" && chart.stale.isEmpty()) chart.candles.lastOrNull()?.c else null) ?: t.p); priceTv.setTextColor(col)
         chgTv.text = Ui.pct(t.ch); chgTv.setTextColor(col)
         statsTv.text = "24h Hoch ${Ui.price(t.h)}   Tief ${Ui.price(t.l)}   Vol ${Ui.vol(t.v)} $"
         chart.hi24 = t.h; chart.lo24 = t.l
@@ -1376,6 +1377,16 @@ class TradingActivity : Activity() {
         val day = cs.filter { it.t >= since }.ifEmpty { listOf(last) }
         val ref = day.first().o
         return Tick(last.c, if (ref > 0) (last.c - ref) / ref * 100 else 0.0, day.maxOf { it.h }, day.minOf { it.l }, day.sumOf { it.v })
+    }
+
+    private var barKey = ""
+    private var barPx = 0.0
+    /** Märkte ohne Binance-Spot-Kurs (CME, TradFi, nur auf anderer Börse): Alarme am Kurs des offenen Charts prüfen. */
+    private fun barAlarm() {
+        if (replayOn || chart.stale.isNotEmpty() || !Api.isInstr(ex) && ticks[sel] != null) return
+        val px = chart.candles.lastOrNull()?.c ?: return; val k = ex + sel
+        if (k == barKey) checkAlarms(sel, Tick(barPx, 0.0, 0.0, 0.0, 0.0), Tick(px, 0.0, 0.0, 0.0, 0.0))
+        barKey = k; barPx = px
     }
 
     /** Alarme prüfen: Linie zwischen altem und neuem Preis gekreuzt → Ton + Meldung, Alarm gilt als ausgelöst (✓, in der Alarm-Liste wieder aktivierbar). */
@@ -1844,6 +1855,7 @@ class TradingActivity : Activity() {
                     chart.set(cf, longTf(t), !keep)
                     loadedKey = key; needFull = false; sigKey = ""; applySig(); saveCache()
                 } else if (loadedKey == key) { chart.stale = ""; chart.merge(cf) }
+                barAlarm()
             }
         }
     }
@@ -1851,23 +1863,11 @@ class TradingActivity : Activity() {
     private fun loadTicks() {
         if (busy) return
         busy = true
-        val cs = coins
+        val cs = coins + Alarms.coins(this)
         tickIo.execute {
             var ok = true
             val nt = HashMap<String, Tick>()
-            try {
-                val sym = cs.joinToString(",", "[", "]") { "\"${it}USDT\"" }
-                val arr = JSONArray(Net.get("https://api.binance.com/api/v3/ticker/24hr?symbols=" + URLEncoder.encode(sym, "UTF-8")))
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    nt[o.getString("symbol").removeSuffix("USDT")] = parseTick(o)
-                }
-            } catch (e: Exception) {
-                for (c in cs) try {
-                    nt[c] = parseTick(JSONObject(Net.get("https://api.binance.com/api/v3/ticker/24hr?symbol=${c}USDT")))
-                } catch (x: Exception) { }
-                if (nt.isEmpty()) ok = false
-            }
+            try { for (o in Api.tickers(cs)) nt[o.getString("symbol").removeSuffix("USDT")] = parseTick(o) } catch (e: Exception) { ok = false }
             main.post {
                 busy = false
                 if (isFinishing || isDestroyed) return@post

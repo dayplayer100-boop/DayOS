@@ -87,7 +87,13 @@ object Journal {
 
     /** Offenen Trade an echten Kerzen prüfen (5-Minuten, Binance): was kam zuerst – Ziel oder Stop? */
     fun autoCheck(e: E): Int {
-        val k = Api.klines(e.coin, "5m", 1000).filter { it.t >= e.t - 300_000 }
+        val now = System.currentTimeMillis(); val k = ArrayList<Candle>()
+        Binance().pages("Binance:" + e.coin, if (now - e.t > 60 * 86_400_000L) "1h" else "5m", e.t - 300_000, now) { l, _ -> k.addAll(l) }
+        return judge(e, k, now)
+    }
+
+    /** Ergebnis aus Kerzen ab dem Eintrag. Ein nicht erreichter Einstieg bleibt 7 Tage offen, erst dann gilt er als nicht ausgelöst. */
+    fun judge(e: E, k: List<Candle>, now: Long): Int {
         var entered = false
         for (c in k) {
             if (!entered) { if (c.l <= e.entry && c.h >= e.entry) entered = true else continue }
@@ -96,7 +102,7 @@ object Journal {
             if (hitSl) return -1
             if (hitTp) return 1
         }
-        return if (entered) 0 else 3
+        return if (entered || now - e.t < 7 * 86_400_000L) 0 else 3
     }
 }
 
@@ -229,9 +235,10 @@ class JournalActivity : Activity() {
         if (open.isEmpty()) { Toast.makeText(this, "Keine offenen Trades", Toast.LENGTH_SHORT).show(); return }
         Toast.makeText(this, "Prüfe ${open.size} offene Trades an echten Kerzen …", Toast.LENGTH_SHORT).show()
         io.execute {
-            var n = 0
-            for (e in open) try { val r = Journal.autoCheck(e); if (r != 0) { e.status = r; n++ } } catch (x: Exception) { }
-            main.post { Journal.save(this, all); build(); Toast.makeText(this, "$n Trades aktualisiert", Toast.LENGTH_SHORT).show() }
+            var n = 0; val res = HashMap<Long, Int>()
+            for (e in open) try { val r = Journal.autoCheck(e); if (r != 0) { res[e.id] = r; n++ } } catch (x: Exception) { }
+            // frisch laden: inzwischen gebuchte Demo-Trades oder Änderungen nicht überschreiben
+            main.post { if (n > 0) { val l = Journal.load(this); for (e in l) if (e.status == 0) res[e.id]?.let { e.status = it }; Journal.save(this, l) }; build(); Toast.makeText(this, "$n Trades aktualisiert", Toast.LENGTH_SHORT).show() }
         }
     }
 }

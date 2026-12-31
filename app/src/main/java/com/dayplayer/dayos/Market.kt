@@ -172,6 +172,21 @@ object Api {
         }
     }
 
+    /** Coins ohne USDT-Paar bei Binance (Kraken-only, CME …): eine einzige davon ließe sonst die ganze Sammelabfrage scheitern. */
+    private val unknown = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Kurse mehrerer Coins in einer Abfrage. [what] = „24hr“ oder „price“. Unbekannte Coins werden einmal erkannt und dann ausgelassen. */
+    fun tickers(coins: List<String>, what: String = "24hr"): List<JSONObject> {
+        val l = coins.distinct().filter { it !in unknown && it.isNotEmpty() && it.all { c -> c in 'A'..'Z' || c in '0'..'9' } }; if (l.isEmpty()) return emptyList()
+        val u = "https://api.binance.com/api/v3/ticker/$what"
+        try { val a = JSONArray(Net.get("$u?symbols=" + java.net.URLEncoder.encode(l.joinToString(",", "[", "]") { "\"${it}USDT\"" }, "UTF-8"))); return (0 until a.length()).map { a.getJSONObject(it) } }
+        catch (e: Exception) { if (e.message != "HTTP 400") throw e }
+        var err: Exception? = null
+        val r = l.mapNotNull { c -> try { JSONObject(Net.get("$u?symbol=${c}USDT")) } catch (e: Exception) { if (e.message == "HTTP 400") unknown.add(c) else err = e; null } }
+        if (r.isEmpty()) err?.let { throw it }
+        return r
+    }
+
     val exchanges = listOf("Binance", "Binance Futures", "OKX", "Bybit", "BingX", "Kraken", "Kraken Futures", "TradFi", "CME")
     fun exLabel(ex: String) = when (ex) {
         "Kraken Futures" -> "Kraken Futures (Prop)"

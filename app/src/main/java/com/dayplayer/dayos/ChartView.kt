@@ -489,6 +489,9 @@ class ChartView(ctx: Context) : View(ctx) {
     private fun priceOfY(y: Float) = mx - y / priceH * (mx - mn)
     private fun idxAtX(x: Float) = (first + x / cw - 0.5f).roundToInt()
 
+    /** Wie coerceIn, aber ohne Absturz, wenn der Chart schmaler oder flacher ist als der Rand (kleine Felder, geteilter Bildschirm). */
+    private fun Float.within(lo: Float, hi: Float) = coerceIn(lo, max(lo, hi))
+
     private fun clampView() {
         val n = candles.size.toFloat()
         visible = visible.coerceIn(15f, max(15f, n))
@@ -930,7 +933,7 @@ class ChartView(ctx: Context) : View(ctx) {
         if (o != null) trade(null, o.long, o.t0, o.e, o.sl, o.tp, o.t1, o.pt)
         else {
             line(x(max(0, n - 1 - d.n)), plotW, r.hi, orange)
-            zoneTxt.color = orange; zoneTxt.textAlign = Paint.Align.RIGHT; cv.drawText(r.wait, plotW - dp(4f), (yOf(r.hi).let { if (it < dp(62f)) it + dp(14f) else it - dp(3f) }).coerceIn(dp(48f), priceH - dp(8f)), zoneTxt); zoneTxt.textAlign = Paint.Align.LEFT
+            zoneTxt.color = orange; zoneTxt.textAlign = Paint.Align.RIGHT; cv.drawText(r.wait, plotW - dp(4f), (yOf(r.hi).let { if (it < dp(62f)) it + dp(14f) else it - dp(3f) }).within(dp(48f), priceH - dp(8f)), zoneTxt); zoneTxt.textAlign = Paint.Align.LEFT
         }
     }
 
@@ -1296,7 +1299,7 @@ class ChartView(ctx: Context) : View(ctx) {
         }
         boxDrag?.let { h ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_MOVE -> { boxDragPrice = priceOfY(e.y.coerceIn(0f, priceH)); invalidate() }
+                MotionEvent.ACTION_MOVE -> { boxDragPrice = priceOfY(e.y.within(0f, priceH)); invalidate() }
                 MotionEvent.ACTION_UP -> { boxDrag = null; onDemoMove?.invoke(h.id, h.which, boxDragPrice); invalidate() }
                 MotionEvent.ACTION_CANCEL -> { boxDrag = null; invalidate() }
             }
@@ -1318,7 +1321,7 @@ class ChartView(ctx: Context) : View(ctx) {
                 }
                 MotionEvent.ACTION_MOVE -> if (toolTouch && e.pointerCount == 1) {
                     val lp = pending.lastOrNull()
-                    if (lp == null || hypot(xOfT(lp.first) - e.x, yOf(lp.second) - e.y) > dp(3f)) pending.add(timeOf(e.x) to priceOfY(e.y.coerceIn(0f, priceH)))
+                    if (lp == null || hypot(xOfT(lp.first) - e.x, yOf(lp.second) - e.y) > dp(3f)) pending.add(timeOf(e.x) to priceOfY(e.y.within(0f, priceH)))
                     invalidate(); return true
                 }
                 MotionEvent.ACTION_UP -> if (toolTouch) {
@@ -1336,7 +1339,7 @@ class ChartView(ctx: Context) : View(ctx) {
                     toolTouch = true; loupe = PointF(e.x, e.y); invalidate(); return true
                 }
                 MotionEvent.ACTION_MOVE -> if (toolTouch && e.pointerCount == 1) {
-                    loupe = PointF(e.x.coerceIn(0f, plotW - 1f), e.y.coerceIn(0f, priceH - 1f)); invalidate(); return true
+                    loupe = PointF(e.x.within(0f, plotW - 1f), e.y.within(0f, priceH - 1f)); invalidate(); return true
                 }
                 MotionEvent.ACTION_UP -> if (toolTouch) {
                     toolTouch = false
@@ -1597,7 +1600,7 @@ class ChartView(ctx: Context) : View(ctx) {
             boxTxt.textSize = sp(if (b.live) 11f else 9.5f); boxTxt.textAlign = Paint.Align.LEFT
             val ly = (if (b.long) min(ye, yt) else max(ye, yt) + boxTxt.textSize) - dp(4f)
             boxTxt.color = when (b.result) { 1 -> Ui.UP; -1 -> Ui.DN; else -> Ui.INK }
-            cv.drawText(b.label, x0 + dp(4f), ly.coerceIn(boxTxt.textSize, priceH - dp(2f)), boxTxt)
+            cv.drawText(b.label, x0 + dp(4f), ly.within(boxTxt.textSize, priceH - dp(2f)), boxTxt)
             if (b.live) {
                 boxTxt.textSize = sp(9.5f); boxTxt.color = 0xFF16C784.toInt()
                 cv.drawText("Ziel " + Ui.price(pt), x0 + dp(4f), yt + (if (b.long) boxTxt.textSize + dp(2f) else -dp(3f)), boxTxt)
@@ -1639,8 +1642,8 @@ class ChartView(ctx: Context) : View(ctx) {
     private fun showQuickAdd() {
         val c = cross ?: return
         if (candles.size < 2) return
-        val idx = idxAtX(c.x.coerceIn(0f, plotW)).coerceIn(0, candles.size - 1)
-        val price = priceOfY(c.y.coerceIn(0f, priceH))
+        val idx = idxAtX(c.x.within(0f, plotW)).coerceIn(0, candles.size - 1)
+        val price = priceOfY(c.y.within(0f, priceH))
         val t = timeOfIdx(idx)
         val demo = onDemoTrade
         val items = arrayOf("Horizontale Linie", "Long ab hier", "Short ab hier", "Alarm") + (if (demo != null) arrayOf("🎮 Demo-Long hier", "🎮 Demo-Short hier") else emptyArray())
@@ -1669,9 +1672,9 @@ class ChartView(ctx: Context) : View(ctx) {
         for (i in a0..a1) { if (candles[i].h > candles[hiI].h) hiI = i; if (candles[i].l < candles[loI].l) loI = i }
         val tri = if (showAnker && "tri" in akOpt) dp(11f) else 0f   // Platz für die Dreiecke
         lblP.textAlign = Paint.Align.CENTER
-        val xh = xOfIdx(hiI.toFloat()).coerceIn(dp(34f), plotW - dp(34f))
+        val xh = xOfIdx(hiI.toFloat()).within(dp(34f), plotW - dp(34f))
         lblP.color = upC; cv.drawText("▲ " + Ui.price(candles[hiI].h), xh, max(dp(44f), yOf(candles[hiI].h) - dp(6f) - tri), lblP)
-        val xl = xOfIdx(loI.toFloat()).coerceIn(dp(34f), plotW - dp(34f))
+        val xl = xOfIdx(loI.toFloat()).within(dp(34f), plotW - dp(34f))
         lblP.color = dnC; cv.drawText("▼ " + Ui.price(candles[loI].l), xl, yOf(candles[loI].l) + dp(14f) + tri, lblP)
         for (pr in listOf(hi24 to "24h H", lo24 to "24h T")) {
             val price = pr.first
@@ -2071,7 +2074,7 @@ class ChartView(ctx: Context) : View(ctx) {
         txtP.textAlign = Paint.Align.CENTER
         for (j in 0..4) {
             val idx = (i0 + (i1 - i0) * j / 4f).roundToInt().coerceIn(0, n - 1)
-            val xx = xOfIdx(idx.toFloat()).coerceIn(24f, plotW - 24f)
+            val xx = xOfIdx(idx.toFloat()).within(24f, plotW - 24f)
             if (showGrid && j in 1..3) cv.drawLine(xx, 0f, xx, mainH, gridP)
             cv.drawText((if (daily) dfDay else dfShort).format(Date(candles[idx].t)), xx, H - 4f, txtP)
         }
@@ -2354,8 +2357,8 @@ class ChartView(ctx: Context) : View(ctx) {
 
         // Fadenkreuz
         cross?.let { c ->
-            val x = c.x.coerceIn(0f, plotW)
-            val y = c.y.coerceIn(0f, priceH)
+            val x = c.x.within(0f, plotW)
+            val y = c.y.within(0f, priceH)
             dashP.color = Ui.MUT
             path.reset(); path.moveTo(x, 0f); path.lineTo(x, plotH); path.moveTo(0f, y); path.lineTo(plotW, y)
             cv.drawPath(path, dashP)

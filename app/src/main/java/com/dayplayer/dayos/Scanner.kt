@@ -71,7 +71,7 @@ class ScannerActivity : Activity() {
                 val a = JSONArray(Net.get("https://api.binance.com/api/v3/ticker/24hr"))
                 val bad = setOf("USDC", "FDUSD", "TUSD", "DAI", "BUSD", "USDP", "EUR", "AEUR", "USDE", "PAXG", "WBTC")
                 (0 until a.length()).map { a.getJSONObject(it) }
-                    .filter { o -> val s = o.getString("symbol"); s.endsWith("USDT") && s.removeSuffix("USDT") !in bad && !s.contains("UP") && !s.contains("DOWN") && o.getDouble("lastPrice") > 0 }
+                    .filter { o -> val s = o.getString("symbol"); s.endsWith("USDT") && s.removeSuffix("USDT") !in bad && !Regex("[A-Z0-9]{3,}(UP|DOWN|BULL|BEAR)").matches(s.removeSuffix("USDT").removePrefix("SYRUP")) && o.getDouble("lastPrice") > 0 }
                     .sortedByDescending { it.getDouble("quoteVolume") }.take(n)
                     .map { Triple(it.getString("symbol").removeSuffix("USDT"), it.getDouble("lastPrice"), it.getDouble("priceChangePercent")) }
             } catch (e: Exception) { emptyList() }

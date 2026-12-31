@@ -451,7 +451,9 @@ function wl(){if(typeof wlHead=="function")wlHead();$("wlL").innerHTML=S.fav.fil
  <div style="text-align:right;margin-left:auto">${d?fmt(d.p)+`<small class="${cls(d.c)}">${pct(d.c)}</small>`:"…"}</div><span class="x" data-rm="${k}">✕</span></div>`}).join("")||`<div class="m" style="padding:10px">${S.wlStar?"Keine Favoriten (★) in dieser Liste.":"Mit ☆ neben der Suche Märkte hinzufügen."}</div>`;$("fav").textContent=S.fav.includes(S.key)?"★":"☆"}
 $("wl").addEventListener("click",e=>{const st=e.target.closest("[data-star]");if(st){e.stopPropagation();const k=st.dataset.star;S.star=(S.star||[]).includes(k)?S.star.filter(x=>x!=k):(S.star||[]).concat(k);save();wl();return}const r=e.target.closest("[data-rm]");if(r){e.stopPropagation();S.fav=S.fav.filter(k=>k!=r.dataset.rm);save();wl()}},true);
 $("fav").onclick=()=>{S.fav=S.fav.includes(S.key)?S.fav.filter(k=>k!=S.key):S.fav.concat(S.key);save();wl();wlPoll()};
-async function wlPoll(){await Promise.all(S.fav.map(async k=>{const[e,c]=split(k);if(e=="CME"&&Date.now()-(wlAt[k]||0)<6e4)return;wlAt[k]=Date.now();
+/** Watchlist und alle Märkte mit aktivem Alarm, auch wenn sie nicht in der Liste stehen. */
+const wlKeys=()=>[...new Set([...S.fav,...Object.keys(S.dr||{}).filter(k=>k!=S.key&&S.dr[k].some(d=>d.type=="alarm"?!d.off&&!d.fired:d.al&&!d.alF))])];
+async function wlPoll(){await Promise.all(wlKeys().map(async k=>{const[e,c]=split(k);if(e=="CME"&&Date.now()-(wlAt[k]||0)<6e4)return;wlAt[k]=Date.now();
  try{const a=await kl(e,c,"1d",2),x=a[a.length-1];wlD[k]={p:x.c,c:(x.c-x.o)/x.o*100};if(k!=S.key){const pv=last[k];last[k]=x.c;if(pv)alarms(pv,x.c,k)}}catch(er){}}));wl()}
 wl();wlPoll();setInterval(wlPoll,5e3);
 
@@ -1782,7 +1784,7 @@ const gpt=(a,i,g)=>{const t=K[i].t/1e3;if(!Number.isFinite(a[i]))return{time:t};
 function setAll(){if(!K.length||!cs)return;cs.applyOptions({priceFormat:pf(K[K.length-1].c)});LO=calc(K);cs.setData(K.map((k,i)=>cpt(i,LO)));
  SER.forEach(x=>{const a=x.raw?null:x.f(LO);x.s.setData(x.raw?K.map((k,i)=>pt(x.f,LO,i)).filter(Boolean):a?K.map((k,i)=>gpt(a,i,x.gap)):[])});ohlc(null);head();heavy()}
 let holeT=0;/* PC war im Standby: fehlende Kerzen nachladen statt Lücke zeichnen */
-function upd(k){const lk=K[K.length-1];let nb=false;if(lk&&k.t==lk.t)K[K.length-1]=k;else if(!lk||k.t>lk.t){if(lk&&k.t>lk.t+TMS[S.tf]*1.5&&S.key.startsWith("Binance")&&Date.now()-holeT>3e4){holeT=Date.now();load();return}K.push(k);nb=true;if(K.length>1500)K.shift()}else return;
+function upd(k){const lk=K[K.length-1];let nb=false;if(lk&&k.t==lk.t)K[K.length-1]=k;else if(!lk||k.t>lk.t){if(lk&&k.t>lk.t+TMS[S.tf]*1.5&&S.key.startsWith("Binance")&&Date.now()-holeT>3e4){holeT=Date.now();const pv=last[S.key];last[S.key]=k.c;if(pv)alarms(pv,k.c);load();return}K.push(k);nb=true;if(K.length>1500)K.shift()}else return;
  LO=calc(K);const i=K.length-1;cs.update(cpt(i,LO));SER.forEach(x=>{if(x.raw){const v=pt(x.f,LO,i);if(v)x.s.update(v)}else{const a=x.f(LO);if(!a)return;if(x.gap&&i&&Number.isFinite(a[i])!=Number.isFinite(a[i-1]))x.s.setData(K.map((q,j)=>gpt(a,j,x.gap)));else x.s.update(gpt(a,i,x.gap))}});
  const pv=last[S.key];last[S.key]=k.c;if(pv)alarms(pv,k.c);ohlc(null);head();if(!T.lim)tUi();if(nb){heavy();extra()}}
 let needFit=false;

@@ -980,13 +980,7 @@ class HomeActivity : Activity() {
         if (cs.isEmpty()) return
         io.execute {
             try {
-                val sym = cs.joinToString(",", "[", "]") { "\"${it}USDT\"" }
-                val a = org.json.JSONArray(Net.get("https://api.binance.com/api/v3/ticker/price?symbols=" + java.net.URLEncoder.encode(sym, "UTF-8")))
-                val prices = HashMap<String, Double>()
-                for (i in 0 until a.length()) {
-                    val o = a.getJSONObject(i)
-                    prices[o.getString("symbol").removeSuffix("USDT")] = o.getDouble("price")
-                }
+                val prices = Api.tickers(cs, "price").associate { it.getString("symbol").removeSuffix("USDT") to it.getDouble("price") }
                 val msgs = Alarms.check(this, prices)
                 if (msgs.isNotEmpty()) main.post {
                     setNight(false); wakeUntil = System.currentTimeMillis() + 120_000

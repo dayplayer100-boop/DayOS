@@ -75,7 +75,7 @@ object Sheet {
     /** Fenster frei platzieren (oben links = x/y in px) mit fester Größe; Inhalt füllt die Höhe. */
     private fun float(a: Activity, w: android.view.Window, sc: View, x: Int, y: Int, wd: Int, ht: Int) {
         val dm = a.resources.displayMetrics
-        val W = wd.coerceIn(a.dp(220), dm.widthPixels); val H = ht.coerceIn(a.dp(140), dm.heightPixels)
+        val W = wd.coerceIn(minOf(a.dp(220), dm.widthPixels), dm.widthPixels); val H = ht.coerceIn(minOf(a.dp(140), dm.heightPixels), dm.heightPixels)
         w.setGravity(Gravity.TOP or Gravity.START)
         w.attributes = w.attributes.apply { this.x = x.coerceIn(0, maxOf(0, dm.widthPixels - a.dp(80))); this.y = y.coerceIn(0, maxOf(0, dm.heightPixels - a.dp(60))) }
         w.setLayout(W, H)

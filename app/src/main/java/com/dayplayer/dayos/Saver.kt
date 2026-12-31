@@ -55,12 +55,7 @@ object Feed {
             try {
                 if (stale("ticks", 10_000)) try {
                     val cs = (favs(app) + coin).distinct()
-                    val sym = cs.joinToString(",", "[", "]") { "\"${it}USDT\"" }
-                    val a = JSONArray(Net.get("https://api.binance.com/api/v3/ticker/24hr?symbols=" + URLEncoder.encode(sym, "UTF-8")))
-                    for (i in 0 until a.length()) {
-                        val o = a.getJSONObject(i)
-                        ticks[o.getString("symbol").removeSuffix("USDT")] = o.getDouble("lastPrice") to o.getDouble("priceChangePercent")
-                    }
+                    for (o in Api.tickers(cs)) ticks[o.getString("symbol").removeSuffix("USDT")] = o.getDouble("lastPrice") to o.getDouble("priceChangePercent")
                     mark("ticks")
                 } catch (e: Exception) { }
                 if ((need.contains("btc") || need.contains("morning")) && (stale("spark", 300_000) || sparkCoin != coin)) try {

@@ -2,9 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <application>
-        <!-- Handy: DayOS ist eine normale App → in „Zuletzt verwendet“ sichtbar, Zustand bleibt beim Verlassen erhalten -->
+        <!-- Handy: DayOS ist eine normale App → in „Zuletzt verwendet“ sichtbar, Zustand bleibt beim Verlassen erhalten.
+             singleTop statt singleTask: Antippen des Symbols holt den offenen Chart zurück, statt ihn zu schließen -->
         <activity
             android:name="com.dayplayer.dayos.HomeActivity"
+            android:launchMode="singleTop"
+            tools:replace="android:launchMode"
             tools:remove="android:excludeFromRecents,android:stateNotNeeded" />
     </application>
 </manifest>

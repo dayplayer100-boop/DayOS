@@ -123,8 +123,9 @@ class ChartPanel(private val act: Activity, private val key: String) : LinearLay
         val c = coin; val t = tf; val k = c + t
         val full = loadedKey != k
         val needOi = chart.liqOn && (oiKey != k || System.currentTimeMillis() - oiTime > 300_000)
+        val need = ChartCache.need(chart.candles.lastOrNull()?.t ?: 0L, ChartCache.MS[t] ?: 900_000L, System.currentTimeMillis())
         io.execute {
-            val cs = try { Api.klines(c, Api.tfs[t]!!, if (full) 500 else 3) } catch (e: Exception) { null }
+            val cs = try { Api.klines(c, Api.tfs[t]!!, if (full) 500 else need) } catch (e: Exception) { null }
             val tick = try { JSONObject(Net.get("https://api.binance.com/api/v3/ticker/24hr?symbol=${c}USDT")) } catch (e: Exception) { null }
             val oi = if (needOi) (try { Api.openInterest(c, Api.tfs[t]!!) } catch (e: Exception) { emptyList() }) else null
             h.post {

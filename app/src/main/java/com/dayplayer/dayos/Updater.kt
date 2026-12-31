@@ -32,7 +32,7 @@ object Updater {
         try {
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(NotificationChannel(CH, "DayOS Updates", NotificationManager.IMPORTANCE_HIGH))
-            val open = Intent(ctx, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("updates", panel)
+            val open = Intent(ctx, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("updates", panel)
             nm.notify(id, Notification.Builder(ctx, CH).setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle(title).setContentText(text).setAutoCancel(true)
                 .setContentIntent(PendingIntent.getActivity(ctx, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build())
         } catch (e: Exception) { }
@@ -275,7 +275,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        Thread { try { Bots.open(this); Bots.tick(this) } catch (e: Exception) { } }.start()   // gespeicherte Bot-Ergebnisse laden, Unterbrochenes fortsetzen
+        Thread { try { Bots.open(this); Thread.sleep(5000); Bots.tick(this) } catch (e: Exception) { } }.start()   // gespeicherte Bot-Ergebnisse laden, Unterbrochenes erst fortsetzen, wenn Startbild und Chart stehen
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityResumed(a: android.app.Activity) {
                 resumed = a; touched()

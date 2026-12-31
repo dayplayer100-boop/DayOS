@@ -191,11 +191,12 @@ class MultiChartActivity : Activity() {
         if (busy) return
         busy = true
         val c = coin
-        val full = loaded.copyOf()
+        val full = loaded.copyOf(); val now = System.currentTimeMillis()
+        val need = IntArray(4) { ChartCache.need(charts[it].candles.lastOrNull()?.t ?: 0L, ChartCache.MS[tfs[it].first] ?: 900_000L, now) }
         io.execute {
             val res = arrayOfNulls<List<Candle>>(4)
             for (i in 0 until 4) try {
-                val lim = if (full[i]) 3 else 300
+                val lim = if (full[i]) need[i] else 300
                 val a = JSONArray(Net.get("https://api.binance.com/api/v3/klines?symbol=${c}USDT&interval=${tfs[i].second}&limit=$lim"))
                 res[i] = (0 until a.length()).map {
                     val k = a.getJSONArray(it)

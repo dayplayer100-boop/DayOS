@@ -389,16 +389,7 @@ class ChartView(ctx: Context) : View(ctx) {
     /** Neue/aktualisierte letzte Kerzen einmischen, Ansicht bleibt stehen. */
     fun merge(upd: List<Candle>) {
         if (candles.isEmpty() || upd.isEmpty()) return
-        val l = candles.toMutableList()
-        var added = 0
-        for (c in upd) {
-            val last = l[l.size - 1]
-            when {
-                c.t == last.t -> l[l.size - 1] = c
-                c.t > last.t -> { l.add(c); added++ }
-                else -> { val i = l.indexOfLast { it.t == c.t }; if (i >= 0) l[i] = c }
-            }
-        }
+        val (l, added) = ChartCache.merge(candles, upd)
         while (l.size > 1500) { val x = l.removeAt(0); if (sigPre.isNotEmpty() && x.t > sigPre.last().t) sigPre = sigPre + x }
         // Chart läuft mit der Zeit nach rechts weiter (gleiche Lage auf dem Bildschirm);
         // nur wer weit in die Vergangenheit gescrollt hat, bleibt dort stehen
@@ -420,7 +411,7 @@ class ChartView(ctx: Context) : View(ctx) {
     }
 
     fun clear() {
-        candles = emptyList(); oiPts = emptyList(); heatBmp = null; cross = null; selected = null
+        stale = ""; candles = emptyList(); oiPts = emptyList(); heatBmp = null; cross = null; selected = null
         liqEvents = emptyList(); llRes = null; ak = null; wave = null; vec = IntArray(0); volOp = null; lvl = Levels.Src(); mtf = emptyMap()
         invalidate()
     }
@@ -864,7 +855,7 @@ class ChartView(ctx: Context) : View(ctx) {
 
     private fun checkSignals(cs: List<Candle>) {
         val n = cs.size
-        if (n < 30 || onSignal == null) return
+        if (n < 30 || onSignal == null || stale.isNotEmpty()) return
         sk?.trades?.lastOrNull()?.let { t ->
             if (t.iTrig >= n - 2 && t.ok) onSignal?.invoke("sk", "sk${cs[t.iTrig].t}",
                 "SK ${if (t.long) "LONG" else "SHORT"} ✓ an GKL 50 · Einstieg ${Ui.price(t.entry)} · SL ${Ui.price(t.sl)} · Ziel ${Ui.price(t.tp)}")
@@ -895,6 +886,8 @@ class ChartView(ctx: Context) : View(ctx) {
         set(v) { if (field == v) return; field = v; sigRes = emptyMap(); requestHeavy(); invalidate() }
     /** Hinweis in der Legende, wenn ein Indikator an ist, aber nicht zu Coin oder Zeiteinheit passt. */
     var sigNote = ""
+    /** Nicht leer: Chart zeigt noch die gespeicherten Kerzen von dieser Uhrzeit (keine Signal-Alarme, Hinweis in der Legende). */
+    var stale = ""
         set(v) { if (field == v) return; field = v; invalidate() }
     /** Ältere Kerzen vor dem Chart, nur für die Indikatoren mit fester Zeiteinheit. */
     var sigPre: List<Candle> = emptyList()
@@ -2309,6 +2302,7 @@ class ChartView(ctx: Context) : View(ctx) {
             lblP.textAlign = Paint.Align.LEFT
             var lx = dp(6f)
             fun leg(t: String, c: Int) { lblP.color = c; cv.drawText(t, lx, dp(14f), lblP); lx += lblP.measureText(t) + dp(10f) }
+            if (stale.isNotEmpty()) leg("⟳ Stand $stale", Ui.ACC)
             if (showEma) { leg("EMA 20", 0xFFFFD54F.toInt()); leg("EMA 50", 0xFFB388FF.toInt()) }
             if (showSma) { leg("SMA 50", 0xFF4FC3F7.toInt()); leg("SMA 200", 0xFFFF8A65.toInt()) }
             if (showBb) leg("BB 20/2", 0xFF90CAF9.toInt())

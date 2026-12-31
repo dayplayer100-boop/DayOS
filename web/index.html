@@ -609,7 +609,7 @@ const DE={qty:p=>p.margin*p.lev/p.entry,pnl:(p,x)=>(p.long?x-p.entry:p.entry-x)*
 const mgLabel=m=>(m.kind==0?"BE":m.kind==1?"TP "+m.pct+" %":"Full TP")+" @ "+n2(m.r,1)+"R";
 let A=JSON.parse(localStorage.dayosDemo||"null")||{start:1e4,bal:1e4,taker:.05,maker:.02,pos:[],closed:[]};
 const saveA=()=>localStorage.dayosDemo=JSON.stringify(A);
-const price=k=>k==S.key&&K.length?K[K.length-1].c:last[k];
+const price=k=>k==S.key&&K.length&&!KST?K[K.length-1].c:last[k];
 const mgFull=()=>{const f=S.mg.filter(m=>m.on&&m.kind==2).sort((a,b)=>a.r-b.r)[0];return S.mgOn&&f?f.r:3};
 /** Offene Positionen mit 1-Minuten-Kerzen abgleichen (Limit gefüllt? Stop, Ziel, Management?). */
 let tickBusy=false;
@@ -1196,7 +1196,7 @@ function heavySeries(){if(!cs)return;const T=i=>K[i].t/1e3,m=[];
   A.h.setData(K.map((k,i)=>({time:T(i),value:a.wave[i],color:pc[a.pos[i]]||(a.wave[i]>=50?"rgba(100,116,139,.4)":"rgba(71,85,105,.4)")})));A.w.setData(ln(a.wave));A.s.setData(ln(a.sig));A.sp.setData(ln(a.sp));A.fu.setData(ln(a.fu));
   const am=[];K.forEach((k,i)=>{if(a.wu[i])am.push({time:T(i),position:"inBar",shape:"circle",color:"#00E676",size:.5});if(a.wd[i])am.push({time:T(i),position:"inBar",shape:"circle",color:"#FF1744",size:.5});
    if(a.dBe[i])am.push({time:T(i),position:"aboveBar",shape:"arrowDown",color:"#EF4444",text:"D",size:.4});if(a.dBu[i])am.push({time:T(i),position:"belowBar",shape:"arrowUp",color:"#22C55E",text:"D",size:.4})});A.mk.setMarkers(am)}}
-const SIG=new Set();function checkSignals(){const n=K.length;if(n<30)return;const fire=(k,t)=>{if(SIG.has(k))return;SIG.add(k);toast("🔔 "+t);try{new Notification("DayOS · "+label(S.key),{body:t})}catch(e){}};
+const SIG=new Set();function checkSignals(){const n=K.length;if(n<30||KST)return;const fire=(k,t)=>{if(SIG.has(k))return;SIG.add(k);toast("🔔 "+t);try{new Notification("DayOS · "+label(S.key),{body:t})}catch(e){}};
  const t=H.sk&&H.sk.trades[H.sk.trades.length-1];if(t&&t.iTrig>=n-2&&t.ok)fire("sk"+S.key+K[t.iTrig].t,`SK ${t.long?"LONG":"SHORT"} ✓ an GKL 50 · Einstieg ${fmt(t.entry)} · SL ${fmt(t.sl)} · Ziel ${fmt(t.tp)}`);
  for(const b in BRKS){if(!H[b])continue;const o=H[b].open,c=H[b].T[H[b].T.length-1],z=K[n-1].t,id=b+S.key+S.tf,m=BRKS[b].n;if(o&&o.t0==z)fire(id+o.t0,`${m} ${o.long?"LONG":"SHORT"} · Einstieg ${fmt(o.e)} · Stop ${fmt(o.sl)} · ½ raus ${fmt(o.t1)} · Ziel ${fmt(o.tp)}`);
   if(o&&o.pt==z)fire(id+"p"+o.t0,`${m}: Hälfte raus bei ${fmt(o.t1)}, Stop auf Einstieg ${fmt(o.e)}`);if(c&&c.t==z)fire(id+"x"+c.t0,`${m}: Ausstieg ${fmt(c.exit)} · ${c.reason} ${rr(c.r)}`)}
@@ -1781,7 +1781,8 @@ const GAPC={1:{color:"transparent"},2:{lineColor:"transparent",topColor:"transpa
 const gpt=(a,i,g)=>{const t=K[i].t/1e3;if(!Number.isFinite(a[i]))return{time:t};return g&&i+1<a.length&&!Number.isFinite(a[i+1])?{time:t,value:a[i],...GAPC[g]}:{time:t,value:a[i]}};
 function setAll(){if(!K.length||!cs)return;cs.applyOptions({priceFormat:pf(K[K.length-1].c)});LO=calc(K);cs.setData(K.map((k,i)=>cpt(i,LO)));
  SER.forEach(x=>{const a=x.raw?null:x.f(LO);x.s.setData(x.raw?K.map((k,i)=>pt(x.f,LO,i)).filter(Boolean):a?K.map((k,i)=>gpt(a,i,x.gap)):[])});ohlc(null);head();heavy()}
-function upd(k){const lk=K[K.length-1];let nb=false;if(lk&&k.t==lk.t)K[K.length-1]=k;else if(!lk||k.t>lk.t){K.push(k);nb=true;if(K.length>1500)K.shift()}else return;
+let holeT=0;/* PC war im Standby: fehlende Kerzen nachladen statt Lücke zeichnen */
+function upd(k){const lk=K[K.length-1];let nb=false;if(lk&&k.t==lk.t)K[K.length-1]=k;else if(!lk||k.t>lk.t){if(lk&&k.t>lk.t+TMS[S.tf]*1.5&&S.key.startsWith("Binance")&&Date.now()-holeT>3e4){holeT=Date.now();load();return}K.push(k);nb=true;if(K.length>1500)K.shift()}else return;
  LO=calc(K);const i=K.length-1;cs.update(cpt(i,LO));SER.forEach(x=>{if(x.raw){const v=pt(x.f,LO,i);if(v)x.s.update(v)}else{const a=x.f(LO);if(!a)return;if(x.gap&&i&&Number.isFinite(a[i])!=Number.isFinite(a[i-1]))x.s.setData(K.map((q,j)=>gpt(a,j,x.gap)));else x.s.update(gpt(a,i,x.gap))}});
  const pv=last[S.key];last[S.key]=k.c;if(pv)alarms(pv,k.c);ohlc(null);head();if(!T.lim)tUi();if(nb){heavy();extra()}}
 let needFit=false;
@@ -1799,7 +1800,7 @@ function openKey(k){S.key=k;save();show("trade");load();wl()}
 // ---------- Replay: Chart ab einem Startpunkt Kerze für Kerze abspielen (Live-Kurse laufen im Hintergrund weiter) ----------
 const RP={on:false,pick:false,full:[],i:0,play:null,sp:2};
 function rpSet(i){RP.i=Math.max(20,Math.min(RP.full.length,i));K=RP.full.slice(0,RP.i);const vr=ch.timeScale().getVisibleLogicalRange();setAll();if(vr&&vr.to<RP.i-3)ch.timeScale().setVisibleLogicalRange(vr);else if(vr){const w=vr.to-vr.from;ch.timeScale().setVisibleLogicalRange({from:RP.i-w*.8,to:RP.i+w*.2})}rpUi();if(RP.i>=RP.full.length){rpPlay(false);toast("Replay am Ende – jetzt live möglich (✕)")}}
-function rpStart(){if(!K.length){toast("Kurse laden noch …");return}RP.pick=true;$("rpB").classList.add("on");toast("⏪ In den Chart klicken = Startpunkt des Replays (Esc = abbrechen)")}
+function rpStart(){if(!K.length||KST){toast("Kurse laden noch …");return}RP.pick=true;$("rpB").classList.add("on");toast("⏪ In den Chart klicken = Startpunkt des Replays (Esc = abbrechen)")}
 function rpBegin(i){RP.pick=false;RP.on=true;RP.full=K.slice();rpSet(i);$("rpBar").style.display="flex"}
 function rpPlay(on){clearInterval(RP.play);RP.play=on?setInterval(()=>rpSet(RP.i+1),1e3/RP.sp):null;rpUi()}
 function rpEnd(silent){rpPlay(false);RP.on=RP.pick=false;$("rpB").classList.remove("on");$("rpBar").style.display="none";if(RP.full.length){K=RP.full;RP.full=[];if(!silent){setAll();reCenter()}}}
@@ -1814,13 +1815,21 @@ document.addEventListener("keydown",e=>{if(!$("trade").classList.contains("act")
  if(e.shiftKey&&e.key.toLowerCase()=="r"&&!e.ctrlKey&&!e.altKey){RP.on||RP.pick?rpEnd():rpStart();e.preventDefault();return}if(!RP.on&&!RP.pick)return;
  if(e.key=="Escape")rpEnd();else if(!RP.on)return;else if(e.key=="ArrowRight"){rpPlay(false);rpSet(RP.i+1);e.preventDefault()}else if(e.key=="ArrowLeft"){rpPlay(false);rpSet(RP.i-1);e.preventDefault()}else if(e.key==" "){rpPlay(!RP.play);e.preventDefault()}});
 
-function load(){const g=++gen;if(S.tabs)tabsUi();if(typeof startLive=="function")setTimeout(startLive,0);if(stopF)stopF();K=[];H={};LO={};sel=null;pnd=[];UNDO=[];REDO=[];dtbUi();anaBtn();anaUi();$("nm").textContent=label(S.key);$("wm").textContent=label(S.key)+" · "+S.tf;$("px").textContent="…";$("chg").textContent="";
- if(!ch)build();else{cs.setData([]);SER.forEach(x=>x.s.setData([]));heavySeries()}$("tSl").value=$("tTp").value="";tUi();
- if(RP.on)rpEnd(true);stopF=feed(S.key,S.tf,a=>{if(g!=gen)return;if(RP.on){RP.full=a;return}if(!a||!a.length){$("px").textContent="Keine Daten";toast(`✗ ${label(S.key)}: keine Kurse von ${exLabel(S.key)}`);return}K=a;last[S.key]=a[a.length-1].c;setAll();needFit=true;fit();tUi();extra()},
-  k=>{if(g!=gen||!K.length)return;if(RP.on){const f=RP.full,l=f[f.length-1];if(l&&k.t==l.t)f[f.length-1]=k;else if(l&&k.t>l.t)f.push(k);return}if(!pend)requestAnimationFrame(()=>{const p=pend;pend=null;if(p&&g==gen)upd(p)});pend=k})}
+// ---------- Chart-Zwischenspeicher: zuletzt gezeigte Kerzen sofort zeigen, frische kommen im Hintergrund ----------
+const KC=new Map();let KST=false,KK="",KDB=null;   // KST: Chart zeigt noch gespeicherte Kerzen (keine Order, keine Alarme)
+const kdb=()=>KDB||(KDB=new Promise((ok,no)=>{const r=indexedDB.open("dayosChart",1);r.onupgradeneeded=()=>r.result.createObjectStore("k");r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}));
+const kdo=async(m,f)=>{const db=await kdb();return new Promise((ok,no)=>{const x=db.transaction("k",m),q=f(x.objectStore("k"));x.oncomplete=()=>ok(q&&q.result);x.onerror=x.onabort=()=>no(x.error)})};
+function kPut(){if(KST||!K.length||RP.on||!KK)return;const k=KK,a=K.slice(-1000);KC.delete(k);KC.set(k,a);if(KC.size>24)KC.delete(KC.keys().next().value);
+ kdo("readwrite",o=>o.put({at:Date.now(),a},k)).then(()=>kdo("readonly",o=>o.count())).then(async n=>{if(n<=60)return;const db=await kdb(),l=[],x=db.transaction("k","readwrite").objectStore("k");x.openCursor().onsuccess=e=>{const c=e.target.result;if(c){l.push([c.value.at,c.key]);c.continue()}else l.sort((p,q)=>p[0]-q[0]).slice(0,n-60).forEach(([,k])=>x.delete(k))}}).catch(()=>{})}
+function kShow(a,g){if(g!=gen||K.length||RP.on||!a||a.length<2)return;K=a.slice();KST=true;setAll();needFit=true;fit()}
+setInterval(kPut,6e4);addEventListener("pagehide",kPut);
+function load(){kPut();const g=++gen;KST=false;KK="";if(S.tabs)tabsUi();if(typeof startLive=="function")setTimeout(startLive,0);if(stopF)stopF();K=[];H={};LO={};sel=null;pnd=[];UNDO=[];REDO=[];dtbUi();anaBtn();anaUi();$("nm").textContent=label(S.key);$("wm").textContent=label(S.key)+" · "+S.tf;$("px").textContent="…";$("chg").textContent="";
+ if(!ch)build();else{cs.setData([]);SER.forEach(x=>x.s.setData([]));heavySeries()}$("tSl").value=$("tTp").value="";tUi();{const k=S.key+"|"+S.tf,a=KC.get(k);if(a)kShow(a,g);else kdo("readonly",o=>o.get(k)).then(r=>kShow(r&&r.a,g)).catch(()=>{})}
+ if(RP.on)rpEnd(true);stopF=feed(S.key,S.tf,a=>{if(g!=gen)return;if(RP.on){RP.full=a;return}if(!a||!a.length){$("px").textContent="Keine Daten";toast(`✗ ${label(S.key)}: keine Kurse von ${exLabel(S.key)}`);return}const was=KST;KST=false;K=a;KK=S.key+"|"+S.tf;last[S.key]=a[a.length-1].c;setAll();if(!was){needFit=true;fit()}kPut();tUi();extra()},
+  k=>{if(g!=gen||!K.length||KST)return;if(RP.on){const f=RP.full,l=f[f.length-1];if(l&&k.t==l.t)f[f.length-1]=k;else if(l&&k.t>l.t)f.push(k);return}if(!pend)requestAnimationFrame(()=>{const p=pend;pend=null;if(p&&g==gen)upd(p)});pend=k})}
 function head(){const k=K[K.length-1];if(!k)return;$("px").textContent=fmt(k.c);const d=K.find(x=>x.t>=k.t-864e5)||K[0],c=(k.c-d.o)/d.o*100;$("chg").innerHTML=`<span class="${cls(c)}">${pct(c)}</span> <span class="m">${exLabel(S.key)}</span>`;}
 function ohlc(d){const k=d?{o:d.open,h:d.high,l:d.low,c:d.close}:K[K.length-1];if(!k)return;const c=(k.c-k.o)/k.o*100;$("o_ohlc").querySelector(".t").innerHTML=`<span class="m">O ${fmt(k.o)} H ${fmt(k.h)} L ${fmt(k.l)} C ${fmt(k.c)}</span> <span class="${cls(c)}">${pct(c)}</span>`}
-function legend(){const I=IV(),it=[];if(I.ema)it.push(["EMA "+PP().e1,IC("e20")],["EMA "+PP().e2,IC("e50")]);if(I.sma)it.push(["SMA "+PP().s1,IC("s50")],["SMA "+PP().s2,IC("s200")]);if(I.bb)it.push([`BB ${PP().bbL}/${PP().bbK}`,IC("bb")]);if(I.vwap)it.push(["VWAP ±1/2/3","#E8EEF4"]);
+function legend(){const I=IV(),it=[];if(KST)it.push(["⟳ Stand "+new Date(K[K.length-1].t).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}),"#F7931A"]);if(I.ema)it.push(["EMA "+PP().e1,IC("e20")],["EMA "+PP().e2,IC("e50")]);if(I.sma)it.push(["SMA "+PP().s1,IC("s50")],["SMA "+PP().s2,IC("s200")]);if(I.bb)it.push([`BB ${PP().bbL}/${PP().bbK}`,IC("bb")]);if(I.vwap)it.push(["VWAP ±1/2/3","#E8EEF4"]);
  if(I.lor)it.push(["Lorentzian ML","#00E5A0"]);if(I.rsi)it.push(["RSI "+PP().rsiL,IC("rsi")]);if(I.stoch)it.push([`Stoch ${PP().stL}/${PP().stS}`,IC("stK")]);if(I.macd)it.push([`MACD ${PP().mF}/${PP().mS}/${PP().mG}`,IC("macd")]);
  if(I.liq)it.push([`Liq-Heatmap wenig <i style="display:inline-block;width:70px;height:9px;border-radius:4px;vertical-align:middle;background:linear-gradient(90deg,${heat(.15)},${heat(.55)},${heat(1)})"></i> viel`+(H.liq?"":X.oi.length?" (rechnet …)":" (lädt Daten …)"),"#7F8C9B"]);
  for(const id in BRKS){if(!I[id])continue;const d=BRKS[id];if(!brkFit(id)){it.push([`${d.n}: nur für ${d.coin} auf ${d.tf}`,"#7F8C9B"]);continue}if(!H[id])continue;const s=btStats(H[id].T);it.push([`${d.n} ${s.w}✓ ${s.n-s.w}✗`+(s.n?` (${Math.round(s.wr)} %) ${rr(s.sum)}`:"")+(d.coin?` · ${Math.round(H[id].days)} Tage`:S.tf=="4h"?"":" · geprüft nur auf 4h"),"#F7931A"])}if(I.sk&&H.sk){const s=H.sk;it.push([`SK ${s.w}✓ ${s.ls}✗`+(s.w+s.ls?` (${Math.round(s.w*100/(s.w+s.ls))} %)`:""),"#22C55E"])}
@@ -2268,7 +2277,7 @@ function sigScan(key,tf,K_,aio,px){const id0=key+"|"+tf+"|",prim=!PRIMED.has(id0
    const p=px||K_[n-1].c;if(src.touch&&(P.long?p<=P.e:p>=P.e))fire(id0+"touch"+P.pk,`Kurs am Plan-Einstieg ${stars(P.sc)}`,`Order-Block + Zusammentreffen (${P.sc}/4) · ${fmt(P.e)}`)}}
  PRIMED.add(id0)}
 let sigBusy=false;
-async function sigTick(){if(W||sigBusy||!SG().on)return;sigBusy=true;try{if(K.length>40&&!RP.on)sigScan(S.key,S.tf,K,S.ind.aio?H.aio:null,price(S.key));
+async function sigTick(){if(W||sigBusy||!SG().on)return;sigBusy=true;try{if(K.length>40&&!RP.on&&!KST)sigScan(S.key,S.tf,K,S.ind.aio?H.aio:null,price(S.key));
  for(const w of SG().keys){if(w.key==S.key&&w.tf==S.tf)continue;const[ex,c]=split(w.key);try{const k=await kl(ex,c,w.tf,400);if(k&&k.length)sigScan(w.key,w.tf,k,null,last[w.key]||k[k.length-1].c)}catch(e){}}}finally{sigBusy=false}}
 if(!W)setInterval(sigTick,15e3);
 function sigUi(){const b=$("sigB");b.classList.toggle("on",SG().on);b.firstChild.textContent=SG().on?"🔔":"🔕"}

@@ -33,7 +33,12 @@ class TradingActivity : Activity() {
     data class Tick(val p: Double, val ch: Double, val h: Double, val l: Double, val v: Double)
 
     private val main = Handler(Looper.getMainLooper())
-    private val io = Executors.newSingleThreadExecutor()
+    private companion object {
+        /** Zusatzdaten (Ampel, CVD, AIO …), Kerzen und Kursliste getrennt: Der Chart wartet nie auf die anderen. */
+        val io = Executors.newFixedThreadPool(3)
+        val chartIo = Executors.newFixedThreadPool(3)
+        val tickIo = Executors.newSingleThreadExecutor()
+    }
     private lateinit var prefs: SharedPreferences
 
     private val tfs = linkedMapOf(
@@ -46,6 +51,30 @@ class TradingActivity : Activity() {
     private var busy = false
     private var needFull = true
     private var loadedKey = ""
+    private val loading = HashSet<String>()
+    private var dataAt = 0L
+    private var tickOk = true
+    private var barsOk = true
+    private val cacheDir2 by lazy { java.io.File(cacheDir, "chart") }
+    private fun cacheKey() = "$ex|$sel|$tf"
+    private fun longTf(t: String) = t == "4h" || t == "1T" || t == "1W"
+
+    /** Gespeicherte Kerzen sofort zeigen; bis die frischen da sind, gelten sie als alt (keine Order, keine Alarme). */
+    private fun showCached() {
+        if (replayOn || loadedKey == ex + sel + tf && !needFull || chart.candles.isNotEmpty()) return
+        val l = ChartCache.get(cacheDir2, cacheKey()) ?: return
+        if (l.size < 2) return
+        chart.set(l, longTf(tf), true); markStale()
+    }
+
+    private fun markStale() {
+        val last = chart.candles.lastOrNull()?.t ?: return
+        chart.stale = java.text.SimpleDateFormat(if (System.currentTimeMillis() - last < 86_400_000L) "HH:mm" else "dd.MM. HH:mm", java.util.Locale.GERMANY).format(java.util.Date(last))
+    }
+
+    private fun saveCache() {
+        if (!replayOn && loadedKey == ex + sel + tf && !needFull && chart.stale.isEmpty()) ChartCache.put(cacheDir2, cacheKey(), chart.candles)
+    }
 
     private lateinit var panel: LinearLayout
     private lateinit var symTv: TextView
@@ -537,7 +566,7 @@ class TradingActivity : Activity() {
                     Api.isInstr(ex) -> { pickCme(); return@setItems }
                     Api.isInstr(was) -> { select(prefs.getString("selCrypto", coins[0]) ?: coins[0]); return@setItems }
                 }
-                chart.clear(); needFull = true; loadedKey = ""; refreshSoon()
+                chart.clear(); needFull = true; loadedKey = ""; showCached(); refreshSoon()
             }.show()
     }
 
@@ -595,7 +624,7 @@ class TradingActivity : Activity() {
         val c = wsPending ?: return@Runnable
         wsPending = null
         if (replayOn || loadedKey != streamKey) return@Runnable
-        chart.merge(listOf(c))
+        chart.merge(listOf(c)); val now = System.currentTimeMillis(); if (now - dataAt < 60_000) dataAt = now
         if (ticks[sel] == null || ex != "Binance") { priceTv.text = Ui.price(c.c) }
     }
     private fun ensureStream() {
@@ -894,6 +923,7 @@ class TradingActivity : Activity() {
     }
 
     private fun startReplay() {
+        if (chart.stale.isNotEmpty()) { Toast.makeText(this, "Kurse laden noch …", Toast.LENGTH_SHORT).show(); return }
         if (chart.candles.size < 100) { Toast.makeText(this, "Zu wenig Kerzen geladen", Toast.LENGTH_SHORT).show(); return }
         Sheet.open(this, "▶ Replay – Startpunkt", side = false, widthDp = 360) { p, d ->
             Sheet.note(p, "Der Chart wird zurückgesetzt und läuft dann Kerze für Kerze vorwärts – zum Üben ohne echtes Geld. Die Zukunft ist verdeckt.")
@@ -929,7 +959,7 @@ class TradingActivity : Activity() {
         replayOn = false; replayPlay = false
         main.removeCallbacks(replayTick)
         replayBar?.visibility = android.view.View.GONE
-        chart.clear(); needFull = true; loadedKey = ""; refreshSoon()
+        chart.clear(); needFull = true; loadedKey = ""; showCached(); refreshSoon()
     }
 
     private fun buildReplayBar(frame: android.widget.FrameLayout) {
@@ -1251,7 +1281,7 @@ class TradingActivity : Activity() {
         for (k in tfs.keys) {
             tfRow.addView(chip(k, k == tf) {
                 tf = k; prefs.edit().putString("tf", k).apply()
-                buildTf(); chart.clear(); needFull = true; refreshSoon()
+                buildTf(); chart.clear(); needFull = true; showCached(); refreshSoon()
             }, (if (portrait) LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f) else LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)).apply { rightMargin = dp(if (narrow) 4 else 6) })
         }
         sessTv = label(if (narrow) 11f else 13f, Ui.INK).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(4), dp(10), dp(4)); maxLines = 1; setOnClickListener { SessionSheet.open(this@TradingActivity) } }
@@ -1309,7 +1339,7 @@ class TradingActivity : Activity() {
         if (c == sel) return
         sel = c; prefs.edit().putString("sel", c).apply()
         chart.tool = null; for ((_, v) in toolBtns) styleChip(v, false)
-        markSel(); updMain(); chart.clear(); loadDrawings(); needFull = true; refreshSoon()
+        markSel(); updMain(); chart.clear(); loadDrawings(); needFull = true; showCached(); refreshSoon()
     }
 
     private fun updRow(c: String, old: Tick?) {
@@ -1477,7 +1507,7 @@ class TradingActivity : Activity() {
         val was = ex
         ex = e; prefs.edit().putString("ex", ex).apply(); exBtn.text = Api.exLabel(ex) + " ▾"
         if (Api.isInstr(was)) sel = ""
-        if (c == sel) { chart.clear(); needFull = true; loadedKey = ""; updMain(); refreshSoon() } else select(c)
+        if (c == sel) { chart.clear(); needFull = true; loadedKey = ""; updMain(); showCached(); refreshSoon() } else select(c)
     }
 
     private fun editCoins() {
@@ -1645,7 +1675,7 @@ class TradingActivity : Activity() {
     }
     private fun openInfo() = Analysis.sheet(this, ex, sel, tf, { updInfo() }) { inds, t ->
         for (k in inds) if (indDefs.any { it.first == k }) { prefs.edit().putBoolean(k, true).apply(); applyInd(k, true) }
-        if (t != tf && t in tfs) { tf = t; prefs.edit().putString("tf", t).apply(); buildTf(); chart.clear(); needFull = true; refreshSoon() }
+        if (t != tf && t in tfs) { tf = t; prefs.edit().putString("tf", t).apply(); buildTf(); chart.clear(); needFull = true; showCached(); refreshSoon() }
         refreshFav(); updInfo()
         if (inds.isNotEmpty()) Toast.makeText(this, "✓ Eingeschaltet: " + inds.mapNotNull { k -> indDefs.firstOrNull { it.first == k }?.second }.joinToString(", "), Toast.LENGTH_LONG).show()
     }
@@ -1675,7 +1705,7 @@ class TradingActivity : Activity() {
         io.execute {
             val sp = try { Flow.spot(s, iv, 1000) } catch (e: Exception) { emptyList() }
             val fu = try { Flow.futures(s, iv, 1000) } catch (e: Exception) { emptyList() }
-            main.post { if (s == sel) chart.setSf(sp, fu) }
+            main.post { if (s == sel && key == sel + tf) chart.setSf(sp, fu) }
         }
     }
 
@@ -1711,7 +1741,7 @@ class TradingActivity : Activity() {
     private fun demoOrder(long: Boolean) {
         if (replayOn) { Toast.makeText(this, "Erst Replay beenden – Demo läuft auf dem aktuellen Kurs", Toast.LENGTH_SHORT).show(); return }
         val px = chart.candles.lastOrNull()?.c
-        if (px == null || loadedKey != ex + sel + tf) { Toast.makeText(this, "Kurs lädt noch …", Toast.LENGTH_SHORT).show(); return }
+        if (px == null || loadedKey != ex + sel + tf || chart.stale.isNotEmpty()) { Toast.makeText(this, "Kurs lädt noch …", Toast.LENGTH_SHORT).show(); return }
         Demo.ticket(this, ex, sel, tf, long, px, chart.selectedDrawing()) { demoAt = 0L; updDemo() }
     }
 
@@ -1719,7 +1749,7 @@ class TradingActivity : Activity() {
     private fun demoAtPrice(long: Boolean, price: Double) {
         if (replayOn) { Toast.makeText(this, "Erst Replay beenden – Demo läuft auf dem aktuellen Kurs", Toast.LENGTH_SHORT).show(); return }
         val px = chart.candles.lastOrNull()?.c
-        if (px == null || loadedKey != ex + sel + tf) { Toast.makeText(this, "Kurs lädt noch …", Toast.LENGTH_SHORT).show(); return }
+        if (px == null || loadedKey != ex + sel + tf || chart.stale.isNotEmpty()) { Toast.makeText(this, "Kurs lädt noch …", Toast.LENGTH_SHORT).show(); return }
         val t = chart.candles.last().t; val sl = price * (if (long) 0.99 else 1.01)
         Demo.ticket(this, ex, sel, tf, long, px, Drawing(if (long) "long" else "short", mutableListOf(t to price, t to sl))) { demoAt = 0L; updDemo() }
     }
@@ -1776,19 +1806,53 @@ class TradingActivity : Activity() {
 
     private fun refresh() {
         ensureStream()
+        showCached(); loadBars(); loadTicks()
         demoTick()
         loadAmpel(); loadWatch(); loadSf()
         loadOi()
         loadAio()
         loadLive()
         loadLvl(); updInfo()
+    }
+
+    private fun updDot() = dot.setTextColor(if (tickOk && barsOk) Ui.UP else Ui.DN)
+
+    /** Kerzen des offenen Charts: voller Verlauf nach einem Wechsel, sonst nur was fehlt (auch nach längerer Pause). */
+    private fun loadBars() {
+        val s = sel; val t = tf; val exNow = ex
+        val key = exNow + s + t
+        if (replayOn || key in loading) return
+        val now = System.currentTimeMillis(); val last = chart.candles.lastOrNull()?.t ?: 0L
+        val gap = now - dataAt > 60_000
+        val need = if (gap) ChartCache.need(last, ChartCache.MS[t] ?: 900_000L, now) else 3
+        val full = needFull || loadedKey != key || need > 250
+        // Läuft der WebSocket, kommen neue Kerzen von dort – REST nur für den Verlauf und nach einer Pause
+        if (!full && !gap && now - wsAt <= 5000) { barsOk = true; updDot(); return }
+        loading.add(key)
+        chartIo.execute {
+            val cf = try { Api.klinesEx(exNow, s, t, if (full) ChartCache.MAX else need) } catch (e: Exception) { null }
+            main.post {
+                loading.remove(key)
+                if (isFinishing || isDestroyed || s != sel || t != tf || exNow != ex) return@post
+                barsOk = cf != null; updDot()
+                if (cf == null || replayOn) return@post
+                dataAt = System.currentTimeMillis()
+                if (exNow != "Binance" && cf.isNotEmpty()) priceTv.text = Ui.price(cf.last().c)
+                if (Api.isInstr(exNow) || ticks[s] == null) main.post { updMain() }
+                if (full) {
+                    val keep = chart.candles.isNotEmpty() && cf.isNotEmpty(); chart.stale = ""
+                    chart.set(cf, longTf(t), !keep)
+                    loadedKey = key; needFull = false; sigKey = ""; applySig(); saveCache()
+                } else if (loadedKey == key) { chart.stale = ""; chart.merge(cf) }
+            }
+        }
+    }
+
+    private fun loadTicks() {
         if (busy) return
         busy = true
-        val cs = coins; val s = sel; val t = tf
-        val exNow = ex
-        val key = exNow + s + t
-        val full = needFull || loadedKey != key
-        io.execute {
+        val cs = coins
+        tickIo.execute {
             var ok = true
             val nt = HashMap<String, Tick>()
             try {
@@ -1804,30 +1868,15 @@ class TradingActivity : Activity() {
                 } catch (x: Exception) { }
                 if (nt.isEmpty()) ok = false
             }
-            var cnd: List<Candle>? = null
-            // Läuft der WebSocket, kommen neue Kerzen von dort – REST nur für den vollen Verlauf
-            if (full || System.currentTimeMillis() - wsAt > 5000) try {
-                val lim = if (full) 1000 else 3
-                cnd = Api.klinesEx(exNow, s, t, lim)
-            } catch (e: Exception) { ok = false }
-            val cf = cnd
             main.post {
                 busy = false
-                if (isFinishing) return@post
+                if (isFinishing || isDestroyed) return@post
                 for ((c, tk) in nt) {
                     val old = ticks[c]; ticks[c] = tk
                     updRow(c, old); checkAlarms(c, old, tk)
                 }
                 updMain()
-                if (cf != null && s == sel && t == tf && exNow == ex && !replayOn) {
-                    if (exNow != "Binance" && cf.isNotEmpty()) priceTv.text = Ui.price(cf.last().c)
-                    if (Api.isInstr(exNow) || ticks[s] == null) main.post { updMain() }
-                    if (full) {
-                        chart.set(cf, t == "4h" || t == "1T" || t == "1W", true)
-                        loadedKey = key; needFull = false; sigKey = ""; applySig()
-                    } else if (loadedKey == key) chart.merge(cf)
-                }
-                dot.setTextColor(if (ok) Ui.UP else Ui.DN)
+                tickOk = ok; updDot()
             }
         }
     }
@@ -1836,12 +1885,14 @@ class TradingActivity : Activity() {
         super.onResume()
         KeepAlive.start(this)
         if (full) setFull(true) else Ui.immersive(this)
+        if (dataAt > 0 && !replayOn && System.currentTimeMillis() - dataAt > 60_000) markStale()      // nach einer Pause: alte Kerzen zeigen, Fehlendes kommt gleich
         main.removeCallbacks(loop); main.post(loop)
         Updater.autoCheck(this)
     }
 
     override fun onPause() {
         super.onPause()
+        saveCache()
         main.removeCallbacks(loop); tplPop?.dismiss()
         Stream.stop(); streamKey = ""
     }

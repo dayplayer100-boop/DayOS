@@ -33,6 +33,7 @@ import java.util.concurrent.Executors
 class HomeActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
+    private val miniIo = Executors.newSingleThreadExecutor()
     private lateinit var prefs: SharedPreferences
     private lateinit var btc: TextView
     private lateinit var topBar: TopBar
@@ -492,11 +493,13 @@ class HomeActivity : Activity() {
     private fun loadMini() {
         if (System.currentTimeMillis() - miniAt < 60_000) return
         miniAt = System.currentTimeMillis()
-        val tf = prefs.getString("homeTf", "1h") ?: "1h"
-        io.execute {
+        val tf = prefs.getString("homeTf", "1h") ?: "1h"; val dir = java.io.File(cacheDir, "chart")
+        if (miniChart?.tag != tf) { miniChart?.tag = tf; ChartCache.get(dir, "mini|$tf")?.let { miniChart?.set(it, tf == "1T", true) } }
+        miniIo.execute {
             val cs = try { Api.klinesEx("Binance", "BTC", tf, if (big) 160 else 120) } catch (e: Exception) { emptyList() }
             main.post {
-                if (cs.size > 2) {
+                if (cs.size > 2 && tf == (prefs.getString("homeTf", "1h") ?: "1h")) {
+                    ChartCache.put(dir, "mini|$tf", cs)
                     miniChart?.set(cs, tf == "1T", true)
                     val ch = (cs.last().c - cs.first().c) / cs.first().c * 100
                     miniInfo?.text = "BTC · $tf   " + Ui.pct(ch) + " im Bild"

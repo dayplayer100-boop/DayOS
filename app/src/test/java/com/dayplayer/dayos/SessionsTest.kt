@@ -37,6 +37,21 @@ class SessionsTest {
             assertTrue(d, UsMarket.holiday(LocalDate.parse(d)))
         assertFalse(UsMarket.holiday(LocalDate.parse("2027-12-31")))
     }
+    @Test fun sitzungenAmFeiertag() {
+        assertEquals("🎉 Feiertag 🌏🇬🇧🇺🇸 Neujahr · Asien in 59:00 h", Sessions.badge(de("2027-01-01T14:00")).first)
+        assertEquals("Mo 01:00", start(0, "2027-01-01T14:00")); assertEquals("Mo 09:00", start(1, "2027-01-01T14:00")); assertEquals("Mo 14:00", start(2, "2027-01-01T14:00"))
+        assertEquals("🇬🇧 London · 🎉 🇺🇸 Thanksgiving · endet in 3:00 h", Sessions.badge(de("2027-11-25T15:00")).first)
+        assertEquals("🇺🇸 New York · 🎉 🇬🇧 Bank Holiday · US-Börse in 1:00 h", Sessions.badge(de("2027-08-30T14:30")).first)
+        assertEquals("🎉 Feiertag (Neujahr) · öffnet Mo 15:30 · in 73:30 h", Sessions.overview(de("2027-01-01T14:00"))[3].second)
+        assertEquals("", Sessions.short(de("2027-01-01T15:00")))
+    }
+    @Test fun feiertagsListen() {        // amtliche Listen: gov.uk bzw. Japan Exchange Group
+        fun all(tz: String, y: Int) = (0..365).map { LocalDate.of(y, 1, 1).plusDays(it.toLong()) }.filter { it.year == y && Holidays.of(tz, it) != null }.map { it.toString().substring(5) }
+        assertEquals("01-01 04-03 04-06 05-04 05-25 08-31 12-25 12-28", all("Europe/London", 2026).joinToString(" "))
+        assertEquals("01-01 03-26 03-29 05-03 05-31 08-30 12-27 12-28", all("Europe/London", 2027).joinToString(" "))
+        assertEquals("01-01 01-02 01-12 02-11 02-23 03-20 04-29 05-04 05-05 05-06 07-20 08-11 09-21 09-22 09-23 10-12 11-03 11-23 12-31", all("Asia/Tokyo", 2026).joinToString(" "))
+        assertEquals("01-01 01-11 02-11 02-23 03-22 04-29 05-03 05-04 05-05 07-19 08-11 09-20 09-23 10-11 11-03 11-23 12-31", all("Asia/Tokyo", 2027).joinToString(" "))
+    }
     @Test fun selbstpruefung() {
         val t = de("2026-12-23T13:47"); val b = TimeZone.getTimeZone("Europe/Berlin")
         assertEquals(emptyList<String>(), TimeCheck.eval(t, 500, b))

@@ -1029,10 +1029,20 @@ const rq=()=>BOX.req&&BOX.req();
 const DAY=864e5,dUTC=(y,m,d)=>Date.UTC(y,m-1,d),wdU=t=>new Date(t).getUTCDay(),nthU=(y,m,n,w)=>{if(n<0){const e=Date.UTC(y,m,0);return e-(wdU(e)-w+7)%7*DAY}const a=dUTC(y,m,1);return a+((w-wdU(a)+7)%7+(n-1)*7)*DAY};
 /** Soll-Abstand zu UTC in Stunden nach den festen Umstellungsregeln (Gegenprobe zu den Zeitzonen-Daten). */
 function tzRule(id,t){const y=new Date(t).getUTCFullYear(),h=36e5,eu=t>=nthU(y,3,-1,0)+h&&t<nthU(y,10,-1,0)+h,us=t>=nthU(y,3,2,0)+7*h&&t<nthU(y,11,1,0)+6*h;return{"Asia/Tokyo":9,"Europe/London":+eu,"Europe/Berlin":1+eu,"America/New_York":us?-4:-5}[id]}
-function usHol(t){const y=new Date(t).getUTCFullYear(),fx=(m,d)=>{const f=dUTC(y,m,d),w=wdU(f);return w==6?f-DAY:w==0?f+DAY:f},n=dUTC(y,1,1),a=y%19,b=Math.floor(y/100),c=y%100,F=Math.floor,h=(19*a+b-F(b/4)-F((b-F((b+8)/25)+1)/3)+15)%30,l=(32+2*(b%4)+2*F(c/4)-h-c%4)%7,m=F((a+11*h+22*l)/451),x=h+l-7*m+114;
- return[wdU(n)==0?n+DAY:n,nthU(y,1,3,1),nthU(y,2,3,1),dUTC(y,F(x/31),x%31+1)-2*DAY,nthU(y,5,-1,1),fx(6,19),fx(7,4),nthU(y,9,1,1),nthU(y,11,4,4),fx(12,25)].includes(t)}
+/** Feiertage New York, London, Tokio, für jedes Jahr berechnet (Holidays.kt, beide müssen gleich rechnen). t = örtlicher Tag als UTC-Mitternacht → Name oder "". */
+const HOLC={};function holOf(id,t){if(wdU(t)%6==0)return"";const y=new Date(t).getUTCFullYear();return(HOLC[id+y]??=holYear(id,y)).get(t)||""}
+function holYear(id,y){const r=new Map(),D=(m,d)=>dUTC(y,m,d),N=(m,n,w=1)=>nthU(y,m,n,w),we=t=>wdU(t)%6==0,F=Math.floor,a=y%19,b=F(y/100),c=y%100,h=(19*a+b-F(b/4)-F((b-F((b+8)/25)+1)/3)+15)%30,l=(32+2*(b%4)+2*F(c/4)-h-c%4)%7,m=F((a+11*h+22*l)/451),x=h+l-7*m+114,E=D(F(x/31),x%31+1);
+ if(id=="America/New_York"){const fx=(m,d)=>{const f=D(m,d),w=wdU(f);return w==6?f-DAY:w==0?f+DAY:f},n=D(1,1);
+  [[wdU(n)==0?n+DAY:n,"Neujahr"],[N(1,3),"Martin-Luther-King-Tag"],[N(2,3),"Presidents’ Day"],[E-2*DAY,"Karfreitag"],[N(5,-1),"Memorial Day"],[fx(6,19),"Juneteenth"],[fx(7,4),"Unabhängigkeitstag"],[N(9,1),"Labor Day"],[N(11,4,4),"Thanksgiving"],[fx(12,25),"Weihnachten"]].forEach(e=>r.set(...e))}
+ if(id=="Europe/London"){r.set(E-2*DAY,"Karfreitag").set(E+DAY,"Ostermontag");[N(5,1),N(5,-1),N(8,-1)].forEach(d=>r.set(d,"Bank Holiday"));
+  [[D(1,1),"Neujahr"],[D(12,25),"Weihnachten"],[D(12,26),"2. Weihnachtstag"]].sort((p,q)=>we(p[0])-we(q[0])).forEach(([d,n])=>{while(we(d)||r.has(d))d+=DAY;r.set(d,n)})}
+ if(id=="Asia/Tokyo"){const J="Feiertag in Japan",eq=b=>F(b+.242194*(y-1980))-F((y-1980)/4);
+  [D(1,1),D(2,11),D(2,23),D(3,eq(20.8431)),D(4,29),D(5,3),D(5,4),D(5,5),D(8,11),D(9,eq(23.2488)),D(11,3),D(11,23),N(1,2),N(7,3),N(9,3),N(10,2)].forEach(d=>r.set(d,J));
+  for(const d of[...r.keys()]){if(wdU(d)==0){let x=d+DAY;while(r.has(x))x+=DAY;r.set(x,J)}if(r.has(d+2*DAY))r.set(d+DAY,J)}
+  [1,2,3].forEach(d=>r.set(D(1,d),"Neujahr"));r.set(D(12,31),"Silvester")}
+ return r}
 /** Nächster Wechsel der US-Börse: [offen?, Zeitpunkt]. */
-function usNext(now){let d=now+tzRule("America/New_York",now)*36e5;d-=d%DAY;for(;;d+=DAY){if(wdU(d)%6==0||usHol(d))continue;const D=new Date(d),md=(D.getUTCMonth()+1)*100+D.getUTCDate(),o=d-tzRule("America/New_York",d+DAY/2)*36e5,
+function usNext(now){let d=now+tzRule("America/New_York",now)*36e5;d-=d%DAY;for(;;d+=DAY){if(wdU(d)%6==0||holOf("America/New_York",d))continue;const D=new Date(d),md=(D.getUTCMonth()+1)*100+D.getUTCDate(),o=d-tzRule("America/New_York",d+DAY/2)*36e5,
  e=md==703||md==1224||d==nthU(D.getUTCFullYear(),11,4,4)+DAY;if(now<o+9.5*36e5)return[false,o+9.5*36e5];if(now<o+(e?13:16)*36e5)return[true,o+(e?13:16)*36e5]}}
 /** Selbstprüfung: Zeitzonen-Daten, deutsche Zeit, PC-Uhr gegen die Server-Uhr von Binance. */
 const TCK={warn:[],drift:null,at:0};
@@ -1043,11 +1053,15 @@ async function timeCheck(){TCK.at=performance.now();let dr=null;try{const a=Date
 const tckTxt=()=>TCK.warn.length?TCK.warn.map(w=>"⚠ "+w).join("<br>"):TCK.drift==null?"✓ Zeitzonen stimmen · Uhr noch nicht geprüft":"✓ Zeitzonen und Uhr geprüft";
 const deClk=(t,now)=>{const f=(x,o)=>new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",...o}).format(x),d={day:"numeric",month:"numeric"};return(f(t,d)==f(now,d)?"":f(t,{weekday:"short"}).replace(".","")+" ")+f(t,{hour:"2-digit",minute:"2-digit"})};
 const SESS=[["Asien","🌏","Asia/Tokyo",540,1080,"#3B82F6"],["London","🇬🇧","Europe/London",480,1020,"#22C55E"],["New York","🇺🇸","America/New_York",480,1020,"#F59E0B"]];
-const SFm=SESS.map(s=>new Intl.DateTimeFormat("en-US",{timeZone:s[2],weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}));
-const sessList=t=>SESS.filter((s,i)=>{const p=SFm[i].formatToParts(t),g=k=>p.find(x=>x.type==k).value;if(/Sat|Sun/.test(g("weekday")))return false;const m=+g("hour")%24*60+ +g("minute");return m>=s[3]&&m<s[4]});
+/** Ortszeit einer Sitzung: [Tag, Minute]. */
+const sessLoc=(s,t)=>{const L=t+tzRule(s[2],t)*36e5,d=L-L%DAY;return[d,(L-d)/6e4]};
+const sessList=t=>SESS.filter(s=>{const[d,m]=sessLoc(s,t);return wdU(d)%6!=0&&m>=s[3]&&m<s[4]&&!holOf(s[2],d)});
+/** Feiertag am Ort der Sitzung (hours = nur zu ihren üblichen Zeiten), sonst "". */
+const sessHol=(s,t,hours)=>{const[d,m]=sessLoc(s,t);return hours&&(m<s[3]||m>=s[4])?"":holOf(s[2],d)};
+const holTxt=(t,hours)=>{const h=SESS.map(s=>[s[1],sessHol(s,t,hours)]).filter(x=>x[1]);return h.length?"🎉 "+(hours?"":"Feiertag ")+h.map(x=>x[0]).join("")+" "+[...new Set(h.map(x=>x[1]))].join(" / "):""};
 const SC=new Map();function sessAt(t){let r=SC.get(t);if(!r){const a=sessList(t);r=[a.length>1?"#A855F7":a.length?a[0][5]:null,a.map(s=>s[0]=="New York"?"NY":s[0]).join(" + ")];if(SC.size>5e4)SC.clear();SC.set(t,r)}return r}
-function badge(){const now=Date.now(),act=sessList(now),key=act.map(s=>s[0]).join();let c=-1;for(let t=now-now%3e5+3e5;t<now+3*864e5;t+=3e5)if(sessList(t).map(s=>s[0]).join()!=key){c=t;break}
- const we=/Sat|Sun/.test(new Intl.DateTimeFormat("en-US",{timeZone:"Europe/Berlin",weekday:"short"}).format(now));let s=we&&!act.length?"🛋 Wochenende":!act.length?"⏸ Pause":act.map(a=>a[1]+" "+a[0]).join(" + ");
+function badge(){const now=Date.now(),act=sessList(now),key=act.map(s=>s[0]).join();let c=-1;for(let t=now-now%3e5+3e5;t<now+10*864e5;t+=3e5)if(sessList(t).map(s=>s[0]).join()!=key){c=t;break}
+ const we=/Sat|Sun/.test(new Intl.DateTimeFormat("en-US",{timeZone:"Europe/Berlin",weekday:"short"}).format(now));let s=we&&!act.length?"🛋 Wochenende":!act.length?holTxt(now)||"⏸ Pause":act.map(a=>a[1]+" "+a[0]).join(" + ")+(holTxt(now,1)&&" · "+holTxt(now,1));
  const us=usNext(now);if(!us[0]&&us[1]-now<4*36e5&&(c<0||us[1]<c)){const m=Math.floor((us[1]-now)/6e4);s+=" · US-Börse in "+(m>=60?Math.floor(m/60)+":"+String(m%60).padStart(2,"0")+" h":m+" Min")}
  else if(c>0){const af=sessList(c),st=af.filter(a=>!act.some(b=>b[0]==a[0])),m=Math.floor((c-now)/6e4),d=m>=60?Math.floor(m/60)+":"+String(m%60).padStart(2,"0")+" h":m+" Min";s+=st.length?" · "+st.map(a=>a[0]=="New York"?"NY-Session":a[0]).join(" + ")+" in "+d:" · endet in "+d}
  if(TCK.warn.length)s="⚠ "+s;$("sess").title="Alle Zeiten: Start → Uhr & Börsenzeiten\n"+tckTxt().replace(/<br>/g,"\n");
@@ -3026,11 +3040,11 @@ const HUB_HIDE=k=>(S.ui.home&&S.ui.home.hide||{})[k];
 function homeStop(){if(HC.stop){HC.stop();HC.stop=null;HC.key=""}}
 $("hChartTf").addEventListener("click",e=>{const t=e.target.dataset.htf;if(!t)return;HC.tf=t;document.querySelectorAll("#hChartTf [data-htf]").forEach(b=>b.classList.toggle("on",b.dataset.htf==t));homeChart()});
 function clockTick(){const el=$("hClock");if(!el||!$("home").classList.contains("act"))return;const now=Date.now(),d=new Date(now);
- const nxt=s=>{const on=sessList(now).some(a=>a[0]==s[0]);for(let t=now-now%3e5+3e5;t<now+4*864e5;t+=3e5)if(sessList(t).some(a=>a[0]==s[0])!=on)return[on,t];return[on,0]};const row=(n,c,[on,t])=>{const m=Math.floor((t-now)/6e4);return`<div class="row"><span>${n}</span><span style="color:${on?c:"#7F8C9B"}">${t?`${on?"offen bis":"öffnet"} ${deClk(t,now)} · ${on?"noch":"in"} ${m>=60?Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")+" min":m+" min"}`:"–"}</span></div>`};
+ const nxt=s=>{const on=sessList(now).some(a=>a[0]==s[0]);for(let t=now-now%3e5+3e5;t<now+10*864e5;t+=3e5)if(sessList(t).some(a=>a[0]==s[0])!=on)return[on,t];return[on,0]};const row=(n,c,[on,t],s)=>{const hol=sessHol(s,now);const m=Math.floor((t-now)/6e4);return`<div class="row"><span>${n}</span><span style="color:${on?c:"#7F8C9B"}">${hol?`🎉 Feiertag (${hol}) · `:""}${t?`${on?"offen bis":"öffnet"} ${deClk(t,now)} · ${on?"noch":"in"} ${m>=60?Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")+" min":m+" min"}`:"–"}</span></div>`};
  const H=d.getHours()%12+d.getMinutes()/60,M=d.getMinutes()+d.getSeconds()/60,Sx=d.getSeconds(),hand=(a,l,w,c)=>`<line x1="50" y1="50" x2="${50+l*Math.sin(a*Math.PI/180)}" y2="${50-l*Math.cos(a*Math.PI/180)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
  const dial=`<svg viewBox="0 0 100 100" class="aclk"><circle cx="50" cy="50" r="47" fill="#0B1016" stroke="#2a3644" stroke-width="1.5"/>${Array.from({length:60},(_,i)=>{const a=i*6*Math.PI/180,r0=i%5?42:38;return`<line x1="${50+r0*Math.sin(a)}" y1="${50-r0*Math.cos(a)}" x2="${50+45*Math.sin(a)}" y2="${50-45*Math.cos(a)}" stroke="${i%5?"#3a4654":"#9AA8B6"}" stroke-width="${i%15?i%5?.6:1.2:2}"/>`}).join("")}${hand(H*30,24,3.2,"#E8EEF4")}${hand(M*6,34,2,"#E8EEF4")}${hand(Sx*6,38,.9,"var(--acc)")}<circle cx="50" cy="50" r="2.4" fill="var(--acc)"/></svg>`;
  el.innerHTML=`<div class="clkw">${dial}<div><div class="clk">${d.toLocaleTimeString("de-DE")}</div><div class="m">${d.toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}<br>UTC ${d.toISOString().slice(11,16)}</div></div></div>`+
-  (CLK.m==Math.floor(now/6e4)?CLK.h:(CLK.m=Math.floor(now/6e4),CLK.h=SESS.map(s=>row(s[1]+" "+s[0]+"-Session",s[5],nxt(s))).join("")+row("🔔 US-Börse (Aktien)","#F59E0B",usNext(now))+`<div class="m">${tckTxt()}</div>`))}
+  (CLK.m==Math.floor(now/6e4)?CLK.h:(CLK.m=Math.floor(now/6e4),CLK.h=SESS.map(s=>row(s[1]+" "+s[0]+"-Session",s[5],nxt(s),s)).join("")+row("🔔 US-Börse (Aktien)","#F59E0B",usNext(now),SESS[2])+`<div class="m">${tckTxt()}</div>`))}
 const CLK={m:0,h:""};
 setInterval(clockTick,1e3);
 

@@ -17,25 +17,7 @@ object UsMarket {
 
     private fun nth(y: Int, m: Month, n: Int, d: DayOfWeek) = LocalDate.of(y, m, 1).with(TemporalAdjusters.dayOfWeekInMonth(n, d))
 
-    /** Ostersonntag (gregorianisch). */
-    private fun easter(y: Int): LocalDate {
-        val a = y % 19; val b = y / 100; val c = y % 100
-        val h = (19 * a + b - b / 4 - (b - (b + 8) / 25 + 1) / 3 + 15) % 30
-        val l = (32 + 2 * (b % 4) + 2 * (c / 4) - h - c % 4) % 7
-        val m = (a + 11 * h + 22 * l) / 451
-        val x = h + l - 7 * m + 114
-        return LocalDate.of(y, x / 31, x % 31 + 1)
-    }
-
-    fun holiday(d: LocalDate): Boolean {
-        val y = d.year
-        // fester Feiertag: Samstag → Freitag davor frei, Sonntag → Montag danach frei
-        fun fix(m: Int, day: Int): LocalDate { val f = LocalDate.of(y, m, day); return when (f.dayOfWeek) { DayOfWeek.SATURDAY -> f.minusDays(1); DayOfWeek.SUNDAY -> f.plusDays(1); else -> f } }
-        val newYear = LocalDate.of(y, 1, 1).let { if (it.dayOfWeek == DayOfWeek.SUNDAY) it.plusDays(1) else it }   // Samstag: kein Ersatz
-        return d in listOf(newYear, nth(y, Month.JANUARY, 3, DayOfWeek.MONDAY), nth(y, Month.FEBRUARY, 3, DayOfWeek.MONDAY), easter(y).minusDays(2),
-            nth(y, Month.MAY, -1, DayOfWeek.MONDAY), fix(6, 19), fix(7, 4), nth(y, Month.SEPTEMBER, 1, DayOfWeek.MONDAY),
-            nth(y, Month.NOVEMBER, 4, DayOfWeek.THURSDAY), fix(12, 25))
-    }
+    fun holiday(d: LocalDate) = Holidays.of(NY.id, d) != null
 
     /** Verkürzt: Tag nach Thanksgiving, 3. Juli und Heiligabend (sofern Handelstag). */
     fun early(d: LocalDate) = d == nth(d.year, Month.NOVEMBER, 4, DayOfWeek.THURSDAY).plusDays(1) ||

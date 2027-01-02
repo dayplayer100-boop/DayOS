@@ -71,6 +71,7 @@ class HomeActivity : Activity() {
         "demo" to ("🎮" to "Demo-\u200BTrading"),
         "bots" to ("🤖" to "Bots"),
         "vela" to ("📊" to "Vela"),
+        "skbot" to ("🎯" to "SK-Bot"),
         "market" to ("🧭" to "Markt"),
         "morning" to ("☕" to "Morgen"),
         "journal" to ("📒" to "Journal"),
@@ -91,7 +92,7 @@ class HomeActivity : Activity() {
             loadBtc()
             if (System.currentTimeMillis() - lastMarket > 5 * 60_000) loadMarket()
             checkNight(); checkPower(); updateEvening()
-            checkAlarms()
+            checkAlarms(); SkBot.poll(this@HomeActivity)
             heatGuard(); burnIn()
             try { updDash() } catch (e: Exception) { }
             Updater.autoCheck(this@HomeActivity)
@@ -660,6 +661,10 @@ class HomeActivity : Activity() {
             if ("vela" !in l) l.add(minOf(l.indexOf("bots") + 1, l.size), "vela")
             prefs.edit().putBoolean("seenVela", true).putString("tiles", l.joinToString("|")).apply()
         }
+        if (!prefs.getBoolean("seenSkBot", false)) {
+            if ("skbot" !in l) l.add(minOf(l.indexOf("vela") + 1, l.size), "skbot")
+            prefs.edit().putBoolean("seenSkBot", true).putString("tiles", l.joinToString("|")).apply()
+        }
         return l
     }
 
@@ -801,6 +806,7 @@ class HomeActivity : Activity() {
             "split" -> startActivity(Intent(this, SplitActivity::class.java))
             "multi" -> startActivity(Intent(this, MultiChartActivity::class.java))
             "vela" -> Vela.open(this)
+            "skbot" -> startActivity(Intent(this, SkBotActivity::class.java))
             "market" -> startActivity(Intent(this, MarketActivity::class.java))
             "morning" -> startActivity(Intent(this, MorningActivity::class.java))
             "journal" -> startActivity(Intent(this, JournalActivity::class.java))

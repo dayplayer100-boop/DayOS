@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class SkBotTest {
     private val s = """{"ok":true,"v":1,"t":5,"quelle":"BingX Futures","kerze":"15m","coins":[
@@ -26,6 +27,16 @@ class SkBotTest {
     @Test fun fehlerVerstaendlich() {
         assertTrue(assertThrows(RuntimeException::class.java) { SkBot.parse("<html>") }.message!!.contains("Jeder"))
         assertTrue(assertThrows(RuntimeException::class.java) { SkBot.parse("""{"ok":false}""") }.message!!.contains("Schlüssel"))
+    }
+    @Test fun telegramKnopf() {
+        assertEquals("BTC", SkBot.coinAus("dayos://sk/BTC")); assertEquals("1INCH", SkBot.coinAus("dayos://sk/1INCH/"))
+        for (u in listOf("dayos://sk/", "dayos://sk/btc", "dayos://x/BTC", "dayos://sk/BTC');alert(1)", "https://sk/BTC")) assertNull(SkBot.coinAus(u))
+    }
+    /** Handy und PC zeigen dieselbe Ansicht: nach Änderungen docs/sk_ansicht.py ausführen. */
+    @Test fun ansichtGleich() {
+        fun find(p: String) = listOf(File(p), File("../$p")).first { it.exists() }.readText()
+        fun block(s: String, ende: String) = s.substringAfter("// SK-ANSICHT-ANFANG").substringBefore(ende)
+        assertEquals(block(find("web/index.html"), "// SK-ANSICHT-ENDE"), block(find("app/src/main/assets/sk.html"), "document.addEventListener(\"click\""))
     }
     @Test fun link() {
         assertTrue(SkBot.okLink("https://script.google.com/macros/s/AbC_1-2/exec?k=a1b2")); assertFalse(SkBot.okLink("https://script.google.com/macros/s/AbC/exec")); assertFalse(SkBot.okLink("http://x.de/exec?k=1"))

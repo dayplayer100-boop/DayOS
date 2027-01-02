@@ -79,7 +79,16 @@
             android:exported="false" />
         <activity
             android:name=".SkBotActivity"
-            android:exported="false" />
+            android:launchMode="singleTop"
+            android:exported="true">
+            <!-- Knopf „In DayOS öffnen“ unter den Telegram-Meldungen: dayos://sk/BTC -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="dayos" android:host="sk" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".VelaActivity"
             android:exported="false"

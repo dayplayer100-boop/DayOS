@@ -169,7 +169,7 @@ class SkBotActivity : Activity() {
         @JavascriptInterface fun kerzen(id: Int, ex: String, coin: String, tf: String) {
             if (!SkBot.okCoin(coin)) return
             kIo.execute {
-                val k = try { Market.klinesEx(ex, coin, tf, 1000) } catch (e: Exception) { emptyList() }
+                val k = try { Api.klinesEx(ex, coin, tf, 1000) } catch (e: Exception) { emptyList() }
                 val js = if (k.isEmpty()) "null" else k.joinToString(",", "[", "]") { "[${it.t},${it.o},${it.h},${it.l},${it.c}]" }
                 main.post { if (!isDestroyed) web.evaluateJavascript("kDa($id,$js)", null) }
             }

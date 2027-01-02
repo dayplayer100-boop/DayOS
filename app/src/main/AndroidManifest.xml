@@ -78,6 +78,9 @@
             android:name=".ScannerActivity"
             android:exported="false" />
         <activity
+            android:name=".SkBotActivity"
+            android:exported="false" />
+        <activity
             android:name=".VelaActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"

@@ -99,6 +99,7 @@ body:not(.noanim) .w{transition:background .6s}
 #atabs .atab{position:relative;white-space:nowrap;padding-right:9px}#atabs .atab i{font-style:normal;display:none;margin-left:6px;opacity:.7;padding:0 2px;border-radius:4px}#atabs .atab:hover i{display:inline}#atabs .atab i:hover{opacity:1;background:rgba(0,0,0,.25)}
 #atabs .atab.dragO{outline:2px dashed var(--acc)}
 .wv{flex-direction:column}.wv .bar{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line)}.wv .bar input{flex:1}.wv iframe{flex:1;border:0;width:100%;background:#fff}
+#skbot{flex-direction:column;padding:16px;gap:12px;overflow:auto}#skbot h3{margin:6px 0 0}#skbC{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px}#skbM{display:flex;flex-direction:column;gap:8px}#skbot .tile{min-width:0;flex:none}#skbM .tile{cursor:default;white-space:pre-line}.skq{font-weight:700;margin-top:12px}.skb{position:relative;height:26px;margin:2px 7px}.skb i{position:absolute;top:13px;height:8px;border-radius:3px}.skb .kl{left:0;right:0;top:15px;height:4px;background:var(--line)}.skb .st{top:9px;width:2px;height:16px;background:var(--dn)}.skb .pr{top:4px;width:0;height:0;border:6px solid transparent;border-top-color:var(--ink);margin-left:-6px;border-radius:0}
 #fngv{flex-direction:column;padding:16px;gap:14px;overflow:auto}#fngv .fg{display:flex;gap:16px;flex-wrap:wrap}#fngv .tile{cursor:default}#fngC{width:100%;height:320px;display:block}
 
 /* ---- Paket C ---- */
@@ -255,7 +256,7 @@ const exLabel=k=>{const[e,c]=split(k);return e=="Binance Futures"&&TF[c]?"TradFi
 const toast=t=>{const e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",3500)};
 setInterval(()=>$("clk").textContent=new Date().toLocaleTimeString("de-DE"),500);
 
-function show(v){if(!$(v)){const t=(S.atabs||[]).find(t=>t.v==v);if(t)atView(t);if(!$(v))v="home"}if(S.av!=v){S.av=v;save()}if(v=="fngv")fngView();const wv=$(v);if(wv&&wv.classList.contains("wv")){const f=wv.querySelector("iframe");if(f&&!f.src)f.src=f.dataset.src}if(typeof edBar=="function")setTimeout(edBar,0);if(v=="dev")setTimeout(()=>studio(),0);document.querySelectorAll(".view").forEach(e=>e.classList.toggle("act",e.id==v));document.querySelectorAll("header [data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
+function show(v){if(!$(v)){const t=(S.atabs||[]).find(t=>t.v==v);if(t)atView(t);if(!$(v))v="home"}if(S.av!=v){S.av=v;save()}if(v=="fngv")fngView();if(v=="skbot")skbLoad();const wv=$(v);if(wv&&wv.classList.contains("wv")){const f=wv.querySelector("iframe");if(f&&!f.src)f.src=f.dataset.src}if(typeof edBar=="function")setTimeout(edBar,0);if(v=="dev")setTimeout(()=>studio(),0);document.querySelectorAll(".view").forEach(e=>e.classList.toggle("act",e.id==v));document.querySelectorAll("header [data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
  if(v=="multi")multi();else stopMulti();if(v=="home"){setTimeout(()=>{homeChart();clockTick();if(typeof homeX=="function")homeX()},0)}else if(typeof homeStop=="function")homeStop();if(v=="jour")journal();if(v=="trade")requestAnimationFrame(fit)}
 
 // ---------- Daten: alle Börsen (im PC-Programm ohne CORS-Sperre) ----------
@@ -329,7 +330,7 @@ $("hSet").addEventListener("click",e=>{const b=e.target.closest("[data-set]");if
 $("setB").onclick=()=>setOUi(true);
 document.querySelector(".logo").onclick=()=>show("home");
 // ---------- DayOS-Tabs: jede Ansicht als Tab, ↗ = eigenes Fenster (anderer Monitor), 💾 Layouts mit allen Fenstern ----------
-const AVN={home:"🏠 Start",trade:"📈 Trading",multi:"▦ Multi-Chart",jour:"📓 Journal",dev:"📱 Geräte",fngv:"😨 Fear & Greed"};
+const AVN={home:"🏠 Start",trade:"📈 Trading",multi:"▦ Multi-Chart",jour:"📓 Journal",dev:"📱 Geräte",fngv:"😨 Fear & Greed",skbot:"🎯 SK-Bot"};
 const AT0=()=>["home","trade","multi","jour","dev"].map(v=>({id:v,v})),HEATURL="https://www.coinglass.com/pro/futures/LiquidationHeatMap";
 const atName=t=>t.n||AVN[t.v]||t.v;
 {const q=new URLSearchParams(location.search),hand=W&&localStorage["dayosHand"+W];
@@ -338,6 +339,7 @@ const atName=t=>t.n||AVN[t.v]||t.v;
 function atView(t){if($(t.v))return;const d=document.createElement("div");d.className="view";d.id=t.v;
  if(t.v=="fngv")d.innerHTML=`<div class="fg"><div class="tile" style="flex:none;min-width:300px;text-align:center"><h3>Fear &amp; Greed (Krypto)</h3><svg id="fngG" viewBox="0 0 220 130" width="280"></svg><div id="fngT" class="big"></div><div id="fngS"></div></div>
   <div class="tile" style="flex:1;min-width:260px"><h3>Verlauf</h3><div id="fngH"></div></div></div><div class="tile" style="cursor:default"><h3>Letzte 365 Tage <span class="m" style="float:right">Quelle: alternative.me</span></h3><canvas id="fngC"></canvas></div>`;
+ else if(t.v=="skbot")d.innerHTML=`<div class="bar"><b>🎯 SK-Bot</b><span id="skbS" class="m"></span><span style="flex:1"></span><button id="skbR" title="Neu laden">⟳</button><button id="skbL" title="Link vom Telegram-Bot eintragen">🔗 Link</button></div><div id="skbC"></div><h3>Letzte Meldungen</h3><div id="skbM"></div>`;
  else if(t.url){d.classList.add("wv");d.innerHTML=`<div class="bar"><b>${esc(atName(t))}</b><input value="${esc(t.url)}" data-wurl="${t.id}"><button data-wrl title="Neu laden">⟳</button><a href="${esc(t.url)}" target="_blank" rel="noopener"><button title="Im Browser öffnen (falls die Seite das Einbetten verbietet)">↗ Extern</button></a></div>
   <iframe data-src="${esc(t.url)}" sandbox="allow-scripts allow-same-origin allow-popups allow-forms allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>`}
  else return;document.body.insertBefore(d,$("edBar"))}
@@ -352,7 +354,7 @@ function winOpen(tabs,av,geo){const n=(+localStorage.dayosWinN||1)%8+1;localStor
 let velaW=null;function velaOpen(){if(velaW&&!velaW.closed){velaW.focus();return}velaW=window.open("https://vela.luxalgo.com/chart","dayosvela","width=1400,height=880")}
 $("atabs").addEventListener("contextmenu",e=>{if(e.target.id!="atVela")return;e.preventDefault();menu(e.clientX,e.clientY,[["Vela öffnen"],["🪟 Im DayOS-Fenster",()=>window.open("https://vela.luxalgo.com/chart#fenster","dayosvela","width=1400,height=880")],["🌐 Immer im Browser",()=>window.open("https://vela.luxalgo.com/chart#browser","dayosvela")]])});
 let atDown=null;$("atabs").addEventListener("mousedown",e=>{atDown=e.target;if(e.target.dataset.atx!=null||e.target.dataset.atw!=null)e.preventDefault()});
-$("atabs").addEventListener("click",e=>{const t=atDown&&atDown.isConnected&&(atDown.dataset.atx!=null||atDown.dataset.atw!=null)&&atDown.closest(".atab")==e.target.closest(".atab")?atDown:e.target;atDown=null;if(t.id=="atAdd"){const r=t.getBoundingClientRect();menu(r.left,r.bottom+4,[["Tab hinzufügen"],...[["home","🏠 Start"],["trade","📈 Trading"],["multi","▦ Multi-Chart"],["jour","📓 Journal & Statistik"],["dev","📱 Geräte"],["fngv","😨 Fear & Greed"]].map(([v,l])=>[l+(S.atabs.some(x=>x.v==v)?" · offen → neues Fenster ↗":""),()=>atAdd(v)]),["🔥 Liq-Heatmap (CoinGlass)",()=>atAdd("heat")],
+$("atabs").addEventListener("click",e=>{const t=atDown&&atDown.isConnected&&(atDown.dataset.atx!=null||atDown.dataset.atw!=null)&&atDown.closest(".atab")==e.target.closest(".atab")?atDown:e.target;atDown=null;if(t.id=="atAdd"){const r=t.getBoundingClientRect();menu(r.left,r.bottom+4,[["Tab hinzufügen"],...[["home","🏠 Start"],["trade","📈 Trading"],["multi","▦ Multi-Chart"],["jour","📓 Journal & Statistik"],["dev","📱 Geräte"],["fngv","😨 Fear & Greed"],["skbot","🎯 SK-Bot"]].map(([v,l])=>[l+(S.atabs.some(x=>x.v==v)?" · offen → neues Fenster ↗":""),()=>atAdd(v)]),["🔥 Liq-Heatmap (CoinGlass)",()=>atAdd("heat")],
   ["🌐 Webseite …",()=>ask("Adresse der Webseite (https://…)","https://",v=>{v=v.trim();if(!/^https:\/\/[^\s]+\.[^\s]+/.test(v)){toast("✗ Bitte eine https-Adresse");return}atAdd("web",v)})]]);return}
  if(t.id=="atVela"){velaOpen();return}
  if(t.id=="atLay"){layMenu(t);return}
@@ -377,6 +379,23 @@ function layMenu(btn){const L=ALAYS(),ks=Object.keys(L),r=btn.getBoundingClientR
   [`${S.layStart?"☑":"☐"} Beim Start das zuletzt gespeicherte Layout öffnen`,()=>{S.layStart=!S.layStart;save();toast(S.layStart?"✓ Startet mit „"+(S.layAuto||"–")+"“":"Start ohne Layout")}]])}
 /** Fear & Greed: Tacho, Verlauf und ein Jahr als Kurve (alternative.me). */
 let FNG=null,FNGt=0;
+// ---------- SK-Bot: läuft bei Google (Apps Script) und rechnet die SK-Level; hier nur die Anzeige. Gegenstück am Handy: SkBot.kt ----------
+const SKF=["#42A5F5","#FFA726","#BA68C8"],skbOk=u=>/^https:\/\/script\.google\.com\/\S+\/exec\?k=\w+$/.test(u);
+/** Abstand zur Korrekturbox in %, 0 = drin, −1 = durch. */
+const skbD=(q,k)=>{const lo=Math.min(q.von,q.bis),hi=Math.max(q.von,q.bis);return k>=lo&&k<=hi?0:(k>hi)==q.auf?Math.abs(k-q.von)/k*100:-1};
+function skbCoin(c){return`<div class="tile" data-skb="${esc(c.coin)}" title="Klick = Chart öffnen"><div class="row"><b style="font-size:19px">${esc(c.coin)}</b><b style="font-size:17px">${fmt(c.kurs)}</b></div>${c.seq.map(q=>{
+ const f=SKF[q.nr-1]||SKF[2],v=[q.von,q.bis,q.stop,c.kurs,...(q.ziel||[])],lo=Math.min(...v),sp=Math.max(...v)-lo||1,x=p=>(p-lo)/sp*100,sg=(a,b,co)=>`<i style="left:${Math.min(x(a),x(b))}%;width:${Math.abs(x(a)-x(b))}%;background:${co}"></i>`,d=skbD(q,c.kurs);
+ return`<div class="skq" style="color:${f}">${q.auf?"▲":"▼"} ${esc(q.name)} &nbsp; ${fmt(q.von)} – ${fmt(q.bis)}</div><div class="skb" title="farbig = Korrekturbox · grün = Ziel · rot = ungültig · weiß = Kurs"><i class="kl"></i>${q.ziel?sg(q.ziel[0],q.ziel[1],q.ph==4?"#16C784":"#16C78480"):""}${sg(q.von,q.bis,f)}<i class="st" style="left:${x(q.stop)}%"></i><i class="pr" style="left:${x(c.kurs)}%"></i></div><div class="m">${d==0?"<b style='color:var(--ink)'>Kurs ist in der Box</b>":d<0?"Kurs ist durch die Box":`noch ${n2(d)} % bis zur Box`}${!q.ziel?"":q.ph==4?" · Ziel erreicht ✓":` · Ziel ab ${fmt(q.ziel[0])}`} · ungültig ${q.auf?"unter":"über"} ${fmt(q.stop)}</div>`}).join("")||`<div class="m">Gerade keine Sequenz, die groß genug ist</div>`}</div>`}
+async function skbLoad(){const s=$("skbS");if(!s)return;const say=(t,bad)=>{s.textContent=t;s.style.color=bad?"var(--dn)":""};
+ if(!S.skBot){$("skbC").innerHTML=$("skbM").innerHTML="";say("Noch nicht verbunden: dem Telegram-Bot /dayos und den Web-App-Link schicken, seine Antwort bei 🔗 Link eintragen.");return}
+ if(!skbOk(S.skBot)){say("✗ Der Link ist nicht vollständig, er enthält /exec?k=",1);return}
+ try{const d=await J(S.skBot);if(!d.ok)throw Error("Schlüssel im Link stimmt nicht");const mi=Math.floor((Date.now()-d.t)/6e4);
+  say(mi>10?`⚠ Bot meldet sich seit ${mi} Minuten nicht – Level können veraltet sein`:`${d.quelle} · ${d.kerze} · Stand ${new Date(d.t).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})}`,mi>10);
+  $("skbC").innerHTML=d.coins.map(skbCoin).join("");$("skbM").innerHTML=d.log.slice().sort((a,b)=>b.t-a.t).map(m=>`<div class="tile"><div class="m">${esc(m.coin)} · ${new Date(m.t).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</div>${esc(m.text)}</div>`).join("")||`<div class="m">Noch keine</div>`;
+ }catch(e){say("✗ "+(/Schlüssel/.test(e.message)?e.message:"Google nicht erreichbar oder Web-App-Zugriff steht nicht auf „Jeder“"),1)}}
+setInterval(()=>{if(S.av=="skbot")skbLoad()},6e4);
+document.addEventListener("click",e=>{if(e.target.id=="skbR")skbLoad();else if(e.target.id=="skbL")ask("Link vom SK-Bot",S.skBot||"",v=>{v=v.trim();if(v&&!skbOk(v)){toast("✗ Das ist nicht der fertige Link, er enthält /exec?k=");return}S.skBot=v;save();skbLoad()});
+ else{const c=e.target.closest&&e.target.closest("[data-skb]");if(c)openKey("Binance Futures:"+c.dataset.skb)}});
 async function fngView(){if(!$("fngG"))return;if(!FNG||Date.now()-FNGt>6e5){try{FNG=(await J("https://api.alternative.me/fng/?limit=365")).data.map(d=>({v:+d.value,txt:d.value_classification,t:+d.timestamp*1e3}));FNGt=Date.now()}catch(e){$("fngT").textContent="–";$("fngS").textContent="Daten nicht erreichbar";return}}
  const f=FNG,v=f[0].v,col=x=>x<25?"#EF4444":x<45?"#F7931A":x<56?"#FFD54F":x<75?"#8BC34A":"#22C55E",DE_={"Extreme Fear":"Extreme Angst","Fear":"Angst","Neutral":"Neutral","Greed":"Gier","Extreme Greed":"Extreme Gier"};
  const arc=(a0,a1,c)=>{const P=a=>[110+90*Math.cos(Math.PI*(1-a/100)),115-90*Math.sin(Math.PI*(1-a/100))],[x0,y0]=P(a0),[x1,y1]=P(a1);return`<path d="M${x0} ${y0} A90 90 0 0 1 ${x1} ${y1}" stroke="${c}" stroke-width="16" fill="none"/>`};
@@ -2081,7 +2100,7 @@ const SMAP=[],sm=(sk,t,p)=>SMAP.push({sk,t,p});
 Object.keys(INDT).forEach(k=>sm("trading:"+k,"b","ind."+k));
 sm("trading:skLen","i","sk.len");sm("trading:skTgt","f","sk.tgt");sm("trading:skGood","b","sk.good");sm("trading:crv","f","plan.crv");sm("trading:tp1","b","plan.tp1");
 [["hpal","pal","i"],["hmin","min","i"],["hgain","gain","i"],["hwin","win","i"],["hbg","bg","b"],["hside","side","b"],["hleft","left","b"],["hlbl","lbl","b"]].forEach(([a,b,t])=>sm("trading:"+a,t,"heat."+b));
-["hl10","hl25","hl50","hl100"].forEach((a,i)=>sm("trading:"+a,"b","heat.lev."+i));sm("trading:magnet","b","magnet");
+["hl10","hl25","hl50","hl100"].forEach((a,i)=>sm("trading:"+a,"b","heat.lev."+i));sm("trading:magnet","b","magnet");sm("trading:skBot","s","skBot");
 AKN.forEach(([k])=>sm("trading:ak_"+k,"b","ak."+k));["c1","c2"].forEach(k=>sm("trading:ak_"+k,"i","ak."+k));Object.keys(LL0).forEach(k=>sm("trading:ll_"+k,"b","ll."+k));Object.keys(WV0).forEach(k=>sm("trading:wv_"+k,"b","wv."+k));sm("trading:dtpl","s","dtj");
 const gp=p=>p.split(".").reduce((o,k)=>o==null?o:o[k],S),spth=(p,v)=>{const a=p.split("."),l=a.pop();a.reduce((o,k)=>o[k]??(o[k]={}),S)[l]=v};
 const cv_=(t,v)=>t=="b"?!!v:t=="i"?Math.round(+v):t=="f"?+v:v;

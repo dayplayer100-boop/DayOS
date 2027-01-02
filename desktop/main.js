@@ -1,6 +1,6 @@
 // DayOS für den PC: Fenster um DayOS Web. Die Oberfläche lädt sich beim Start selbst aus dem neuesten GitHub-Release,
 // das Programm muss dafür nicht neu installiert werden. Ohne Internet: zuletzt geladene bzw. mitgelieferte Version.
-const { app, BrowserWindow, shell, net, session, dialog, Menu } = require('electron')
+const { app, BrowserWindow, shell, net, session, dialog, Menu, clipboard } = require('electron')
 const fs = require('fs'), path = require('path'), os = require('os'), { spawn } = require('child_process')
 
 const WEB_URL = 'https://github.com/dayplayer100-boop/DayOS/releases/latest/download/DayOS-Web.html'
@@ -139,6 +139,16 @@ function openVela(url) {
   velaWin.loadURL(url).catch(() => {})
 }
 
+function contextItems(p) {
+  const f = p.editFlags || {}, m = []
+  if (p.isEditable) m.push({ role: 'undo', label: 'Rückgängig', enabled: !!f.canUndo }, { type: 'separator' },
+    { role: 'cut', label: 'Ausschneiden', enabled: !!f.canCut }, { role: 'copy', label: 'Kopieren', enabled: !!f.canCopy },
+    { role: 'paste', label: 'Einfügen', enabled: !!f.canPaste }, { type: 'separator' }, { role: 'selectAll', label: 'Alles auswählen', enabled: !!f.canSelectAll })
+  else if (p.selectionText && p.selectionText.trim()) m.push({ role: 'copy', label: 'Kopieren' })
+  if (/^https?:/.test(p.linkURL || '')) m.push(...(m.length ? [{ type: 'separator' }] : []), { label: 'Link kopieren', click: () => clipboard.writeText(p.linkURL) })
+  return m
+}
+
 // Für jedes Fenster (Hauptfenster + weitere DayOS-Fenster): Links extern öffnen, F11 Vollbild, F5 neu laden
 app.on('web-contents-created', (_, wc) => {
   wc.setWindowOpenHandler(({ url, features }) => {
@@ -158,6 +168,12 @@ app.on('web-contents-created', (_, wc) => {
   wc.on('did-create-window', w => { if (velaWcs.has(wc)) velaWcs.add(w.webContents) })
   wc.on('will-redirect', (e, url, _, mainFrame) => { if (mainFrame && velaWcs.has(wc) && isGoogle(url)) { e.preventDefault(); googleLogin(wc) } })
   wc.on('will-navigate', (e, url) => { if (velaWcs.has(wc) && isGoogle(url)) { e.preventDefault(); googleLogin(wc); return } if (velaWcs.has(wc) && velaOk(url)) return; if (/^https?:/.test(url)) { e.preventDefault(); shell.openExternal(url) } })
+  // Rechtsklick: in Textfeldern Ausschneiden/Kopieren/Einfügen, auf markiertem Text Kopieren, auf Links Link kopieren.
+  // Eigene Menüs der Oberfläche (Chart, Ticker …) unterdrücken dieses Ereignis und bleiben wie sie sind.
+  wc.on('context-menu', (_, p) => {
+    const m = contextItems(p), w = BrowserWindow.fromWebContents(wc)
+    if (m.length && w) Menu.buildFromTemplate(m).popup({ window: w })
+  })
   wc.on('before-input-event', (e, i) => {
     const w = BrowserWindow.fromWebContents(wc)
     if (i.type !== 'keyDown' || !w) return
@@ -166,9 +182,18 @@ app.on('web-contents-created', (_, wc) => {
   })
 })
 
+/** Knopf „In DayOS öffnen“ aus Telegram: dayos://sk/BTC → SK-Bot mit diesem Coin. Nur Buchstaben und Ziffern werden angenommen. */
+const coinFrom = argv => (argv.map(a => /^dayos:\/\/sk\/([A-Z0-9]{2,10})\/?$/i.exec(a)).find(Boolean) || [])[1]
+function openCoin(argv) {
+  const c = coinFrom(argv); if (!c || !win) return
+  const go = () => win.webContents.executeJavaScript(`typeof skbOeffne=="function"&&skbOeffne("${c.toUpperCase()}")`).catch(() => {})
+  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', go); else go()
+}
+
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } })
+  app.on('second-instance', (_, argv) => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); openCoin(argv) } })
+  if (app.isPackaged) app.setAsDefaultProtocolClient('dayos')
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null)                                         // kein Menü: Alt bleibt frei für den Magnet im Chart
     // Ein einziger Header-Filter (Electron nutzt nur den zuletzt gesetzten):
@@ -193,7 +218,8 @@ else {
     try { hub = await require('./hub/server').createHub({ dir: path.join(dir(), 'hub'), port: 8787, version: app.getVersion(), onUpdate: async () => { const n = await ui(true); return { program: await checkProgram(true), ui: n } }, log: (...a) => console.log('[hub]', ...a) }) }
     catch (e) { console.error('[hub] Start fehlgeschlagen:', e.message) }
     create()
-    if (await update() && win) win.loadFile(page())                       // beim Start: neue Version sofort zeigen
+    if (await update() && win) await win.loadFile(page()).catch(() => {}) // beim Start: neue Version sofort zeigen
+    openCoin(process.argv)
     setInterval(() => ui(), 10 * 60 * 1000)                               // Oberfläche: alle 10 min, bei neuer Version nachfragen
     setTimeout(checkProgram, 10000); setInterval(checkProgram, 10 * 60 * 1000)   // Programm-Update: nach 10 s, dann alle 10 min
   })

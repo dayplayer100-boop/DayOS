@@ -1,12 +1,10 @@
 package com.dayplayer.dayos
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
@@ -15,9 +13,12 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -55,6 +56,9 @@ object SkBot {
         }, List(l.length()) { i -> l.getJSONObject(i).let { m -> Msg(m.getLong("t"), m.getString("typ"), m.getString("coin"), m.getString("text")) } }.sortedByDescending { it.t })
     }
 
+    fun okCoin(c: String) = Regex("[A-Z0-9]{2,10}").matches(c)
+    /** dayos://sk/BTC → BTC, alles andere → null. */
+    fun coinAus(u: String): String? = Regex("dayos://sk/([A-Z0-9]{2,10})/?").matchEntire(u)?.groupValues?.get(1)
     fun okLink(u: String) = Regex("https://script\\.google\\.com/\\S+/exec\\?k=\\w+").matches(u)
     private fun sp(c: Context) = c.getSharedPreferences("trading", Context.MODE_PRIVATE)
     fun link(c: Context): String = sp(c).getString("skBot", "") ?: ""
@@ -79,33 +83,58 @@ object SkBot {
 class SkBotActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var status: TextView
-    private lateinit var res: LinearLayout
-    private val col = intArrayOf(0xFF42A5F5.toInt(), 0xFFFFA726.toInt(), 0xFFBA68C8.toInt())     // wie im Indikator „SK Fibs“
+    private lateinit var web: WebView
+    private var ready = false
+    private var json = ""
+    private val kIo = Executors.newFixedThreadPool(2)
     private val tick = object : Runnable { override fun run() { load(); main.postDelayed(this, 60_000) } }
 
+    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(24)) }
-        setContentView(withTopBar(ScrollView(this).apply { addView(box) }))
-        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        setContentView(withTopBar(box))
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(10), dp(16), 0) }
         head.addView(tv(24f, Ui.INK, "🎯 SK-Bot", true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         head.addView(tv(14f, Ui.INK, "🔗 Link").apply { setPadding(dp(14), dp(8), dp(14), dp(8)); background = Ui.bg(Ui.CARD, dpf(10f), Ui.LINE, 2); setOnClickListener { ask() } })
         box.addView(head)
-        status = tv(13f, Ui.MUT, "").apply { setPadding(0, dp(4), 0, dp(4)); setOnClickListener { load() } }
+        status = tv(13f, Ui.MUT, "").apply { setPadding(dp(16), dp(4), dp(16), dp(10)); setOnClickListener { load() } }
         box.addView(status)
-        res = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        box.addView(res)
+        // Ansicht = assets/sk.html, derselbe Code wie am PC. Die Seite hat keinen Netzzugriff, Kerzen und Stand holt die App.
+        web = WebView(this).apply {
+            setBackgroundColor(Ui.BG); visibility = View.INVISIBLE
+            settings.javaScriptEnabled = true; settings.blockNetworkLoads = true; settings.allowContentAccess = false
+            addJavascriptInterface(Bridge(), "DayOS")
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(v: WebView, url: String) { ready = true; zeig() }
+                override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true
+            }
+            loadUrl("file:///android_asset/sk.html")
+        }
+        box.addView(web, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        ausKnopf(intent)
     }
+
+    /** Knopf „In DayOS öffnen“ aus Telegram: dayos://sk/BTC */
+    private fun ausKnopf(i: Intent?) {
+        val c = SkBot.coinAus(i?.dataString ?: return) ?: return
+        prefs().edit().putString("skBotSicht", JSONObject(sicht()).put("skbC", c).toString()).apply()
+        if (ready) zeig()
+    }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); ausKnopf(i) }
 
     override fun onResume() { super.onResume(); Ui.immersive(this); main.removeCallbacks(tick); main.post(tick) }
     override fun onPause() { super.onPause(); main.removeCallbacks(tick) }
+    override fun onDestroy() { super.onDestroy(); kIo.shutdownNow(); web.destroy() }
 
+    private fun prefs() = getSharedPreferences("trading", Context.MODE_PRIVATE)
+    private fun sicht(): String = prefs().getString("skBotSicht", "{}") ?: "{}"
     private fun tv(s: Float, c: Int, t: String, bold: Boolean = false) = TextView(this).apply { textSize = s; setTextColor(c); text = t; if (bold) typeface = Typeface.DEFAULT_BOLD }
 
     private fun ask() {
         val ed = EditText(this).apply { setText(SkBot.link(this@SkBotActivity)); hint = "https://script.google.com/…/exec?k=…"; setTextColor(Ui.INK); setHintTextColor(Ui.MUT); textSize = 14f }
         AlertDialog.Builder(this, R.style.DayDialog).setTitle("Link vom SK-Bot")
-            .setMessage("Schick deinem Telegram-Bot /dayos und dahinter den Web-App-Link. Er antwortet mit dem fertigen Link. Einmal eintragen reicht, der Sync verteilt ihn.")
+            .setMessage("Schick deinem Telegram-Bot /schnell und dahinter den Web-App-Link. Er antwortet mit dem fertigen Link. Einmal eintragen reicht, der Sync verteilt ihn.")
             .setView(ed).setNegativeButton("Abbrechen", null)
             .setPositiveButton("Speichern") { _, _ ->
                 val u = ed.text.toString().trim()
@@ -115,57 +144,37 @@ class SkBotActivity : Activity() {
 
     private fun load() {
         val u = SkBot.link(this)
-        if (u.isEmpty()) { res.removeAllViews(); status.text = "Noch nicht verbunden. Tippe oben auf 🔗 Link."; return }
+        if (u.isEmpty()) { web.visibility = View.INVISIBLE; status.text = "Noch nicht verbunden. Tippe oben auf 🔗 Link."; return }
         SkBot.io.execute {
-            val r = try { Result.success(SkBot.parse(Net.get(u))) } catch (e: Exception) { Result.failure(e) }
-            main.post { if (!isDestroyed) r.fold({ show(it) }) { status.text = "✗ ${it.message} – hier tippen zum Neuladen"; status.setTextColor(Ui.DN) } }
+            val r = try { val t = Net.get(u); Result.success(t to SkBot.parse(t)) } catch (e: Exception) { Result.failure(e) }
+            main.post { if (!isDestroyed) r.fold({ show(it.first, it.second) }) { status.text = "✗ ${it.message} – hier tippen zum Neuladen"; status.setTextColor(Ui.DN) } }
         }
     }
 
-    private fun show(d: SkBot.Data) {
+    private fun show(roh: String, d: SkBot.Data) {
         val min = (System.currentTimeMillis() - d.t) / 60_000
         status.text = if (min > 10) "⚠ Bot meldet sich seit $min Minuten nicht – Level können veraltet sein" else "${d.quelle} · ${d.kerze} · Stand ${SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(d.t))}"
         status.setTextColor(if (min > 10) Ui.DN else Ui.MUT)
-        res.removeAllViews()
-        for (c in d.coins) {
-            val r = card(); r.setOnClickListener { startActivity(Intent(this, TradingActivity::class.java).putExtra("coin", c.coin)) }
-            val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-            top.addView(tv(19f, Ui.INK, c.coin, true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); top.addView(tv(17f, Ui.INK, Ui.price(c.kurs), true)); r.addView(top)
-            if (c.seq.isEmpty()) r.addView(tv(13f, Ui.MUT, "Gerade keine Sequenz, die groß genug ist"))
-            for (q in c.seq) {
-                val f = col[(q.nr - 1).coerceIn(0, 2)]; val x = q.dist(c.kurs)
-                r.addView(tv(15f, f, "${if (q.up) "▲" else "▼"} ${q.name}   ${Ui.price(q.von)} – ${Ui.price(q.bis)}", true).apply { setPadding(0, dp(10), 0, 0) })
-                r.addView(Bar(this, q, c.kurs, f), LinearLayout.LayoutParams(MATCH_PARENT, dp(34)))
-                val s = when { x == 0.0 -> "Kurs ist in der Box"; x < 0 -> "Kurs ist durch die Box"; else -> "noch ${String.format(Locale.GERMANY, "%.2f", x)} % bis zur Box" }
-                val z = when { q.ziel == null -> ""; q.ph == 4 -> " · Ziel erreicht ✓"; else -> " · Ziel ab ${Ui.price(q.ziel.first)}" }
-                r.addView(tv(13f, if (x == 0.0) Ui.INK else Ui.MUT, s + z + " · ungültig ${if (q.up) "unter" else "über"} ${Ui.price(q.stop)}"))
-            }
-            res.addView(r, lp())
-        }
-        res.addView(tv(17f, Ui.INK, "Letzte Meldungen", true).apply { setPadding(0, dp(18), 0, 0) })
-        if (d.log.isEmpty()) res.addView(tv(13f, Ui.MUT, "Noch keine"))
-        val df = SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY)
-        for (m in d.log) res.addView(card().apply { addView(tv(12f, Ui.MUT, "${m.coin} · ${df.format(Date(m.t))}")); addView(tv(14f, Ui.INK, m.text)) }, lp())
+        json = roh; zeig()
     }
 
-    private fun card() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); background = Ui.tile(dpf(14f)) }
-    private fun lp() = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) }
+    private fun zeig() {
+        if (!ready || json.isEmpty()) return
+        web.visibility = View.VISIBLE
+        // JSONObject.quote macht aus dem Text eine sichere Zeichenkette für JavaScript
+        web.evaluateJavascript("zeig(JSON.parse(${JSONObject.quote(json)}),JSON.parse(${JSONObject.quote(sicht())}))", null)
+    }
 
-    /** Preisskala: farbig = Korrekturbox, grün = Zielbox, rot = ungültig, weiß = Kurs. */
-    private class Bar(c: Context, val q: SkBot.Seq, val k: Double, val f: Int) : View(c) {
-        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        override fun onDraw(g: Canvas) {
-            val all = listOfNotNull(q.von, q.bis, q.stop, k, q.ziel?.first, q.ziel?.second); val lo = all.min(); val span = (all.max() - lo).coerceAtLeast(1e-12)
-            val pad = context.dpf(7f); val w = width - 2 * pad; val y = height * .62f; val h = context.dpf(5f)
-            fun x(v: Double) = pad + ((v - lo) / span * w).toFloat()
-            fun seg(a: Double, b: Double, c: Int) { p.color = c; g.drawRoundRect(minOf(x(a), x(b)), y - h, maxOf(x(a), x(b)), y + h, h / 2, h / 2, p) }
-            p.color = Ui.LINE; g.drawRoundRect(pad, y - h / 2, pad + w, y + h / 2, h / 2, h / 2, p)
-            q.ziel?.let { seg(it.first, it.second, if (q.ph == 4) Ui.UP else 0x8016C784.toInt()) }
-            seg(q.von, q.bis, f)
-            p.color = Ui.DN; g.drawRect(x(q.stop) - h / 4, y - h * 1.4f, x(q.stop) + h / 4, y + h * 1.4f, p)
-            p.color = Ui.INK; val s = context.dpf(6f); val m = x(k)
-            g.drawRect(m - h / 5, y - h * 1.6f, m + h / 5, y + h * 1.4f, p)
-            g.drawPath(Path().apply { moveTo(m - s, y - h * 1.6f - s); lineTo(m + s, y - h * 1.6f - s); lineTo(m, y - h * 1.6f); close() }, p)
+    private inner class Bridge {
+        @JavascriptInterface fun kerzen(id: Int, ex: String, coin: String, tf: String) {
+            if (!SkBot.okCoin(coin)) return
+            kIo.execute {
+                val k = try { Api.klinesEx(ex, coin, tf, 1000) } catch (e: Exception) { emptyList() }
+                val js = if (k.isEmpty()) "null" else k.joinToString(",", "[", "]") { "[${it.t},${it.o},${it.h},${it.l},${it.c}]" }
+                main.post { if (!isDestroyed) web.evaluateJavascript("kDa($id,$js)", null) }
+            }
         }
+        @JavascriptInterface fun merken(s: String) { prefs().edit().putString("skBotSicht", s).apply() }
+        @JavascriptInterface fun oeffnen(coin: String) { if (SkBot.okCoin(coin)) main.post { startActivity(Intent(this@SkBotActivity, TradingActivity::class.java).putExtra("coin", coin)) } }
     }
 }
